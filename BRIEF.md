@@ -1,0 +1,33 @@
+# BRIEF for the planner (new Roblox experience)
+
+Goal: design ONE original experience built for long-term retention and broad appeal (ages ~7 to adult), monetized by optional donations/purchases. You (planner) own every creative decision. Before the GDD, write `MARKET.md` (see "Market step").
+
+## Market step (do this first, write MARKET.md)
+Analyse what worked on Roblox in 2026 and build a composite from it, not a copy. If you have web access, verify and extend the notes below; if not, use them as given.
+Notes gathered Nov 2026 (public trackers/articles, approximate):
+- Breakout hits are collect/hatch/steal-style games built around rare creatures and quick rewarding loops (Steal An Egg ~1.6M CCU in Sep 2026; Escape Tsunami For Brainrots, Steal a Brainrot, Fish It, Grow a Garden). Calm "come back daily" games (Grow a Garden, Fish It) are a distinct, healthy group next to chaotic ones.
+- Evergreens: Brookhaven RP (free-form social, almost no update cadence), Adopt Me! (pets, trading, cosmetic/collection updates that don't confuse young players), Blox Fruits (deep progression), Murder Mystery 2 (seasonal events spike CCU, then fall back).
+- Retention patterns that show up repeatedly: daily rewards/streaks, rotating events and limited-time content every 1 to 2 weeks, collection sets, co-op that makes inviting friends the natural move (friend milestone rewards), rested/offline bonuses instead of decay.
+- Data points: short-session games (0 to 6 min) die (D1 under 10%); hits sit at 19+ min sessions and several sessions per day; over half of players log in at least twice daily. Basic simulators, simple obbies and generic tycoons are saturated: avoid unless clearly differentiated.
+- Monetization in 2026: developer products (repeatable) earn most; passes for permanent perks; Premium payouts reward time spent; rewarded video ads exist for non-spenders; anchor pricing (one expensive pass makes mid tiers look fair).
+In MARKET.md: summarize the above in your own words, extract 6 to 10 design patterns, propose 3 distinct concepts, score them (retention, horizontal depth, buildable from primitives, broad appeal, guideline safety), pick one and justify.
+
+## Hard requirements
+1. Retention by design. First 60 seconds must be fun and clear. Core session 15 to 30 minutes made of 2 to 5 minute micro-loops. Also support a 3 minute "check-in" visit. Reasons to return: daily quests (3 per day, small), a login streak WITH grace days (never punish absence, no decaying resources), weekly challenge, a rotating event/season every ~2 weeks (free track + optional premium track), time-based world events (the world visibly changes through the day/week so "now" matters).
+2. Vertical AND horizontal progression. Vertical: levels/power with a smooth curve and a table of the first 10 tiers. Horizontal (must be at least as rich as vertical): multiple collection sets, several zones/biomes with different mechanics and tools, sidegrade builds/loadouts (no strictly-better items), mastery per activity, cosmetics and base/space customization, player expression. Every upgrade should open a new choice, not only a bigger number.
+3. Content is data. Creatures/items/zones/events/quests are rows in Config tables so that adding a content wave means adding data, not new systems. Plan 3 content waves after the vertical slice; list what each wave adds.
+4. Social, safe. Co-op and light competition, shared world moments, friend bonus. Use Roblox default chat only. No free-form trading (scam/moderation risk): use safe gifting or none.
+5. Assets come from Roblox's own tooling, with the developer's input kept minimal. Use exactly the asset pipeline described in prompts/planner.md and CLAUDE.md:
+   - meshes: `kind: mesh`, `source: studio` (Studio's generate_mesh), one object per entry, sized in studs;
+   - materials/textures: `kind: material` (Studio's generate_material) for surfaces; textures only where a material does not fit;
+   - sounds: `kind: sound`, `source: creator-store` with 2 to 4 search queries (free Roblox library, short UI/SFX/loop clips; no music tracks, no long clips).
+   Everything is still an optional upgrade: the game must run and be fun with all IDs empty (primitive fallbacks through Assets.get, silence when a sound is missing), so the planner must not depend on any single asset. Budget the list sensibly: a modest set of hero meshes (creatures, key props, landmarks), a small material set per zone, and a compact sound set (UI click/confirm, collect, reward, upgrade, ambient loop per zone, event fanfare). Prefer reusable pieces and recolouring over unique assets per item so content waves add data, not asset work. Describe a cohesive, friendly, stylized look (bright readable silhouettes, strong palette, soft lighting) so generated assets match each other; include a shared style sentence for the generation prompts.
+6. Roblox compliance. Follow Roblox Community Standards and policies: all-ages friendly (target Minimal/Mild maturity), no real-money-gambling feel, NO paid random items (every purchase shows exactly what it gives), no pay-to-win walls (paying speeds up or decorates, never blocks core fun), no manipulative dark patterns, no fake urgency that punishes players, no copyrighted/branded IP, no references to real brands, no scary or violent content, no off-platform links or asks. Rewarded ads and Premium benefits optional.
+7. Devices. Mobile-first UI (large touch targets, no overlapping buttons, responsive), works on controller and PC, and stays smooth on a low-end laptop (budget: under about 1500 parts in view, streaming-friendly, pooled effects).
+8. Technical rules from CLAUDE.md apply (strict Luau, server authoritative, validated remotes, DataStore with retry/save-on-leave, tuning in Config, small modules).
+
+## Monetization (donation-friendly, fair)
+Plan a small catalog: 1 anchor pass (big, permanent perk), 3 to 5 cheap passes (convenience/cosmetic), 3 consumable developer products (boosts/tokens with fixed known contents), optional premium track in the seasonal event, Premium perk, optional rewarded ad for a small bonus. Put prices in Robux in Config. Explain how each one supports play without blocking free players.
+
+## Deliverables
+MARKET.md, GDD.md (with the sections your prompt requires, plus: retention loop diagram in text, horizontal progression map, content-wave roadmap, monetization table, compliance checklist), assets.json (meshes/materials via Studio, sounds via creator-store; all optional, compact), tasks.json. Order tasks: playable vertical slice first (core loop, save, HUD, one zone), then retention systems (quests, streak, event framework), then horizontal systems, then content waves, then polish/optimization.
