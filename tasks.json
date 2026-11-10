@@ -216,7 +216,7 @@
         "phaseChanged and nightChanged fire only on changes; the Heartbeat work is throttled by Config.Water.UpdateInterval",
         "The client waits for replicated Lighting children with WaitForChild"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T12",
