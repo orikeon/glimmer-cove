@@ -1,7 +1,101 @@
 --!strict
 -- All tuning numbers live here. Add a section per system.
--- NOTE: copied core modules read Config.Materials, Config.Sound, Config.Perf, Config.Loading,
--- Config.Responsive, Config.Ui (see the old project's Config.luau in _reference/ if needed).
-local Config = {}
+local function hex(s: string): Color3
+	return Color3.fromHex(s)
+end
+
+local Config = {
+	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
+
+	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1 },
+
+	Remote = { DefaultInterval = 0.2, MaxStringLen = 40 },
+
+	Data = { Retries = 3, BackoffBase = 1, AutosaveInterval = 120, CloseWaitSeconds = 20 },
+
+	Ui = {
+		Font = Enum.Font.FredokaOne,
+		Panel = hex("#17304A"), PanelTransparency = 0.15,
+		Accent = hex("#FFD86B"), Good = hex("#6BEA8C"), Bad = hex("#FF5E6C"), Text = hex("#FFFFFF"),
+		ToastDuration = 2.5, MaxToasts = 4,
+		PopTime = 0.25, PopScale = 1.15,
+		MaxTextSize = 48, MinTextSize = 8,
+		CornerRadius = 8, StrokeThickness = 2,
+	},
+
+	Hud = {
+		PillSize = Vector2.new(240, 56), PillTopOffset = 16, BannerGap = 12, SideRowTop = 136, TopStackBottomDesktop = 0, CountTime = 0.4,
+		BarSize = Vector2.new(420, 34), BarBottomOffset = 24,
+		SparksLabelInset = Vector2.new(12, 6), TankLabelInset = Vector2.new(8, 4), TankLabelZIndex = 2,
+		TankLabelStrokeColor = hex("#10142A"), TankLabelStrokeThickness = 2,
+		FullPulseTime = 0.5, FullPulseTransparency = 0.4,
+		MarkerInterval = 0.5, MarkerSize = Vector2.new(6, 3), MarkerOffset = Vector3.new(0, 9, 0),
+		FillTweenTime = 0.15, GainPopRise = 24, GainPopTime = 0.5, GainCoalesce = 0.1, MaxGainPops = 6,
+		ImmunityBarSize = Vector2.new(120, 6), ImmunityAbove = 44, ImmunityLabelHeight = 12, ImmunityText = "storm-proof",
+		LossShakeOffset = 6, LossShakeTime = 0.3, PopTextSize = 22, PopSize = Vector2.new(90, 28), ShakeStep = 0.03,
+	},
+
+	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },
+
+	SideMenu = { X = 16, ButtonSize = Vector2.new(130, 48), Gap = 8, PanelSize = Vector2.new(500, 400), BadgeSize = 22, DisplayOrder = 6,
+		PanelDisplayOrder = 7, FxDisplayOrder = 11,
+		TweenTime = 0.2, ClosedScale = 0.8, ShakeOffset = 6, ShakeStep = 0.04,
+		BadgeOffset = Vector2.new(-4, 4), BadgeZIndexBoost = 5,
+		Padding = 16, TitleHeight = 40, RowHeight = 36, RowGap = 6, RowsTop = 56, ActionHeight = 56, CloseButtonSize = 36,
+	},
+
+	ToolButton = { Size = 120, Margin = 24 },
+
+	-- Responsive layout: all phone/tablet layout numbers live here (consumed by client/Lib/Responsive).
+	-- Pixel values (Px) are real screen pixels; everything else is in UI units (before UIScale).
+	Responsive = {
+		RefViewport = Vector2.new(1280, 720),
+		MinScale = 0.6, MaxScaleTouch = 1.2, MaxScaleDesktop = 1,
+		ThumbSidePx = 160, -- horizontal width kept free at each bottom corner (thumbstick / jump) on touch
+		JumpZonePx = 130, -- height of the jump-button zone incl. margin (bottom-right)
+		StackGapPx = 10, -- gap between the tool button and the HUD stack above the controls
+		ToolEdgePx = 24, -- tool button margin from the screen edge / bottom on touch
+		ToolThumbMaxPx = 76, -- comfortable thumb size cap for the tool button (px)
+		NarrowRiderAbove = 48, NarrowHintExtra = 12, -- units above the bar top (phones); hint extra pushes hints above the rider chip
+		HintMinTextSize = 14, HintTouchHeight = 48,
+		HintWidthTouch = 0.62, HintHeightTouch = 0.07,
+		HintSizeTouch = Vector2.new(380, 48), HintMaxTouch = Vector2.new(420, 50), -- HintMaxTouch: UISizeConstraint cap for the storm hint
+		-- Touch top stack (UI units): pill, goal card, side-button row, supercell chip
+		PillSizeTouch = Vector2.new(170, 40), PillTopTouch = 4, BannerGapTouch = 6,
+		GoalSizeTouch = Vector2.new(240, 58), GoalXTouch = 12, GoalGapTouch = 6, -- GoalGapTouch: gap under the pill
+		SideRowGapTouch = 8, SideRowSpacingTouch = 8, -- SideRowGapTouch: gap under the goal card
+		SideButtonTouch = Vector2.new(124, 60), -- side-menu button size on touch (UI units)
+		SupercellChipTouch = Vector2.new(240, 30), SupercellGapTouch = 8,
+		ThumbZoneTopFrac = 0.55, -- fraction of the ScreenGui height below which the left thumbstick zone starts
+		AuditEnabled = true, AuditTag = "LayoutBlock", AuditDelay = 0.5,
+		OverlapTolerancePx = 2, -- px of intersection ignored per axis by the layout audit
+		ThumbZoneWidthPx = 320, -- width of the left thumbstick zone (px) used by the layout audit
+		SideButtonMaxUnits = Vector2.new(180, 90), -- UISizeConstraint cap for side-menu buttons (UI units)
+		SideButtonMinUnits = Vector2.new(80, 32), -- UISizeConstraint floor for side-menu buttons (UI units)
+		HintMaxDesktop = Vector2.new(520, 56), -- UISizeConstraint cap for the bottom hint bars on desktop (stops before the side column)
+	},
+
+	Sound = {
+		StreakWindow = 0.4, StreakStep = 0.04, StreakMax = 1.8,
+		SfxVolume = 0.6, SfxFallbackLifetime = 5, SfxLifetimePad = 0.5,
+		PitchMin = 0.95, PitchMax = 1.05, PoolSize = 12, RollOffMin = 12, RollOffMax = 140,
+	},
+
+	-- World cost tuning. NOTE: StreamingEnabled/TargetRadius/MinRadius live only in default.project.json
+	-- (Workspace properties are not script-writable), so they are deliberately not duplicated here.
+	Perf = {
+		ShadowMaxExtent = 12, -- decor whose largest side is at or below this (studs) casts no shadow
+		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
+	},
+
+	Loading = {
+		MaxSeconds = 15, FadeTime = 0.5, PreloadShare = 0.6,
+		SpawnShare = 0.25, HudShare = 0.15, PreloadPendingFactor = 0.5, BarCap = 0.97, BarEaseSpeed = 8,
+		Poll = 0.1, FinishHold = 0.15, FadeTail = 0.05, SharedWait = 10, AssetsWait = 5,
+		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
+	},
+
+	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
+}
 
 return Config

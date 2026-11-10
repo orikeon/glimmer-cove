@@ -52,8 +52,8 @@ function Responsive.narrow(): boolean
 	return minDim < HUD.BarSize.X * R.MinScale + 2 * R.ThumbSidePx
 end
 
-function Responsive.siphonButtonPx(): number
-	return math.min(Config.Siphon.ButtonSize * R.MinScale, R.SiphonThumbMaxPx)
+function Responsive.toolButtonPx(): number
+	return math.min(Config.ToolButton.Size * R.MinScale, R.ToolThumbMaxPx)
 end
 
 -- Touch top stack (UI units). Every helper returns the desktop Config value when not on touch.
@@ -122,7 +122,7 @@ function Responsive.bottomLift(): number
 	if not Responsive.narrow() then
 		return 0
 	end
-	return (R.JumpZonePx + Responsive.siphonButtonPx() + R.StackGapPx) / R.MinScale
+	return (R.JumpZonePx + Responsive.toolButtonPx() + R.StackGapPx) / R.MinScale
 end
 
 -- Bottom offset of the tank bar (and everything stacked on it), in UI units.

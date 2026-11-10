@@ -18,7 +18,7 @@ local LOOP_FADE_IN = 1.2
 -- Names missing here fall back to Config.Sound.SfxVolume.
 local VOLUMES: { [string]: number } = {
 	-- Loops (quiet, background)
-	siphon_loop = 0.15, -- siphon beam hum while holding: quiet
+	tool_loop = 0.15, -- tool hum while holding: quiet
 	wind_ambience = 0.1, -- storm wind bed: lowest
 	storm_loop = 0.1, -- 3D storm funnel loop: lowest
 	music_main = 0.12, -- background music: lowest
@@ -33,7 +33,7 @@ local VOLUMES: { [string]: number } = {
 	storm_blast = 0.35, -- strong storm blast launch
 	surge_rumble = 0.35, -- surge building rumble
 	surge_burst = 0.45, -- surge burst release
-	siphon_toggle = 0.35, -- siphon on/off click
+	tool_toggle = 0.35, -- tool on/off click
 	zone_enter_sting = 0.45, -- entering a new zone sting
 
 	-- Collecting and selling (medium)
