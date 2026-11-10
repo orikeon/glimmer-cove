@@ -1,0 +1,2 @@
+--!strict
+-- Entry point. Planner/coder fill this in.

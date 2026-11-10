@@ -1,0 +1,5 @@
+gradio_client
+huggingface_hub
+pillow
+numpy
+trimesh
