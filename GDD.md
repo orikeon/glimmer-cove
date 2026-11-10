@@ -623,12 +623,12 @@ white dot), which reads at a distance and at low quality.
 | Coral pink / orange / violet | #FF8FA3 / #FFB067 / #B58CFF |
 | UI panel / accent / good / bad / text | #17304A / #FFD86B / #6BEA8C / #FF5E6C / #FFFFFF |
 
-**Lighting.** `Technology` is left at the place default (cannot be set by script). Brightness 2.4,
+**Lighting.** `Technology` is left at the place default (cannot be set by script). Brightness 2,
 Ambient #8FA6B8, OutdoorAmbient #B8C7D6, ColorShift_Top #FFF1D0, EnvironmentDiffuseScale 0.6,
-EnvironmentSpecularScale 0.4, GlobalShadows on, ShadowSoftness 0.4, ExposureCompensation 0.1.
-Atmosphere: Density 0.28, Offset 0.1, Color #CFEFFF, Decay #9ED8F0, Glare 0.2, Haze 1.2.
-Bloom: Intensity 0.35, Size 24, Threshold 1.1 (night: Intensity 0.6). ColorCorrection: Saturation 0.18,
-Contrast 0.06, TintColor #FFF8EC (underwater: TintColor #9ED8FF, Glow Hour: TintColor #FFE9C2).
+EnvironmentSpecularScale 0.4, GlobalShadows on, ShadowSoftness 0.4, ExposureCompensation -0.3.
+Atmosphere: Density 0.22, Offset 0.1, Color #CFEFFF, Decay #9ED8F0, Glare 0.2, Haze 1.2.
+Bloom: Intensity 0.25, Size 20, Threshold 1.5 (night: Intensity 0.4). ColorCorrection: Saturation 0.1,
+Contrast 0.1, TintColor #FFF8EC (underwater: TintColor #9ED8FF, Glow Hour: TintColor #FFE9C2).
 `ClockTime` follows the world clock on each client.
 
 **Meant to be upgraded by assets later:** the five Glim bodies (untextured meshes tinted by code), the
