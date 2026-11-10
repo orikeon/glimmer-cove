@@ -12,6 +12,7 @@ local ORDER: { string } = {
 	"StateService",
 	"StatService",
 	"WorldService",
+	"PlotService",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

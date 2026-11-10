@@ -157,6 +157,31 @@ local Config = {
 		},
 	},
 
+	-- Cove plots (GDD 3.6, 8). Centers: pad centre (top of the island), plots 1-4 then 5-8.
+	-- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
+	Cove = {
+		PadSize = 44, PadThickness = 0.4, PoolRadius = 10, ResidentRadius = 6.5,
+		Centers = {
+			Vector3.new(-78, 6, -76), Vector3.new(-26, 6, -76), Vector3.new(26, 6, -76), Vector3.new(78, 6, -76),
+			Vector3.new(-78, 6, -128), Vector3.new(-26, 6, -128), Vector3.new(26, 6, -128), Vector3.new(78, 6, -128),
+		} :: { Vector3 },
+		Local = {
+			Pool = Vector3.new(0, 0, -4), Clam = Vector3.new(14, 0, 12),
+			Sign = Vector3.new(-14, 0, 18), Spawn = Vector3.new(0, 0, 16),
+		},
+		Anchors = {
+			Vector3.new(-17, 0, -17), Vector3.new(0, 0, -19), Vector3.new(17, 0, -17), Vector3.new(-19, 0, -3),
+			Vector3.new(19, 0, -3), Vector3.new(-18, 0, 8), Vector3.new(-4, 0, 19), Vector3.new(6, 0, 19),
+		} :: { Vector3 },
+		-- Piece sizes (studs). RimExtra: rim diameter beyond 2 * PoolRadius. PoolTopAbove: pool top above ground.
+		RimHeight = 0.8, RimExtra = 3, PoolHeight = 0.6, PoolTopAbove = 1, PoolTransparency = 0.25,
+		Clam = Vector3.new(5, 4, 5), ClamShell = Vector3.new(5, 1.4, 5), ClamPearl = 1.6, ClamLidTilt = 35,
+		SignPostHeight = 5, SignPostDiameter = 0.5, SignBoard = Vector3.new(6, 2.4, 0.3),
+		FreeText = "Free cove",
+	},
+	Travel = { Cooldown = 10 },
+	Character = { DataWait = 10, SpawnLift = 3, DataPoll = 0.1 }, -- DataPoll: seconds between profile checks on spawn
+
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
 
 	-- World clock (GDD 3.1). Seconds; levels are the Y of the water surface.
