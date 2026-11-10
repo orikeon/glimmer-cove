@@ -258,7 +258,7 @@
         "Bus events Catch, CatchRare, CatchNight, CatchHigh, CatchZone:<id> and Discover are fired as specified",
         "The Player attribute Bucket and the state keys bucket, glims, counts are updated after every catch and after takeBucket"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T14",
@@ -278,7 +278,7 @@
         "The Scoop prompt calls CatchService.tryCatch from the server-side Triggered event and uses Config for hold time and distance",
         "Zones whose CatchType has no behaviour module are skipped without errors"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T15",
