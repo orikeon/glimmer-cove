@@ -60,7 +60,7 @@
         "WorldMods.get never returns nil sub-tables, multiplies sources together and only applies Glow when the GlowUntil attribute is in the future",
         "No magic numbers: all durations and levels come from Config"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T04",
