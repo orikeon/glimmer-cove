@@ -105,8 +105,41 @@ local Config = {
 	-- World geometry helpers (server/World/Geometry). RampThickness: studs of a tilted ramp slab.
 	-- Props: sizes (studs, before `scale`) of the decorative props in server/World/Props
 	-- (mesh target sizes and primitive fallbacks from assets.json). LeafDroop is degrees.
+	-- Hub layout (GDD 8): bounds are X/Z extents, Top/Bottom are Y. Skirt: cliff slabs around the island
+	-- (TopInset = studs below Island.Top). SpawnSize: SpawnLocation size. FlatsRockScale: Flats decorator rock scale range.
+	-- Lighthouse: Base = rock cylinder, Tiers = primitive fallback tower (diameters bottom to top, each TierHeight),
+	-- Lamp = Neon ball LampSize above the base top at LampHeight.
 	World = {
 		RampThickness = 2,
+		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
+		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
+		Skirt = { Thickness = 1, TopInset = 0.5 },
+		Plaza = { MinX = -60, MaxX = 60, MinZ = -20, MaxZ = 50, Thickness = 0.4 },
+		WallHeight = 122,
+		WallThickness = 4,
+		Spawn = Vector3.new(0, 6.5, 30),
+		SpawnSize = Vector3.new(12, 1, 12),
+		FlatsRockScale = { Min = 0.5, Max = 1.1 },
+		Lighthouse = {
+			Position = Vector3.new(-84, 6, 20),
+			Size = Vector3.new(16, 46, 16),
+			LampHeight = 40.5,
+			BaseHeight = 3, BaseDiameter = 20,
+			TierHeight = 10, Tiers = { 14, 12.5, 11, 9.5 },
+			LampSize = 6, LightRange = 40, LightBrightness = 1.5,
+		},
+		Palms = {
+			Vector3.new(-56, 6, -16), Vector3.new(56, 6, -16), Vector3.new(-100, 6, 40),
+			Vector3.new(100, 6, 40), Vector3.new(-100, 6, -40), Vector3.new(100, 6, -40),
+		} :: { Vector3 },
+		Lanterns = {
+			Vector3.new(-30, 6, 46), Vector3.new(30, 6, 46), Vector3.new(-58, 6, 10),
+			Vector3.new(58, 6, 10), Vector3.new(-12, 6, -20), Vector3.new(12, 6, -20),
+		} :: { Vector3 },
+		Rocks = {
+			Vector3.new(-96, 6, 6), Vector3.new(-74, 6, 34), Vector3.new(96, 6, 10),
+			Vector3.new(88, 6, -30), Vector3.new(-40, 6, -44), Vector3.new(40, 6, -44),
+		} :: { Vector3 },
 		Props = {
 			Rock = { Size = Vector3.new(7, 4, 6) },
 			Palm = {
