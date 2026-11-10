@@ -7,7 +7,9 @@ local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("R
 Remotes.setup()
 
 -- Later tasks append service names here.
-local ORDER: { string } = {}
+local ORDER: { string } = {
+	"DataService",
+}
 
 type Module = { init: (() -> ())?, start: (() -> ())? }
 type Loaded = { name: string, module: Module }

@@ -1,0 +1,44 @@
+--!strict
+-- Saved profile shape (GDD 12.9). new() builds fresh tables on every call.
+
+export type Profile = { [string]: any }
+
+local ProfileTemplate = {}
+
+function ProfileTemplate.new(): Profile
+	return {
+		v = 1,
+		pearls = 0,
+		shells = 0,
+		xp = 0,
+		level = 1,
+		upgrades = { bucket = 0, scoop = 0, stride = 0, pool = 0, clam = 0 },
+		glims = {}, -- ["species:variant"] = times caught
+		residents = {}, -- array of keys, "" = empty
+		pendingPearls = 0,
+		lastAccrue = 0,
+		lastSeen = 0,
+		rested = 0,
+		tools = {
+			Owned = { net_trusty = true },
+			Equipped = { Net = "net_trusty", Bell = "bell_brass", Wand = "wand_reed" },
+		},
+		charms = { Owned = {}, Equipped = { "", "" } },
+		presets = {}, -- array of { Tools = {...}, Charms = {...} }
+		mastery = { Net = 0, Bell = 0, Wand = 0, Care = 0 },
+		masteryRank = { Net = 0, Bell = 0, Wand = 0, Care = 0 },
+		sets = {}, -- [setId] = true when claimed
+		cosmetics = { Owned = {}, Equipped = { Title = "", Trail = "", Bubble = "" } },
+		decor = { Owned = {}, Slots = { "", "", "", "", "", "", "", "" } },
+		quests = { day = 0, daily = {}, trio = false, week = 0, weekly = { id = "", p = 0, c = false } }, -- daily: { id, p, c }
+		streak = { count = 0, lastDay = 0, weeks = 0 },
+		season = { number = -1, stars = 0, free = {}, premium = {}, hasPremium = false },
+		social = { day = 0, gifts = {}, splashes = {} }, -- userId strings -> true for today
+		boosts = { pearlUntil = 0 },
+		stats = { catches = 0, delivered = 0, lit = 0 },
+		purchases = {}, -- [purchaseId] = unix time, last 50
+		tutorial = false,
+	}
+end
+
+return ProfileTemplate
