@@ -20,7 +20,7 @@
         "src/server/Services/MeshFactory.luau no longer exists and src/shared/Assets.luau is unchanged",
         "Every touched Luau file starts with --!strict"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T02",
