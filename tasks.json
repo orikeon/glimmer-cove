@@ -79,7 +79,7 @@
         "Upgrades has the 5 rows with Base, Growth and Max of GDD 4.5",
         "Config exposes Glims, Zones, Upgrades, Levels, Unlocks and LevelUnlocks; data modules contain no gameplay logic"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T05",
