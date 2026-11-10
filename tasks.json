@@ -155,7 +155,7 @@
         "Every Props function falls back to primitives when MeshFactory.build returns nil and never returns an empty Model",
         "No rbxassetid string appears; meshes are requested only by name through MeshFactory"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T09",
