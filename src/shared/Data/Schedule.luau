@@ -1,0 +1,150 @@
+--!strict
+-- Weekday themes (GDD 6.5) and season rows (GDD 6.4). Pure data.
+
+export type Mods = {
+	Xp: number?,
+	Pearls: number?,
+	Lighthouse: number?,
+	RarityWeight: { [string]: number }?,
+	ArchetypeWeight: { [string]: number }?,
+	VariantChance: { [string]: number }?,
+}
+
+export type Weekday = { Name: string, Line: string, Mods: Mods }
+
+export type Reward = { Kind: string, Amount: number?, Id: string? }
+
+export type SeasonVariant = {
+	Id: string,
+	Name: string,
+	Chance: number,
+	PearlMult: number,
+	Look: { Body: Color3, Accent: Color3 },
+}
+
+export type Season = {
+	Id: string,
+	Name: string,
+	Color: Color3,
+	Color2: Color3,
+	Variant: SeasonVariant,
+	Mods: Mods,
+	Free: { Reward },
+	Premium: { Reward },
+}
+
+local function pearls(amount: number): Reward
+	return { Kind = "PearlsPerLevel", Amount = amount }
+end
+
+local function shells(amount: number): Reward
+	return { Kind = "StarShells", Amount = amount }
+end
+
+local function cosmetic(id: string): Reward
+	return { Kind = "Cosmetic", Id = id }
+end
+
+local function decor(id: string): Reward
+	return { Kind = "Decor", Id = id }
+end
+
+-- Order: Monday (index 1) to Sunday (index 7), matching WorldClock.weekday() + 1.
+local Weekdays: { Weekday } = {
+	{ Name = "Shell Monday", Line = "Shell Glims are everywhere today.", Mods = { ArchetypeWeight = { Shell = 3 } } },
+	{ Name = "Twin Tides", Line = "25% more pearls today.", Mods = { Pearls = 1.25 } },
+	{ Name = "Star Shower", Line = "Star Glims are everywhere today.", Mods = { ArchetypeWeight = { Star = 3 } } },
+	{ Name = "Deep Thursday", Line = "Rare Glims show up twice as often.", Mods = { RarityWeight = { Rare = 2 } } },
+	{ Name = "Lantern Friday", Line = "The lighthouse fills twice as fast.", Mods = { Lighthouse = 2 } },
+	{ Name = "Pearly Saturday", Line = "Pearly Glims are twice as likely.", Mods = { VariantChance = { pearly = 2 } } },
+	{ Name = "Sunday Stroll", Line = "25% more XP today.", Mods = { Xp = 1.25 } },
+}
+
+local sunsetColor = Color3.fromHex("#FF9E5E")
+local sunsetColor2 = Color3.fromHex("#FFD86B")
+local lanternColor = Color3.fromHex("#7C6BFF")
+local lanternColor2 = Color3.fromHex("#FFE9A8")
+
+local Seasons: { Season } = {
+	{
+		Id = "sunset",
+		Name = "Sunset Festival",
+		Color = sunsetColor,
+		Color2 = sunsetColor2,
+		Variant = {
+			Id = "sunset",
+			Name = "Sunset",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = sunsetColor, Accent = sunsetColor2 },
+		},
+		Mods = {},
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_sunset"),
+			pearls(60),
+			decor("sunset_flag"),
+			shells(15),
+			cosmetic("title_sunchaser"),
+			pearls(100),
+			shells(25),
+			decor("sunset_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_sunset"),
+			shells(20),
+			decor("sunset_lantern"),
+			pearls(80),
+			cosmetic("trail_sunset_gold"),
+			shells(30),
+			decor("sunset_palm"),
+			pearls(150),
+			cosmetic("title_festival_star"),
+			decor("sunset_fountain"),
+		},
+	},
+	{
+		Id = "lantern",
+		Name = "Lantern Nights",
+		Color = lanternColor,
+		Color2 = lanternColor2,
+		Variant = {
+			Id = "lantern",
+			Name = "Lantern",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = lanternColor, Accent = lanternColor2 },
+		},
+		Mods = { VariantChance = { moonlit = 2 } },
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_lantern"),
+			pearls(60),
+			decor("lantern_flag"),
+			shells(15),
+			cosmetic("title_lamplighter"),
+			pearls(100),
+			shells(25),
+			decor("lantern_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_lantern"),
+			shells(20),
+			decor("lantern_lamp"),
+			pearls(80),
+			cosmetic("trail_lantern_gold"),
+			shells(30),
+			decor("lantern_bench"),
+			pearls(150),
+			cosmetic("title_night_guide"),
+			decor("lantern_fountain"),
+		},
+	},
+}
+
+return {
+	Weekdays = Weekdays,
+	Seasons = Seasons,
+}

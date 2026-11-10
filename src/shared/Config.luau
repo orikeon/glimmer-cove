@@ -4,6 +4,9 @@ local function hex(s: string): Color3
 	return Color3.fromHex(s)
 end
 
+local Data = script.Parent:WaitForChild("Data")
+local Schedule = require(Data:WaitForChild("Schedule"))
+
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
 
@@ -96,6 +99,18 @@ local Config = {
 	},
 
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
+
+	-- World clock (GDD 3.1). Seconds; levels are the Y of the water surface.
+	Tide = {
+		Cycle = 600, LowDur = 270, RiseDur = 30, HighDur = 270, FallDur = 30, SpringEvery = 3,
+		LevelHigh = 4.5, LevelLow = -6, LevelSpring = -12, WarnTide = 30, WarnSpring = 120,
+	},
+	Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 },
+	Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10 },
+	Glow = { XpMult = 2, PearlMult = 2, Duration = 180 },
+
+	Weekdays = Schedule.Weekdays,
+	Seasons = Schedule.Seasons,
 }
 
 return Config
