@@ -102,6 +102,28 @@ local Config = {
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},
 
+	-- World geometry helpers (server/World/Geometry). RampThickness: studs of a tilted ramp slab.
+	-- Props: sizes (studs, before `scale`) of the decorative props in server/World/Props
+	-- (mesh target sizes and primitive fallbacks from assets.json). LeafDroop is degrees.
+	World = {
+		RampThickness = 2,
+		Props = {
+			Rock = { Size = Vector3.new(7, 4, 6) },
+			Palm = {
+				Size = Vector3.new(9, 14, 9),
+				TrunkHeight = 10, TrunkDiameter = 1.6, Leaf = Vector3.new(6, 1.2, 3),
+				LeafReach = 2.6, LeafDroop = 15, LeafCount = 4,
+			},
+			Lantern = {
+				Size = Vector3.new(2.4, 7, 2.4),
+				PostHeight = 6, PostDiameter = 0.6, LampDiameter = 1.4,
+				LightRange = 16, LightBrightness = 1,
+			},
+			Kelp = { Size = Vector3.new(4, 13, 4), Segment = Vector3.new(1.2, 4, 1.2), Offsets = { 0, 0.5, -0.3 } },
+			Coral = { Size = Vector3.new(8, 6, 8), Heights = { 5, 3.5, 2.5 }, Diameter = 1.6, Spacing = 2 },
+		},
+	},
+
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
 
 	-- World clock (GDD 3.1). Seconds; levels are the Y of the water surface.

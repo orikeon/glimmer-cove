@@ -1,0 +1,194 @@
+--!strict
+-- Server-only decorative props (GDD 8, 10). Each tries its studio mesh first, else builds the
+-- primitive fallback from assets.json. All functions may yield: call them from task.spawn.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
+local Perf = require(Shared:WaitForChild("Perf"))
+local Geometry = require(script.Parent:WaitForChild("Geometry"))
+
+local function hex(s: string): Color3
+	return Color3.fromHex(s)
+end
+
+-- Visual identity only (mesh names, collision, colours from assets.json); every number lives in
+-- Config.World.Props.
+local WOOD = hex("#B9814F")
+local LAMP = hex("#FFD86B")
+
+local SPEC = {
+	Rock = { Mesh = "beach_rock", Collide = true, Color = hex("#8D8478"), Variant = "cliff_rock" },
+	Palm = { Mesh = "palm_tree", Collide = false, LeafColor = hex("#5DBB63") },
+	Lantern = { Mesh = "lantern_post", Collide = false },
+	Kelp = { Mesh = "kelp_stalk", Collide = false, Color = hex("#3FA66B"), Color2 = hex("#2B7A55") },
+	Coral = {
+		Mesh = "coral_cluster", Collide = false,
+		Colors = { hex("#FF8FA3"), hex("#FFB067"), hex("#B58CFF") },
+	},
+}
+
+local TUNE = Config.World.Props
+
+local Props = {}
+
+local function newModel(name: string, position: Vector3): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.WorldPivot = CFrame.new(position)
+	return model
+end
+
+-- Tries the mesh; on success the model's bottom rests on `position`. Not parented yet.
+local function tryMesh(mesh: string, size: Vector3, scale: number, collide: boolean, position: Vector3): Model?
+	local model, builtSize = MeshFactory.build(mesh, size * scale, { Anchored = true, CanCollide = collide })
+	if not model then
+		return nil
+	end
+	local height = if builtSize then builtSize.Y else size.Y * scale
+	model:PivotTo(CFrame.new(position + Vector3.new(0, height / 2, 0)))
+	Perf.decor(model, collide)
+	return model
+end
+
+local function finish(model: Model, parent: Instance): Model
+	model.Parent = parent
+	return model
+end
+
+function Props.rock(position: Vector3, scale: number, parent: Instance): Model
+	local s, t = SPEC.Rock, TUNE.Rock
+	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	if meshModel then
+		return finish(meshModel, parent)
+	end
+	local model = newModel("Rock", position)
+	local size = t.Size * scale
+	local style = Geometry.style("Slate", s.Color, s.Variant)
+	Geometry.ball(position + Vector3.new(0, size.Y / 2, 0), size, style, model, s.Collide)
+	return finish(model, parent)
+end
+
+function Props.palm(position: Vector3, scale: number, parent: Instance): Model
+	local s, t = SPEC.Palm, TUNE.Palm
+	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	if meshModel then
+		return finish(meshModel, parent)
+	end
+	local model = newModel("Palm", position)
+	local trunkHeight = t.TrunkHeight * scale
+	Geometry.cylinder(
+		position + Vector3.new(0, trunkHeight / 2, 0),
+		trunkHeight,
+		t.TrunkDiameter * scale,
+		Geometry.style("Wood", WOOD),
+		model,
+		s.Collide
+	)
+	local top = position + Vector3.new(0, trunkHeight, 0)
+	local leafStyle = Geometry.style("SmoothPlastic", s.LeafColor)
+	for i = 0, t.LeafCount - 1 do
+		local yaw = CFrame.Angles(0, i * math.rad(90), 0)
+		-- Leaf's long axis (X) points outward from the trunk top, tipped slightly down.
+		local offset = (yaw * CFrame.new(t.LeafReach * scale, 0, 0)).Position
+		local rotation = yaw * CFrame.Angles(0, 0, math.rad(-t.LeafDroop))
+		Geometry.ball(top + offset, t.Leaf * scale, leafStyle, model, s.Collide, rotation)
+	end
+	return finish(model, parent)
+end
+
+local function topMostPart(model: Model): BasePart?
+	local best: BasePart? = nil
+	local bestY = -math.huge
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local y = d.Position.Y + d.Size.Y / 2
+			if y > bestY then
+				bestY = y
+				best = d
+			end
+		end
+	end
+	return best
+end
+
+function Props.lanternPost(position: Vector3, scale: number, parent: Instance): Model
+	local s, t = SPEC.Lantern, TUNE.Lantern
+	local model = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	if not model then
+		local fallback = newModel("LanternPost", position)
+		local postHeight = t.PostHeight * scale
+		Geometry.cylinder(
+			position + Vector3.new(0, postHeight / 2, 0),
+			postHeight,
+			t.PostDiameter * scale,
+			Geometry.style("Wood", WOOD),
+			fallback,
+			s.Collide
+		)
+		local lampSize = t.LampDiameter * scale
+		Geometry.ball(
+			position + Vector3.new(0, postHeight + lampSize / 2, 0),
+			Vector3.new(lampSize, lampSize, lampSize),
+			Geometry.style("Neon", LAMP),
+			fallback,
+			s.Collide
+		)
+		model = fallback
+	end
+	local built = model :: Model
+	local top = topMostPart(built)
+	if top then
+		local light = Instance.new("PointLight")
+		light.Range = t.LightRange
+		light.Brightness = t.LightBrightness
+		light.Color = LAMP
+		light.Parent = top
+	end
+	return finish(built, parent)
+end
+
+function Props.kelp(position: Vector3, scale: number, parent: Instance, color: Color3?, color2: Color3?): Model
+	local s, t = SPEC.Kelp, TUNE.Kelp
+	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	if meshModel then
+		return finish(meshModel, parent)
+	end
+	local model = newModel("Kelp", position)
+	local seg = t.Segment * scale
+	local styles = {
+		Geometry.style("SmoothPlastic", color or s.Color),
+		Geometry.style("SmoothPlastic", color2 or s.Color2),
+	}
+	for i, xOffset in t.Offsets do
+		local center = position + Vector3.new(xOffset * scale, seg.Y * (i - 0.5), 0)
+		Geometry.block(seg, CFrame.new(center), styles[(i - 1) % 2 + 1], model, s.Collide)
+	end
+	return finish(model, parent)
+end
+
+function Props.coral(position: Vector3, scale: number, parent: Instance): Model
+	local s, t = SPEC.Coral, TUNE.Coral
+	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	if meshModel then
+		return finish(meshModel, parent)
+	end
+	local model = newModel("Coral", position)
+	local count = #t.Heights
+	for i, h in t.Heights do
+		local height = h * scale
+		local x = (i - (count + 1) / 2) * t.Spacing * scale
+		Geometry.cylinder(
+			position + Vector3.new(x, height / 2, 0),
+			height,
+			t.Diameter * scale,
+			Geometry.style("SmoothPlastic", s.Colors[i]),
+			model,
+			s.Collide
+		)
+	end
+	return finish(model, parent)
+end
+
+return Props
