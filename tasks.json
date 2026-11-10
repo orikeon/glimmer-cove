@@ -238,7 +238,7 @@
         "BuyUpgrade validates typeof(id) == \"string\", length, row existence and Max, is rate limited, and uses the cost formula of GDD 4.5",
         "ORDER contains EconomyService and ProgressService directly after StatService"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T13",
