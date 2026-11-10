@@ -69,21 +69,22 @@ total_cost = 0.0
 
 
 # --------------------------------------------------------------------------- helpers
-def claude(role: str, prompt: str, max_turns: int = 40) -> str:
+def claude(role: str, prompt: str, max_turns: int = 40, model: str | None = None) -> str:
     """Run one headless Claude Code call with the model/system prompt of `role`."""
     global total_cost
-    if MODELS[role].startswith("hoplite:"):
-        return hoplite_call(role, prompt, MODELS[role].split(":", 1)[1])
+    use = model or MODELS[role]
+    if use.startswith("hoplite:"):
+        return hoplite_call(role, prompt, use.split(":", 1)[1])
     cmd = [
         "claude", "-p",
-        "--model", MODELS[role],
+        "--model", use,
         "--output-format", "json",
         "--permission-mode", "acceptEdits",
         "--max-turns", str(max_turns),
         "--allowedTools", TOOLS[role],
         "--append-system-prompt", (PROMPTS / f"{role}.md").read_text(encoding="utf-8"),
     ]
-    print(f"\n[{role}:{MODELS[role]}] working...", flush=True)
+    print(f"\n[{role}:{use}] working...", flush=True)
     proc = subprocess.run(cmd, input=prompt, cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
     if proc.returncode != 0 and not proc.stdout.strip():
@@ -326,6 +327,7 @@ def run_task(task: dict, escalate: bool) -> bool:
             f"Latest reviewer issues:\n{feedback}\n"
             "Fix the code in src/ yourself so the task's acceptance criteria are met. Keep the change minimal.",
             max_turns=30,
+            model=os.environ.get("MODEL_UNBLOCK", "opus"),
         )
         git("add", "-A")
         git("commit", "-q", "-m", f"fix({task['id']}): opus escalation", check=False)

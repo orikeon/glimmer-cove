@@ -106,8 +106,10 @@ def open_pr(thread_id, title):
 
 
 def merge_pr(thread_id, pr, sha):
-    m = api("POST", f"/api/threads/{thread_id}/pr/merge",
-            {"pullRequestId": pr.get("id"), "expectedHeadSha": sha, "mergeMethod": "squash"}, idem=True)
+    body = {"expectedHeadSha": sha, "mergeMethod": "squash"}
+    if pr.get("id"):
+        body["pullRequestId"] = pr["id"]
+    m = api("POST", f"/api/threads/{thread_id}/pr/merge", body, idem=True)
     return m["mergeResult"]
 
 
@@ -129,10 +131,9 @@ def run_prompt(prompt, model, reasoning="high", title="agent task", merge=True, 
     pr = api("POST", f"/api/threads/{th['id']}/pr", {"title": title[:100]}, idem=True)["pullRequest"]
     print("  PR", pr["url"], flush=True)
     if merge:
-        m = api("POST", f"/api/threads/{th['id']}/pr/merge",
-                {"pullRequestId": pr.get("id"), "expectedHeadSha": pr["headSha"], "mergeMethod": "squash"}, idem=True)
-        if not m["mergeResult"].get("merged") and not m["mergeResult"].get("queued"):
-            sys.exit("merge failed: " + str(m["mergeResult"]))
+        res = merge_pr(th["id"], pr, pr.get("headSha"))
+        if not res.get("merged") and not res.get("queued"):
+            sys.exit("merge failed: " + str(res))
     return msg
 
 
@@ -160,9 +161,7 @@ def cmd_run(a):
     pr = api("POST", f"/api/threads/{th['id']}/pr", {"title": f"{task['id']}: {task['title']}"[:100]}, idem=True)["pullRequest"]
     print("PR", pr["url"])
     if a.merge:
-        m = api("POST", f"/api/threads/{th['id']}/pr/merge",
-                {"pullRequestId": pr.get("id"), "expectedHeadSha": pr["headSha"], "mergeMethod": "squash"}, idem=True)
-        print("merge", m["mergeResult"])
+        print("merge", merge_pr(th["id"], pr, pr.get("headSha")))
     print("Now locally: git pull")
 
 

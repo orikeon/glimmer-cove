@@ -137,7 +137,7 @@
         "WalkSpeed is re-applied on CharacterAdded and setTempSpeed expires without cancelling a newer temp speed",
         "Per-player tables are cleaned up on PlayerRemoving"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T08",
