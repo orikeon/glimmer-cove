@@ -168,10 +168,10 @@ end
 
 function CatchService.takeBucket(player: Player): { BucketItem }
 	local items = buckets[player] or {}
+	player:SetAttribute(BUCKET_ATTRIBUTE, "")
 	if player.Parent == Players then
 		buckets[player] = {}
-		player:SetAttribute(BUCKET_ATTRIBUTE, "")
-		StateService.sync(player, "bucket")
+		StateService.sync(player, "bucket", "glims", "counts")
 	else
 		buckets[player] = nil
 	end
