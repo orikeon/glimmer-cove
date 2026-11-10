@@ -217,6 +217,10 @@ local Config = {
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
 	-- MaxLevelUpsPerCall: safety bound on one addXp call; leftover XP carries to the next call.
 	Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3, MaxLevelUpsPerCall = 100 },
+	-- Catching (GDD 3.4, 3.5). MaxDistance/BuddyRadius/PromptDistance in studs; MinInterval and FullToastInterval in seconds.
+	-- RestedMult: XP multiplier while profile.rested > 0. MasteryXpPerRank: XP bonus per mastery rank of the zone family.
+	Catch = { MaxDistance = 14, MinInterval = 0.25, FullToastInterval = 3, BuddyRadius = 30, RestedMult = 1.5,
+		MasteryXpPerRank = 0.01, PromptDistance = 10 },
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
 	CharmSlots = { Charm1 = 1, Charm2 = 2 },
