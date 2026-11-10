@@ -96,7 +96,7 @@
         "GlimInfo.stars uses Config.Glims.Bond.Thresholds and never returns more than 5",
         "Both modules are pure (no Instances created, no yields) and start with --!strict"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T06",
