@@ -221,6 +221,9 @@ local Config = {
 	-- RestedMult: XP multiplier while profile.rested > 0. MasteryXpPerRank: XP bonus per mastery rank of the zone family.
 	Catch = { MaxDistance = 14, MinInterval = 0.25, FullToastInterval = 3, BuddyRadius = 30, RestedMult = 1.5,
 		MasteryXpPerRank = 0.01, PromptDistance = 10 },
+	-- Node spawning (GDD 3.3). TickInterval/StepInterval in seconds; MinSpacing (studs) between nodes of an area;
+	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
+	Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 },
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
 	CharmSlots = { Charm1 = 1, Charm2 = 2 },

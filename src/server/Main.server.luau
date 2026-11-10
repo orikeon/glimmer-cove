@@ -16,6 +16,7 @@ local ORDER: { string } = {
 	"WorldService",
 	"PlotService",
 	"CatchService",
+	"SpawnService",
 	"LightingService",
 	"UpgradeService",
 }
