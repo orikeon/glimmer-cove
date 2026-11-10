@@ -215,7 +215,8 @@ local Config = {
 	Upgrades = Upgrades,
 
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
-	Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3 },
+	-- MaxLevelUpsPerCall: safety bound on one addXp call; leftover XP carries to the next call.
+	Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3, MaxLevelUpsPerCall = 100 },
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
 	CharmSlots = { Charm1 = 1, Charm2 = 2 },
@@ -231,6 +232,8 @@ local Config = {
 		[9] = { "Loadout presets (2)" },
 		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
 	} :: { [number]: { string } },
+	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
+	LevelRewards = {} :: { [number]: { { [string]: any } } },
 }
 
 return Config

@@ -1,0 +1,105 @@
+--!strict
+-- Pearls, Star Shells and reward granting (GDD 4.1, 12.3). Server authoritative; balances never go negative.
+local DataService = require(script.Parent:WaitForChild("DataService"))
+local StateService = require(script.Parent:WaitForChild("StateService"))
+
+export type Reward = { Kind: string, Amount: number?, Id: string? }
+type Handler = (player: Player, reward: Reward, source: string) -> ()
+
+local EconomyService = {}
+
+local handlers: { [string]: Handler } = {}
+
+local function balance(profile: { [string]: any }, field: string): number
+	local value = profile[field]
+	return if type(value) == "number" then value else 0
+end
+
+local function add(player: Player, field: string, amount: number)
+	local profile = DataService.get(player)
+	if not profile or type(amount) ~= "number" or amount ~= amount then
+		return
+	end
+	local n = math.floor(amount)
+	if n <= 0 then
+		return
+	end
+	profile[field] = balance(profile, field) + n
+	StateService.sync(player, field)
+end
+
+local function spend(player: Player, field: string, amount: number): boolean
+	local profile = DataService.get(player)
+	if not profile or type(amount) ~= "number" or amount ~= amount or amount < 0 then
+		return false
+	end
+	local n = math.floor(amount)
+	local current = balance(profile, field)
+	if current < n then
+		return false
+	end
+	profile[field] = current - n
+	StateService.sync(player, field)
+	return true
+end
+
+function EconomyService.addPearls(player: Player, amount: number, _source: string?)
+	add(player, "pearls", amount)
+end
+
+function EconomyService.spendPearls(player: Player, amount: number): boolean
+	return spend(player, "pearls", amount)
+end
+
+function EconomyService.addShells(player: Player, amount: number, _source: string?)
+	add(player, "shells", amount)
+end
+
+function EconomyService.spendShells(player: Player, amount: number): boolean
+	return spend(player, "shells", amount)
+end
+
+function EconomyService.registerKind(kind: string, fn: Handler)
+	if handlers[kind] then
+		warn(`[EconomyService] handler for kind "{kind}" replaced`)
+	end
+	handlers[kind] = fn
+end
+
+function EconomyService.grant(player: Player, reward: Reward, source: string)
+	local profile = DataService.get(player)
+	if not profile or type(reward) ~= "table" then
+		return
+	end
+	local kind = reward.Kind
+	local amount = if type(reward.Amount) == "number" then reward.Amount else 0
+	if kind == "Pearls" then
+		EconomyService.addPearls(player, amount, source)
+	elseif kind == "PearlsPerLevel" then
+		local level = if type(profile.level) == "number" then profile.level else 1
+		EconomyService.addPearls(player, amount * level, source)
+	elseif kind == "StarShells" then
+		EconomyService.addShells(player, amount, source)
+	else
+		local fn = if type(kind) == "string" then handlers[kind] else nil
+		if not fn then
+			warn(`[EconomyService] no handler for reward kind "{tostring(kind)}" (source {tostring(source)})`)
+			return
+		end
+		local ok, err = pcall(fn, player, reward, source)
+		if not ok then
+			warn(`[EconomyService] handler "{kind}" failed: {tostring(err)}`)
+		end
+	end
+end
+
+function EconomyService.grantAll(player: Player, rewards: { Reward }, source: string)
+	if not DataService.get(player) or type(rewards) ~= "table" then
+		return
+	end
+	for _, reward in rewards do
+		EconomyService.grant(player, reward, source)
+	end
+end
+
+return EconomyService
