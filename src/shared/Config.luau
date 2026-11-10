@@ -193,6 +193,19 @@ local Config = {
 	Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10 },
 	Glow = { XpMult = 2, PearlMult = 2, Duration = 180 },
 
+	-- Lighting (GDD 10). Technology is a place property and is never set by script.
+	Lighting = {
+		Brightness = 2, Ambient = hex("#8FA6B8"), OutdoorAmbient = hex("#B8C7D6"), ColorShiftTop = hex("#FFF1D0"),
+		EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.4, ShadowSoftness = 0.4, Exposure = -0.3,
+		Atmosphere = { Density = 0.22, Offset = 0.1, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.2 },
+		Bloom = { Intensity = 0.25, NightIntensity = 0.4, Size = 20, Threshold = 1.5 },
+		Grade = { Saturation = 0.1, Contrast = 0.1, Tint = hex("#FFF8EC"), UnderwaterTint = hex("#9ED8FF"), GlowTint = hex("#FFE9C2") },
+	},
+	-- Client water plane (GDD 8). UpdateInterval: seconds between Heartbeat updates; BlendSpeed: per-second blend rate;
+	-- EffectWait: seconds the client waits for the replicated Lighting.Bloom / Lighting.Grade effects.
+	Water = { Size = Vector3.new(2048, 60, 2048), Color = hex("#3EC6D8"), NightColor = hex("#2B5C9E"), Transparency = 0.45,
+		UpdateInterval = 0.05, BlendSpeed = 4, EffectWait = 10 },
+
 	Weekdays = Schedule.Weekdays,
 	Seasons = Schedule.Seasons,
 

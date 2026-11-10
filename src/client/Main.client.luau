@@ -2,7 +2,9 @@
 -- Client entry point: loads controllers in ORDER (GDD 12.2). Every start runs in its own task.spawn.
 
 -- Later tasks append controller names here.
-local ORDER: { string } = {}
+local ORDER: { string } = {
+	"TideController",
+}
 
 type Module = { init: (() -> ())?, start: (() -> ())? }
 type Loaded = { name: string, module: Module }
