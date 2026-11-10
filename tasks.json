@@ -175,7 +175,7 @@
         "Mesh-based decoration runs inside task.spawn in start, not in init",
         "\"WorldService\" is appended to ORDER after \"StatService\""
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T10",
