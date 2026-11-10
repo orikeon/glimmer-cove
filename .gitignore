@@ -5,4 +5,4 @@
 sourcemap.json
 __pycache__/
 .venv/
-assets_local/
+assets_local/env.sh

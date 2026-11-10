@@ -1,0 +1,5 @@
+export HOPLITE_API_KEY="hop_pmzPENH4fSPMOFX94eM30yABoQZ_-3Rr-eaGwJmgWYy__eF0hz7C2AWwQL8I2yc3"
+export HOPLITE_PROJECT_ID="proj_4aca8e724285475c929323bbcc63f62e"
+export MODEL_PLANNER="hoplite:claude-fable-5-2"
+export MODEL_CODER="hoplite:claude-opus-5-5"
+export MODEL_REVIEWER="haiku"
