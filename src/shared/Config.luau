@@ -13,9 +13,10 @@ local Upgrades = require(Data:WaitForChild("Upgrades"))
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
 
-	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1 },
+	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1,
+		WalkMin = 8, WalkMax = 40, HumanoidWait = 10, BucketCapMin = 1 },
 
-	Remote = { DefaultInterval = 0.2, MaxStringLen = 40 },
+	Remote = { DefaultInterval = 0.2, MaxStringLen = 40, GetStateInterval = 0.5 },
 
 	Data = { Retries = 3, BackoffBase = 1, AutosaveInterval = 120, CloseWaitSeconds = 20 },
 
@@ -123,6 +124,8 @@ local Config = {
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
 	Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3 },
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
+	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
+	CharmSlots = { Charm1 = 1, Charm2 = 2 },
 	-- Level-up announcement lines (zones are announced separately).
 	LevelUnlocks = {
 		[2] = { "Daily quests", "Weekly quest", "Login streak", "Season track" },

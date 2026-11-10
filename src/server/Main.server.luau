@@ -9,6 +9,8 @@ Remotes.setup()
 -- Later tasks append service names here.
 local ORDER: { string } = {
 	"DataService",
+	"StateService",
+	"StatService",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

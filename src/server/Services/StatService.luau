@@ -1,0 +1,251 @@
+--!strict
+-- Derived player stats (GDD 12.3): Config.Base -> upgrades -> registered sources -> finalize.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
+local StateService = require(script.Parent:WaitForChild("StateService"))
+
+export type Derived = {
+	BucketCap: number,
+	HoldTime: number,
+	WalkSpeed: number,
+	PoolSlots: number,
+	ClamCapMinutes: number,
+	XpMult: number,
+	PearlMult: number,
+	PoolMult: number,
+	LighthouseMult: number,
+	NightXpMult: number,
+	DayXpMult: number,
+	BuddyXpMult: number,
+	SoloXpMult: number,
+	CharmSlots: number,
+	DecorSlots: number,
+	PresetSlots: number,
+	AutoCollect: boolean,
+	ToolHold: { [string]: number },
+	HoldTimes: { [string]: number },
+}
+
+type Profile = { [string]: any }
+type SourceFn = (player: Player, profile: Profile, d: Derived) -> ()
+type Source = { name: string, fn: SourceFn }
+type Temp = { add: number, expiry: number, token: number }
+
+local FAMILIES: { string } = { "Net", "Bell", "Wand" }
+
+local StatService = {}
+
+local sources: { Source } = {}
+local stored: { [Player]: Derived } = {}
+local temps: { [Player]: Temp } = {}
+local charConns: { [Player]: RBXScriptConnection } = {}
+local tempToken = 0
+
+local function charmSlotsFor(level: number): number
+	local slots = 0
+	for unlockKey, count in Config.CharmSlots do
+		local unlockLevel = (Config.Unlocks :: any)[unlockKey]
+		if type(unlockLevel) == "number" and level >= unlockLevel and count > slots then
+			slots = count
+		end
+	end
+	return slots
+end
+
+-- Step (a): base values from Config.
+local function base(level: number): Derived
+	local b = Config.Base
+	return {
+		BucketCap = b.BucketCap,
+		HoldTime = b.HoldTime,
+		WalkSpeed = b.WalkSpeed,
+		PoolSlots = b.PoolSlots,
+		ClamCapMinutes = b.ClamCapMinutes,
+		XpMult = 1,
+		PearlMult = 1,
+		PoolMult = 1,
+		LighthouseMult = 1,
+		NightXpMult = 1,
+		DayXpMult = 1,
+		BuddyXpMult = b.BuddyXpMult,
+		SoloXpMult = 1,
+		CharmSlots = charmSlotsFor(level),
+		DecorSlots = 0,
+		PresetSlots = 0,
+		AutoCollect = false,
+		ToolHold = {},
+		HoldTimes = {},
+	}
+end
+
+-- Step (d): clamps and per-family hold times.
+local function finalize(d: Derived)
+	d.BucketCap = math.max(Config.Base.BucketCapMin, math.floor(d.BucketCap))
+	d.WalkSpeed = math.clamp(d.WalkSpeed, Config.Base.WalkMin, Config.Base.WalkMax)
+	local holdTimes: { [string]: number } = {}
+	for _, family in FAMILIES do
+		holdTimes[family] = d.HoldTime * (d.ToolHold[family] or 1)
+	end
+	d.HoldTimes = holdTimes
+end
+
+local function levelOf(profile: Profile?): number
+	local level = if profile then profile.level else nil
+	return if type(level) == "number" then level else 1
+end
+
+local function tempAdd(player: Player): number
+	local t = temps[player]
+	if t and os.clock() < t.expiry then
+		return t.add
+	end
+	return 0
+end
+
+local function applyWalkSpeed(player: Player)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = StatService.get(player).WalkSpeed + tempAdd(player)
+	end
+end
+
+local function onCharacterAdded(player: Player, character: Model)
+	task.spawn(function()
+		local humanoid = character:WaitForChild("Humanoid", Config.Base.HumanoidWait)
+		if humanoid and humanoid:IsA("Humanoid") and player.Character == character then
+			humanoid.WalkSpeed = StatService.get(player).WalkSpeed + tempAdd(player)
+		end
+	end)
+end
+
+local function watchPlayer(player: Player)
+	if charConns[player] then
+		return
+	end
+	charConns[player] = player.CharacterAdded:Connect(function(character: Model)
+		onCharacterAdded(player, character)
+	end)
+	local character = player.Character
+	if character then
+		onCharacterAdded(player, character)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	local conn = charConns[player]
+	if conn then
+		conn:Disconnect()
+	end
+	charConns[player] = nil
+	stored[player] = nil
+	temps[player] = nil
+end
+
+function StatService.addSource(name: string, fn: SourceFn)
+	for _, source in sources do
+		if source.name == name then
+			warn(`[StatService] source "{name}" replaced`)
+			source.fn = fn
+			return
+		end
+	end
+	table.insert(sources, { name = name, fn = fn })
+end
+
+function StatService.recompute(player: Player)
+	local profile = DataService.get(player)
+	if not profile then
+		return
+	end
+
+	-- (a) base
+	local d = base(levelOf(profile))
+
+	-- (b) upgrades
+	local upgrades = if type(profile.upgrades) == "table" then profile.upgrades else {}
+	local dyn = d :: any
+	for _, row in Config.Upgrades do
+		local raw = upgrades[row.Id]
+		local level = if type(raw) == "number" then raw else 0
+		local add = row.Add
+		if add then
+			dyn[row.Stat] += add * level
+		end
+		local mult = row.Mult
+		if mult then
+			dyn[row.Stat] *= mult ^ level
+		end
+	end
+
+	-- (c) sources in registration order
+	for _, source in sources do
+		local ok, err = pcall(source.fn, player, profile, d)
+		if not ok then
+			warn(`[StatService] source "{source.name}" failed: {tostring(err)}`)
+		end
+	end
+
+	-- (d) finalize, store, apply, sync
+	finalize(d)
+	if player.Parent ~= Players then
+		return
+	end
+	stored[player] = d
+	applyWalkSpeed(player)
+	StateService.sync(player, "stats")
+end
+
+function StatService.get(player: Player): Derived
+	local d = stored[player]
+	if d then
+		return d
+	end
+	local fallback = base(levelOf(DataService.get(player)))
+	finalize(fallback)
+	return fallback
+end
+
+function StatService.setTempSpeed(player: Player, add: number, seconds: number)
+	if type(add) ~= "number" or type(seconds) ~= "number" or seconds <= 0 or player.Parent ~= Players then
+		return
+	end
+	tempToken += 1
+	local token = tempToken
+	temps[player] = { add = add, expiry = os.clock() + seconds, token = token }
+	applyWalkSpeed(player)
+	task.delay(seconds, function()
+		local t = temps[player]
+		if t and t.token == token then
+			temps[player] = nil
+			applyWalkSpeed(player)
+		end
+	end)
+end
+
+function StatService.init()
+	StateService.provide("stats", function(player: Player, _profile: Profile): any
+		return StatService.get(player)
+	end)
+end
+
+function StatService.start()
+	Players.PlayerAdded:Connect(watchPlayer)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
+
+	DataService.onLoaded(function(player: Player, _profile: Profile)
+		StatService.recompute(player)
+		StateService.syncAll(player)
+	end)
+end
+
+return StatService
