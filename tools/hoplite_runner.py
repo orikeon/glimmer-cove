@@ -17,7 +17,13 @@ POLL = 10
 TIMEOUT = 60 * 60
 
 
-def api(method, path, body=None, idem=False):
+class ApiError(Exception):
+    def __init__(self, code, text):
+        super().__init__(f"HTTP {code}: {text}")
+        self.code, self.text = code, text
+
+
+def api(method, path, body=None, idem=False, soft=False):
     key = os.environ.get("HOPLITE_API_KEY")
     if not key:
         sys.exit("HOPLITE_API_KEY is not set")
@@ -30,7 +36,10 @@ def api(method, path, body=None, idem=False):
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        sys.exit(f"HTTP {e.code} {method} {path}: {e.read().decode()[:600]}")
+        text = e.read().decode()[:600]
+        if soft:
+            raise ApiError(e.code, text)
+        sys.exit(f"HTTP {e.code} {method} {path}: {text}")
 
 
 def load_tasks():
@@ -54,7 +63,14 @@ def wait(thread_id):
     t0 = time.time()
     time.sleep(5)
     while time.time() - t0 < TIMEOUT:
-        r = api("GET", f"/api/threads/{thread_id}/run-state")["run"]
+        try:
+            r = api("GET", f"/api/threads/{thread_id}/run-state", soft=True)["run"]
+        except ApiError as e:
+            if e.code == 404 and "run_not_found" in e.text:   # sandbox still starting, run not created yet
+                print("  starting sandbox...", flush=True)
+                time.sleep(POLL)
+                continue
+            sys.exit(f"HTTP {e.code} run-state: {e.text}")
         print(f"  run {r['status']}", flush=True)
         if r["status"] in ("completed", "failed", "cancelled"):
             return r
