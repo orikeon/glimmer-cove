@@ -27,17 +27,18 @@ local DEFAULTS: { [string]: any } = {
 	AssetsWait = 5,
 	ConfigWait = 5,
 	DisplayOrder = 1000000,
-	Background = Color3.fromHex("#1E2440"),
-	Accent = Color3.fromHex("#FFD23F"),
+	Background = Color3.fromHex("#17304A"),
+	Accent = Color3.fromHex("#FFD86B"),
 	Text = Color3.fromHex("#FFFFFF"),
-	BarBack = Color3.fromHex("#0F1328"),
+	BarBack = Color3.fromHex("#0E2033"),
 }
 
 local TIPS = {
-	"Siphon shards, then bottle them for bonus sparks!",
-	"A full tank gives a bonus when you bottle.",
-	"Watch the storm compass - stay out of the supercell.",
-	"Upgrade your boots to outrun the frost.",
+	"Low tide starts every ten minutes. Run out and flip shells!",
+	"A full bucket pays a bonus when you bring it home.",
+	"Your pool keeps making pearls while you are away.",
+	"Spring Tide opens the Sunken Shelf on the hour and the half hour.",
+	"Different Glims come out at high tide and at night.",
 }
 
 local function run()
@@ -71,7 +72,7 @@ local function run()
 	title.BackgroundTransparency = 1
 	title.BorderSizePixel = 0
 	title.Font = Enum.Font.FredokaOne
-	title.Text = "Storm Siphon"
+	title.Text = "Glimmer Cove"
 	title.TextColor3 = L.Accent
 	title.TextScaled = true
 	title.Parent = bg

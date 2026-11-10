@@ -17,39 +17,28 @@ local LOOP_FADE_IN = 1.2
 -- Single place to tune every sound's volume (name -> Volume, 0..1).
 -- Names missing here fall back to Config.Sound.SfxVolume.
 local VOLUMES: { [string]: number } = {
-	-- Loops (quiet, background)
-	tool_loop = 0.15, -- tool hum while holding: quiet
-	wind_ambience = 0.1, -- storm wind bed: lowest
-	storm_loop = 0.1, -- 3D storm funnel loop: lowest
-	music_main = 0.12, -- background music: lowest
+	-- Ambience loops (quiet, background)
+	ambience_shore = 0.12,
+	ambience_night = 0.1,
+	ambience_underwater = 0.15,
 
-	-- Storm
-	gust_whoosh = 0.2, -- storm knockback / hit: clearly quieter
-	frost_crackle = 0.25, -- frost edge crackle
-	lightning_crack = 0.45, -- thunder: never above 0.5
-	lightning_warn = 0.4, -- incoming strike warning rumble: never above 0.5
-	supercell_alarm = 0.2, -- supercell warning
-	fall_whoosh = 0.2, -- falling / launched whoosh
-	storm_blast = 0.35, -- strong storm blast launch
-	surge_rumble = 0.35, -- surge building rumble
-	surge_burst = 0.45, -- surge burst release
-	tool_toggle = 0.35, -- tool on/off click
-	zone_enter_sting = 0.45, -- entering a new zone sting
+	-- Gameplay
+	catch_pop = 0.45,
+	rare_reveal = 0.5,
+	deliver_chime = 0.5,
+	pearl_collect = 0.45,
+	level_up = 0.5,
+	quest_claim = 0.5,
+	tide_bell = 0.4,
+	event_fanfare = 0.45,
+	lure_chime = 0.45,
+	ability_whoosh = 0.35,
 
-	-- Collecting and selling (medium)
-	shard_pop = 0.5, -- shard collect
-	golden_chime = 0.5, -- golden shard collect
-	spark_tick = 0.35, -- per-icon tick during sell
-	sell_chaching = 0.5, -- sale payout
-	full_bonus = 0.5, -- full tank sale bonus
-	tank_full_beep = 0.4, -- tank is full
-	combo_end = 0.2, -- combo finished
-
-	-- UI (medium)
-	ui_click = 0.5, -- button click
-	upgrade_buy = 0.5, -- upgrade purchased
-	zone_unlock = 0.5, -- zone gate unlocked
-	daily_claim = 0.5, -- daily streak / quest reward claimed
+	-- UI
+	ui_click = 0.4,
+	ui_panel_open = 0.3,
+	ui_confirm = 0.5,
+	ui_error = 0.35,
 }
 
 export type PlayOpts = {
