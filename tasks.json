@@ -116,7 +116,7 @@
         "onLoaded fires immediately for players whose profile is already loaded",
         "\"DataService\" is the first entry of ORDER in Main.server.luau"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T07",
