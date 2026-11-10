@@ -195,7 +195,7 @@
         "GoHome is rate limited with Config.Travel.Cooldown and teleports only the calling player",
         "Sign text uses DisplayName only"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T11",
