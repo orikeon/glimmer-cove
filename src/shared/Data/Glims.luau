@@ -1,0 +1,169 @@
+--!strict
+-- Glim content (GDD 3.6, 4.2, 4.3, 7.1). Pure data; only lookup maps are built at the end.
+
+export type Rarity = {
+	Order: number,
+	Weight: number,
+	Xp: number,
+	Release: number,
+	Pool: number,
+	Points: number,
+	Color: Color3,
+}
+
+export type Look = {
+	Body: Color3?,
+	Reflectance: number?,
+	Accent: Color3?,
+	BodyDarken: number?,
+	AccentNeon: boolean?,
+}
+
+export type Variant = {
+	Id: string,
+	Name: string,
+	Chance: number?,
+	Night: boolean?,
+	PearlMult: number,
+	Look: Look,
+}
+
+export type Trait = {
+	Id: string,
+	Line: string,
+	PoolFactor: number?,
+	ClamMinutes: number?,
+	XpAdd: number?,
+	LighthouseAdd: number?,
+	SpeedAdd: number?,
+}
+
+export type Species = {
+	Id: string,
+	Name: string,
+	Archetype: string,
+	Rarity: string,
+	Zone: string,
+	Areas: { string },
+	Tide: string, -- "Low" | "High" | "Any"
+	Time: string, -- "Day" | "Night" | "Any"
+	Color: Color3,
+	Accent: Color3,
+}
+
+local function hex(s: string): Color3
+	return Color3.fromHex(s)
+end
+
+local Rarity: { [string]: Rarity } = {
+	Common = { Order = 1, Weight = 100, Xp = 5, Release = 6, Pool = 4, Points = 1, Color = hex("#B8C4CC") },
+	Uncommon = { Order = 2, Weight = 40, Xp = 10, Release = 14, Pool = 8, Points = 2, Color = hex("#6BEA8C") },
+	Rare = { Order = 3, Weight = 12, Xp = 25, Release = 40, Pool = 18, Points = 4, Color = hex("#5CB8FF") },
+	Epic = { Order = 4, Weight = 3, Xp = 60, Release = 120, Pool = 40, Points = 8, Color = hex("#C77DFF") },
+	Legendary = { Order = 5, Weight = 0.5, Xp = 150, Release = 400, Pool = 100, Points = 20, Color = hex("#FFC53D") },
+}
+
+local RarityOrder: { string } = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+
+local Variants: { [string]: Variant } = {
+	normal = { Id = "normal", Name = "", PearlMult = 1, Look = {} },
+	pearly = {
+		Id = "pearly",
+		Name = "Pearly",
+		Chance = 1 / 40,
+		PearlMult = 1.5,
+		Look = { Body = hex("#FFF4F8"), Reflectance = 0.25 },
+	},
+	moonlit = {
+		Id = "moonlit",
+		Name = "Moonlit",
+		Chance = 1 / 20,
+		Night = true,
+		PearlMult = 1.5,
+		Look = { BodyDarken = 0.45, AccentNeon = true },
+	},
+	golden = {
+		Id = "golden",
+		Name = "Golden",
+		Chance = 1 / 250,
+		PearlMult = 3,
+		Look = { Body = hex("#FFC53D"), Reflectance = 0.35, Accent = hex("#FFF1A8") },
+	},
+}
+
+-- Roll order; "@season" stands for the current season row's Variant (Data/Schedule).
+local VariantOrder: { string } = { "golden", "@season", "moonlit", "pearly" }
+
+local Traits: { [string]: Trait } = {
+	Blob = { Id = "Pearler", Line = "+30% pearls", PoolFactor = 1.3 },
+	Shell = { Id = "Keeper", Line = "+20 min clam", ClamMinutes = 20 },
+	Puff = { Id = "Tutor", Line = "+3% XP", XpAdd = 0.03 },
+	Star = { Id = "Beacon", Line = "+10% lighthouse", LighthouseAdd = 0.1 },
+	Fin = { Id = "Guide", Line = "+0.4 speed", SpeedAdd = 0.4 },
+}
+
+local Bond = { Thresholds = { 1, 5, 15, 40, 100 }, BonusPerStar = 0.2 }
+
+local function sp(
+	id: string,
+	name: string,
+	archetype: string,
+	rarity: string,
+	areas: { string },
+	tide: string,
+	time: string,
+	color: string,
+	accent: string
+): Species
+	return {
+		Id = id,
+		Name = name,
+		Archetype = archetype,
+		Rarity = rarity,
+		Zone = "shell_flats",
+		Areas = areas,
+		Tide = tide,
+		Time = time,
+		Color = hex(color),
+		Accent = hex(accent),
+	}
+end
+
+local Species: { Species } = {
+	-- Shell Flats (GDD 7.1)
+	sp("pip", "Pip", "Blob", "Common", { "shore", "flats" }, "Low", "Any", "#FFD97A", "#FF9E5E"),
+	sp("scuttle", "Scuttle", "Shell", "Common", { "shore", "flats" }, "Low", "Any", "#FFB38A", "#C96F4A"),
+	sp("dune_puff", "Dune Puff", "Puff", "Common", { "flats" }, "Low", "Any", "#FFF1CF", "#F2C879"),
+	sp("mudskip", "Mudskip", "Fin", "Uncommon", { "shore", "flats" }, "Low", "Any", "#9C8B5E", "#6FA37A"),
+	sp("coin_star", "Coin Star", "Star", "Uncommon", { "flats" }, "Low", "Day", "#FFC53D", "#FFF1A8"),
+	sp("pearlback", "Pearlback", "Shell", "Rare", { "flats" }, "Low", "Any", "#FFF4F8", "#FF9EC4"),
+	sp("sunny_star", "Sunny Star", "Star", "Rare", { "flats" }, "Low", "Day", "#FF8A3D", "#FFE45C"),
+	sp("tide_baron", "Tide Baron", "Shell", "Epic", { "flats" }, "Low", "Any", "#3D6BFF", "#FFC53D"),
+	sp("bobber", "Bobber", "Blob", "Common", { "shore" }, "High", "Any", "#6FE3E1", "#FFFFFF"),
+	sp("foamy", "Foamy", "Puff", "Common", { "shore" }, "High", "Any", "#FFFFFF", "#BFEFFF"),
+	sp("drifter", "Drifter", "Fin", "Uncommon", { "shore" }, "High", "Any", "#2FB8A6", "#FFE45C"),
+	sp("jellybell", "Jellybell", "Blob", "Rare", { "shore" }, "High", "Any", "#FF9EC4", "#C77DFF"),
+	sp("prism_puff", "Prism Puff", "Puff", "Epic", { "shore" }, "High", "Day", "#C77DFF", "#6FE3E1"),
+	sp("glowpip", "Glowpip", "Blob", "Uncommon", { "shore", "flats" }, "Any", "Night", "#7DFF9B", "#1F6B4A"),
+	sp("moon_star", "Moon Star", "Star", "Rare", { "shore", "flats" }, "Any", "Night", "#BFD9FF", "#5C7BFF"),
+	sp("deepfin", "Deepfin", "Fin", "Rare", { "shelf" }, "Low", "Any", "#23408F", "#5CE8FF"),
+	sp("abyss_puff", "Abyss Puff", "Puff", "Epic", { "shelf" }, "Low", "Any", "#3B2A6B", "#FF7BD5"),
+	sp("grand_clam", "Grand Clam", "Shell", "Legendary", { "shelf" }, "Low", "Any", "#7B4FD6", "#FFC53D"),
+	sp("moonwhale", "Moonwhale", "Fin", "Legendary", { "shelf" }, "Low", "Night", "#1E2A6B", "#E8F6FF"),
+}
+
+local ById: { [string]: Species } = {}
+for _, row in Species do
+	ById[row.Id] = row
+end
+
+return {
+	Rarity = Rarity,
+	RarityOrder = RarityOrder,
+	Variants = Variants,
+	VariantOrder = VariantOrder,
+	Traits = Traits,
+	Bond = Bond,
+	Species = Species,
+	ById = ById,
+}

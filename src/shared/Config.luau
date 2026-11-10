@@ -6,6 +6,9 @@ end
 
 local Data = script.Parent:WaitForChild("Data")
 local Schedule = require(Data:WaitForChild("Schedule"))
+local Glims = require(Data:WaitForChild("Glims"))
+local Zones = require(Data:WaitForChild("Zones"))
+local Upgrades = require(Data:WaitForChild("Upgrades"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -111,6 +114,27 @@ local Config = {
 
 	Weekdays = Schedule.Weekdays,
 	Seasons = Schedule.Seasons,
+
+	-- Content data (GDD 4.2-4.5, 7.1, 7.2)
+	Glims = Glims,
+	Zones = Zones,
+	Upgrades = Upgrades,
+
+	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
+	Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3 },
+	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
+	-- Level-up announcement lines (zones are announced separately).
+	LevelUnlocks = {
+		[2] = { "Daily quests", "Weekly quest", "Login streak", "Season track" },
+		[3] = { "Charm slot 1", "First three charms" },
+		[4] = { "Brass Bell (Chime)", "Pearl Diver charm" },
+		[5] = { "Cove decor (4 slots)", "Swift Net", "Heavy Net", "Night Owl charm" },
+		[6] = { "Charm slot 2", "Caretaker charm", "Beacon charm", "Decor slot 5" },
+		[7] = { "Reed Wand (Updraft)", "Buddy charm" },
+		[8] = { "Wide Bell", "Long Bell", "Decor slot 6" },
+		[9] = { "Loadout presets (2)" },
+		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
+	} :: { [number]: { string } },
 }
 
 return Config
