@@ -445,7 +445,7 @@
         "Header and cells update from State.onChanged(\"glims\")",
         "A side button named Journal with order 1 toggles the panel and JournalPanel.panel is exposed"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T24",
