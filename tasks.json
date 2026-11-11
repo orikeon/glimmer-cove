@@ -579,7 +579,7 @@
         "Lure.charm sets the Charmed attribute and it is cleared automatically when the time is over",
         "No new system code is needed for the zone itself: SpawnService and WorldService pick it up from the data rows"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T31",
