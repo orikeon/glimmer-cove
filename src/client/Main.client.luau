@@ -18,6 +18,7 @@ local ORDER: { string } = {
 	"GearPanel",
 	"FriendsPanel",
 	"StorePanel",
+	"Tutorial",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

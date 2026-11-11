@@ -485,6 +485,12 @@ local Config = {
 	Rested = { MinAwaySeconds = 21600, Catches = 20 },
 	-- Welcome-back toasts: seconds after the profile loads.
 	Welcome = { Delay = 4 },
+	-- Onboarding hints (GDD 2, First 60 seconds). Refresh/FinalHintSeconds/ButtonPulse in seconds; BeamWidth in studs.
+	-- AboveBar: UI units between the bucket bar top and the hint bar. ShellZone: Step A target zone.
+	-- DoneInterval: server rate limit for TutorialDone (seconds). TextPad: hint text inset (UI units).
+	Tutorial = { Refresh = 0.5, BeamWidth = 1.2, MinCatchesToReturn = 3, FinalHintSeconds = 8, ButtonPulse = 2,
+		DisplayOrder = 9, AboveBar = 120, BeamTransparency = 0.3, TextPad = 10, ShellZone = "shell_flats",
+		DoneInterval = 5 },
 
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
 	-- MaxLevelUpsPerCall: safety bound on one addXp call; leftover XP carries to the next call.

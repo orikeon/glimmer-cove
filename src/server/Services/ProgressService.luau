@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
+local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -157,6 +158,22 @@ local function onBus(player: Player, event: string, _amount: number, _ctx: { [st
 	end
 end
 
+-- TutorialDone takes no arguments; extra arguments are rejected.
+local function onTutorialDone(player: Player, ...: any)
+	if select("#", ...) > 0 then
+		return
+	end
+	if not RateLimit.check(player, "TutorialDone", Config.Tutorial.DoneInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile or profile.tutorial == true then
+		return
+	end
+	profile.tutorial = true
+	StateService.sync(player, "tutorial")
+end
+
 function ProgressService.init()
 	StateService.provide("xpNext", function(_player: Player, profile: Profile): any
 		return ProgressService.xpToNext(levelOf(profile))
@@ -172,6 +189,7 @@ end
 function ProgressService.start()
 	DataService.onLoaded(createLeaderstats)
 	Bus.on(onBus)
+	Remotes.event("TutorialDone").OnServerEvent:Connect(onTutorialDone)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		leaderstats[player] = nil
 	end)
