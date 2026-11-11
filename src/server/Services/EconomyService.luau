@@ -97,6 +97,19 @@ function EconomyService.registerKind(kind: string, fn: Handler)
 	handlers[kind] = fn
 end
 
+-- True when grant() has a way to deliver this reward (built-in kind, the Cosmetic default or a registered handler).
+function EconomyService.canGrant(reward: Reward): boolean
+	if type(reward) ~= "table" then
+		return false
+	end
+	local kind = reward.Kind
+	if type(kind) ~= "string" then
+		return false
+	end
+	return kind == "Pearls" or kind == "PearlsPerLevel" or kind == "StarShells" or kind == "Cosmetic"
+		or handlers[kind] ~= nil
+end
+
 function EconomyService.grant(player: Player, reward: Reward, source: string)
 	local profile = DataService.get(player)
 	if not profile or type(reward) ~= "table" then

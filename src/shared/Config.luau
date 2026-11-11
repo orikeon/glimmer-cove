@@ -12,6 +12,8 @@ local Upgrades = require(Data:WaitForChild("Upgrades"))
 local Quests = require(Data:WaitForChild("Quests"))
 local Tools = require(Data:WaitForChild("Tools"))
 local Charms = require(Data:WaitForChild("Charms"))
+local Mastery = require(Data:WaitForChild("Mastery"))
+local Sets = require(Data:WaitForChild("Sets"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -391,6 +393,15 @@ local Config = {
 	-- Loadout (GDD 5.8): Presets = preset slots once Unlocks.Presets is reached; Families = tool families.
 	-- RateInterval: min seconds between BuyGear/EquipGear/SavePreset/ApplyPreset calls per player.
 	Loadout = { Presets = 2, Families = { "Net", "Bell", "Wand" } :: { string }, RateInterval = 0.25 },
+	Mastery = Mastery, -- mastery thresholds, Care pool bonus and per-rank rewards per track (GDD 5.4)
+	-- Mastery sync throttle: SyncInterval = min seconds between "mastery" state syncs per player (rank-ups sync at once).
+	-- PointsPerEvent: mastery points added per qualifying Bus event (Catch / Deliver / CollectPearls).
+	MasteryRules = { SyncInterval = 2, PointsPerEvent = 1 },
+	Sets = Sets, -- collection sets with members or a rule (GDD 5.5)
+	-- ClaimSet remote: RateInterval = min seconds between calls per player; CompleteText prefixes the set name.
+	-- UnavailableText: toast when a set reward kind has no handler yet (claim refused, set stays claimable).
+	SetRules = { RateInterval = 0.25, CompleteText = "Set complete: ",
+		UnavailableText = "This set's rewards aren't available yet. Try again later!" },
 	Quests = Quests, -- daily pool, weekly challenges and their rewards (GDD 6.1, 6.2)
 	-- Quest assignment (GDD 6.1): daily RNG seed = dayIndex * SeedMult + userId;
 	-- EnsureInterval: seconds between rollover checks for every loaded player.
