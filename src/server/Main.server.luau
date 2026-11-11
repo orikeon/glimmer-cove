@@ -25,6 +25,7 @@ local ORDER: { string } = {
 	"QuestService",
 	"LoginService",
 	"SeasonService",
+	"LoadoutService",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

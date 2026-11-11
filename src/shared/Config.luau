@@ -10,6 +10,8 @@ local Glims = require(Data:WaitForChild("Glims"))
 local Zones = require(Data:WaitForChild("Zones"))
 local Upgrades = require(Data:WaitForChild("Upgrades"))
 local Quests = require(Data:WaitForChild("Quests"))
+local Tools = require(Data:WaitForChild("Tools"))
+local Charms = require(Data:WaitForChild("Charms"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -378,6 +380,11 @@ local Config = {
 	Glims = Glims,
 	Zones = Zones,
 	Upgrades = Upgrades,
+	Tools = Tools, -- tool sidegrades per family (GDD 5.2)
+	Charms = Charms, -- charms with a plus and a minus (GDD 5.3)
+	-- Loadout (GDD 5.8): Presets = preset slots once Unlocks.Presets is reached; Families = tool families.
+	-- RateInterval: min seconds between BuyGear/EquipGear/SavePreset/ApplyPreset calls per player.
+	Loadout = { Presets = 2, Families = { "Net", "Bell", "Wand" } :: { string }, RateInterval = 0.25 },
 	Quests = Quests, -- daily pool, weekly challenges and their rewards (GDD 6.1, 6.2)
 	-- Quest assignment (GDD 6.1): daily RNG seed = dayIndex * SeedMult + userId;
 	-- EnsureInterval: seconds between rollover checks for every loaded player.
