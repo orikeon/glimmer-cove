@@ -202,7 +202,8 @@ local function onUseAbility(player: Player)
 			Ability = nums.Id,
 			Position = position,
 			Radius = nums.Radius or RULES.FxRadius,
-			Duration = nums.Duration or RULES.FxDuration,
+			-- The ring is a quick visual; the charm duration is only used by the server logic above.
+			Duration = RULES.FxDuration,
 		})
 	end)
 	if not ok then

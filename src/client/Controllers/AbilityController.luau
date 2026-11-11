@@ -1,7 +1,8 @@
 --!strict
 -- Ability button (GDD 3.7): one round button whose ability follows the zone the player stands in.
 -- Q / ButtonY / touch. Updraft moves the local character; the server applies Dash and Chime.
--- AbilityFx from the server is drawn for every player with a pooled ring and a spatial sound.
+-- The local player's ring and sound are drawn instantly on use; AbilityFx from the server is drawn
+-- for every other player with a pooled ring and a spatial sound.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +37,7 @@ type Row = {
 	Name: string?,
 	Cooldown: number?,
 	Velocity: number?,
+	Radius: number?,
 	Unlocked: boolean?,
 }
 
@@ -142,6 +144,12 @@ local function activate(): boolean
 		root.AssemblyLinearVelocity = Vector3.new(v.X, row.Velocity, v.Z)
 	end
 	Remotes.event("UseAbility"):FireServer()
+	-- Draw our own effect immediately at the current position; the server echo is skipped in onAbilityFx.
+	local position = root.Position
+	local radius = if type(row.Radius) == "number" then row.Radius else RULES.FxRadius
+	local color = (if type(row.Id) == "string" then RULES.FxColors[row.Id] else nil) or RULES.FxColors.Dash
+	Fx.ring(position, radius, color, RULES.FxDuration)
+	Sound.play(if row.Id == CHIME then SOUND_CHIME else SOUND_WHOOSH, { position = position })
 	refresh()
 	return true
 end
@@ -159,6 +167,9 @@ end
 local function onAbilityFx(payload: any)
 	if type(payload) ~= "table" then
 		return
+	end
+	if payload.UserId == localPlayer.UserId then
+		return -- already drawn locally in activate()
 	end
 	local position = payload.Position
 	local ability = payload.Ability
