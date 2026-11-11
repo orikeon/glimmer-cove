@@ -935,7 +935,7 @@
         "No gameplay number changes and no new numeric literals in logic: radius, colour and duration come from Config",
         "If Radius had to be added to the abilities state row it is copied from Config.Abilities and kept in sync by the existing state sync"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T48",
