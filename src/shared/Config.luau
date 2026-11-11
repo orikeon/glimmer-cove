@@ -9,6 +9,7 @@ local Schedule = require(Data:WaitForChild("Schedule"))
 local Glims = require(Data:WaitForChild("Glims"))
 local Zones = require(Data:WaitForChild("Zones"))
 local Upgrades = require(Data:WaitForChild("Upgrades"))
+local Quests = require(Data:WaitForChild("Quests"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -341,6 +342,10 @@ local Config = {
 	Glims = Glims,
 	Zones = Zones,
 	Upgrades = Upgrades,
+	Quests = Quests, -- daily pool, weekly challenges and their rewards (GDD 6.1, 6.2)
+	-- Quest assignment (GDD 6.1): daily RNG seed = dayIndex * SeedMult + userId;
+	-- EnsureInterval: seconds between rollover checks for every loaded player.
+	QuestRules = { SeedMult = 7919, EnsureInterval = 30 },
 
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
 	-- MaxLevelUpsPerCall: safety bound on one addXp call; leftover XP carries to the next call.
