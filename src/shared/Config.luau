@@ -99,6 +99,12 @@ local Config = {
 		GoalsSectionHeight = 34, GoalsChipHeight = 72, GoalsChipGap = 4, GoalsChipLabelFrac = 0.4, GoalsChipStroke = 3,
 		GoalsActionWidth = 200, GoalsNoteHeight = 26, GoalsFooterHeight = 30, GoalsTick = 1, GoalsDayColWidth = 64,
 		GoalsNameFrac = 0.55, GoalsSecondsPerDay = 86400, GoalsSecondsPerHour = 3600,
+		-- Goals panel, Season tab (GDD 6.4): header lines, track title row (title column + note), horizontally
+		-- scrolling tier rows of SeasonCell cells. Cell: tier number (SeasonCellTierFrac of the height), reward text
+		-- (SeasonCellTextFrac), state/claim area (the rest). Locked cells use SeasonLockedBg.
+		SeasonCell = Vector2.new(120, 96), SeasonCellGap = 6, SeasonCellInset = 4, SeasonCellTierFrac = 0.2,
+		SeasonCellTextFrac = 0.3, SeasonTrackTitleHeight = 30, SeasonTrackTitleWidth = 110, SeasonLockedBg = hex("#3A4652"),
+		SeasonNoteHeight = 40,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
@@ -327,6 +333,14 @@ local Config = {
 		BaseGoal = 40, PerPlayer = 15,
 		Rewards = { { Kind = "Stars", Amount = 3 }, { Kind = "PearlsPerLevel", Amount = 20 } },
 		BannerColor = hex("#FFD86B"), BannerDuration = 6, TickInterval = 1,
+	},
+	-- Client event moments (GDD 3.1, 3.8, 9; client/Controllers/EventBanner). SpringBannerDuration: seconds the Spring
+	-- Tide banner stays; PollInterval: seconds between Spring warning / Glow Hour checks; WeekdayToastDelay: seconds
+	-- after the first state sync before the weekday toast. Beam: client-only Glow Hour lighthouse beam (one end at the
+	-- lamp, spinning around Y at SpinDegPerSec).
+	Events = {
+		SpringBannerDuration = 6, PollInterval = 1, WeekdayToastDelay = 6, SecondsPerMinute = 60,
+		Beam = { Size = Vector3.new(60, 2, 2), Color = hex("#FFD86B"), Transparency = 0.5, SpinDegPerSec = 40 },
 	},
 	-- Tide Haul (GDD 3.8): top hauler with at least MinCatches gets TopStars, everyone else with MinCatches gets Stars.
 	Haul = { MinCatches = 3, TopStars = 2, Stars = 1 },

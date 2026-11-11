@@ -1,7 +1,7 @@
 --!strict
--- Goals panel (GDD 6.1-6.3, 6.5, 9): Today tab (daily quests, Daily Trio, login streak) and Week tab (weekly
--- challenge, weekday themes). Later tasks add the Season tab via GoalsPanel.panel. Display only: the server owns
--- quest progress and streaks; claims go through ClaimQuest / ClaimStreak and the server validates them.
+-- Goals panel (GDD 6.1-6.5, 9): Today tab (daily quests, Daily Trio, login streak), Week tab (weekly challenge,
+-- weekday themes) and Season tab (Tide Stars, free and premium tracks). Display only: the server owns quest
+-- progress, streaks and season claims; claims go through ClaimQuest / ClaimStreak / ClaimSeasonTier.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -20,6 +20,10 @@ local State = require(script.Parent:WaitForChild("State"))
 local P = Config.Panel
 local TODAY_TAB = "Today"
 local WEEK_TAB = "Week"
+local SEASON_TAB = "Season"
+local TRACK_FREE = "free"
+local TRACK_PREMIUM = "premium"
+local SEASON_NOTE = "Seasons come back. Unclaimed rewards are delivered when the season ends."
 local WEEKDAY_SHORT: { string } = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 local CLAIM_SOUND = "quest_claim"
 
@@ -31,6 +35,8 @@ GoalsPanel.panel = (nil :: any) :: Panel.PanelObj
 
 local todayView: TabView? = nil
 local weekView: TabView? = nil
+local seasonView: TabView? = nil
+local seasonEndsLabel: TextLabel? = nil
 local builtWeekday = -1
 local rebuildQueued = false
 local tickToken = 0
@@ -63,12 +69,13 @@ end
 
 -- Building blocks -----------------------------------------------------------------------------------
 
-local function makeTabView(body: Frame): TabView
+local function makeTabView(body: Frame, footerHeight: number?): TabView
+	local height = footerHeight or P.GoalsFooterHeight
 	local content = Instance.new("Frame")
 	content.Name = "Content"
 	content.BackgroundTransparency = 1
 	content.BorderSizePixel = 0
-	content.Size = UDim2.new(1, 0, 1, -(P.GoalsFooterHeight + P.ListPadding))
+	content.Size = UDim2.new(1, 0, 1, -(height + P.ListPadding))
 	content.Parent = body
 
 	local footer = Ui.label({
@@ -77,7 +84,7 @@ local function makeTabView(body: Frame): TabView
 		TextColor3 = P.SubText,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, P.GoalsFooterHeight),
+		Size = UDim2.new(1, 0, 0, height),
 		Parent = body,
 	})
 	return { content = content, footer = footer }
@@ -441,7 +448,204 @@ local function buildWeek()
 	list.CanvasPosition = canvas
 end
 
+-- Season tab ---------------------------------------------------------------------------------------
+
+local function tierReached(season: { [any]: any }, tier: number): boolean
+	local perTier = num(season.StarsPerTier)
+	return perTier > 0 and num(season.Stars) >= tier * perTier
+end
+
+-- Premium tiers are never claimable without HasPremium (the server checks the same rule).
+local function tierClaimable(season: { [any]: any }, track: string, tier: number, cell: { [any]: any }): boolean
+	if cell.Claimed == true or not tierReached(season, tier) then
+		return false
+	end
+	return track == TRACK_FREE or season.HasPremium == true
+end
+
+local function tierCell(row: ScrollingFrame, season: { [any]: any }, track: string, tier: number, cell: { [any]: any })
+	local size = P.SeasonCell
+	local inset = P.SeasonCellInset
+	local claimed = cell.Claimed == true
+	local claimable = tierClaimable(season, track, tier, cell)
+	local locked = not claimed and not claimable
+
+	local frame = Ui.frame({
+		Name = `Tier{tier}`,
+		Size = UDim2.fromOffset(size.X, size.Y),
+		LayoutOrder = tier,
+		Parent = row,
+	})
+	if locked then
+		frame.BackgroundColor3 = P.SeasonLockedBg
+	end
+	Ui.corner(frame)
+
+	Ui.label({
+		Name = "Tier",
+		Text = `Tier {tier}`,
+		TextColor3 = if locked then P.SubText else Ui.colors.Text,
+		Position = UDim2.fromOffset(inset, 0),
+		Size = UDim2.new(1, -inset * 2, P.SeasonCellTierFrac, 0),
+		Parent = frame,
+	})
+	-- Reward text is always shown, also for premium tiers before any purchase (GDD 6.4).
+	local reward = Ui.label({
+		Name = "Reward",
+		Text = str(cell.Text),
+		TextColor3 = Ui.colors.Accent,
+		Position = UDim2.new(0, inset, P.SeasonCellTierFrac, 0),
+		Size = UDim2.new(1, -inset * 2, P.SeasonCellTextFrac, 0),
+		Parent = frame,
+	})
+	Ui.hintText(reward)
+
+	local stateTop = P.SeasonCellTierFrac + P.SeasonCellTextFrac
+	if claimable then
+		local button = Panel.button(frame, "Claim", Vector2.new(size.X - inset * 2, size.Y * (1 - stateTop) - inset))
+		styleClaim(button)
+		button.AnchorPoint = Vector2.new(0.5, 1)
+		button.Position = UDim2.new(0.5, 0, 1, -inset)
+		button.ZIndex = frame.ZIndex + 1
+		button.Activated:Connect(function()
+			Remotes.event("ClaimSeasonTier"):FireServer(track, tier)
+		end)
+	else
+		Ui.label({
+			Name = "State",
+			Text = if claimed then "Claimed" else `{Format.number(tier * num(season.StarsPerTier))} stars`,
+			TextColor3 = if claimed then Ui.colors.Good else P.SubText,
+			Position = UDim2.new(0, inset, stateTop, 0),
+			Size = UDim2.new(1, -inset * 2, 1 - stateTop, -inset),
+			Parent = frame,
+		})
+	end
+end
+
+local function trackRow(list: ScrollingFrame, order: number, season: { [any]: any }, track: string, title: string, canvas: Vector2?): number
+	local titleHeight = P.SeasonTrackTitleHeight
+	order += 1
+	local head = Instance.new("Frame")
+	head.Name = `{title}Title`
+	head.BackgroundTransparency = 1
+	head.BorderSizePixel = 0
+	head.Size = UDim2.new(1, 0, 0, titleHeight)
+	head.LayoutOrder = order
+	head.Parent = list
+	Ui.label({
+		Name = "Title",
+		Text = title,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(0, P.SeasonTrackTitleWidth, 1, 0),
+		Parent = head,
+	})
+	if track == TRACK_PREMIUM and season.HasPremium ~= true then
+		local unlock = Ui.label({
+			Name = "Unlock",
+			Text = "Unlock in the Store",
+			TextColor3 = Ui.colors.Accent,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(P.SeasonTrackTitleWidth, 0),
+			Size = UDim2.new(1, -P.SeasonTrackTitleWidth, 1, 0),
+			Parent = head,
+		})
+		Ui.hintText(unlock)
+	end
+
+	order += 1
+	local row = Instance.new("ScrollingFrame")
+	row.Name = `{title}Row`
+	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
+	row.Size = UDim2.new(1, 0, 0, P.SeasonCell.Y + P.ScrollBarThickness)
+	row.CanvasSize = UDim2.new()
+	row.AutomaticCanvasSize = Enum.AutomaticSize.X
+	row.ScrollingDirection = Enum.ScrollingDirection.X
+	row.ScrollBarThickness = P.ScrollBarThickness
+	row.ScrollBarImageColor3 = Ui.colors.Accent
+	row.LayoutOrder = order
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, P.SeasonCellGap)
+	layout.Parent = row
+	row.Parent = list
+
+	local cells = tbl(season[if track == TRACK_FREE then "Free" else "Premium"])
+	for t = 1, num(season.Tiers) do
+		tierCell(row, season, track, t, tbl(cells[t]))
+	end
+	if canvas then
+		row.CanvasPosition = canvas
+	end
+	return order
+end
+
+local function buildSeason()
+	local view = seasonView
+	if view == nil then
+		return
+	end
+	seasonEndsLabel = nil
+	if isLocked() then
+		showLocked(view)
+		return
+	end
+	-- Keep the horizontal scroll of both tracks across rebuilds.
+	local rowCanvas: { [string]: Vector2 } = {}
+	local oldList = view.content:FindFirstChild("List")
+	if oldList then
+		for _, child in oldList:GetChildren() do
+			if child:IsA("ScrollingFrame") then
+				rowCanvas[child.Name] = child.CanvasPosition
+			end
+		end
+	end
+	local canvas = clearContent(view)
+	view.footer.Visible = true
+	view.footer.Text = SEASON_NOTE
+
+	local season = tbl(State.get("season"))
+	local list = Panel.list(view.content)
+	local lineHeight = P.GoalsSectionHeight
+
+	local order = 1
+	local header = sectionLabel(list, order, str(season.Name), lineHeight)
+	header.Name = "SeasonName"
+	header.TextColor3 = if typeof(season.Color) == "Color3" then season.Color else Ui.colors.Accent
+
+	order += 1
+	local ends = sectionLabel(list, order, "", lineHeight)
+	ends.Name = "EndsIn"
+	ends.TextColor3 = P.SubText
+	seasonEndsLabel = ends
+
+	local stars = num(season.Stars)
+	local perTier = num(season.StarsPerTier)
+	local tiers = num(season.Tiers)
+	local reachedTiers = if perTier > 0 then math.floor(stars / perTier) else 0
+	local nextText = if reachedTiers >= tiers then "All tiers reached" else `Next tier at {Format.number((reachedTiers + 1) * perTier)}`
+	order += 1
+	sectionLabel(list, order, `Tide Stars: {Format.number(stars)}    {nextText}`, lineHeight).Name = "Stars"
+
+	order += 1
+	local variant = sectionLabel(list, order, `This season: {str(season.VariantName)} Glims can appear anywhere. Seasons come back.`, lineHeight)
+	variant.Name = "Variant"
+	variant.TextColor3 = P.SubText
+	Ui.hintText(variant)
+
+	order = trackRow(list, order, season, TRACK_FREE, "Free", rowCanvas.FreeRow)
+	trackRow(list, order, season, TRACK_PREMIUM, "Premium", rowCanvas.PremiumRow)
+	list.CanvasPosition = canvas
+end
+
 -- Countdowns ---------------------------------------------------------------------------------------
+
+local function dayHours(left: number): (number, number)
+	local d = left // P.GoalsSecondsPerDay
+	local h = (left % P.GoalsSecondsPerDay) // P.GoalsSecondsPerHour
+	return d, h
+end
 
 local function updateFooters()
 	local quests = tbl(State.get("quests"))
@@ -452,16 +656,21 @@ local function updateFooters()
 	end
 	local week = weekView
 	if week then
-		local left = math.max(0, math.floor(num(quests.WeekEndsAt) - now))
-		local d = left // P.GoalsSecondsPerDay
-		local h = (left % P.GoalsSecondsPerDay) // P.GoalsSecondsPerHour
+		local d, h = dayHours(math.max(0, math.floor(num(quests.WeekEndsAt) - now)))
 		week.footer.Text = `Resets in {d}d {h}h`
+	end
+	local ends = seasonEndsLabel
+	if ends then
+		local season = tbl(State.get("season"))
+		local d, h = dayHours(math.max(0, math.floor(num(season.EndsAt) - now)))
+		ends.Text = `Season changes in {d}d {h}h. Seasons come back.`
 	end
 end
 
 local function rebuildAll()
 	buildToday()
 	buildWeek()
+	buildSeason()
 	updateFooters()
 end
 
@@ -531,6 +740,22 @@ local function trackStreak(value: any)
 	end
 end
 
+-- A tier "becomes claimed" when it was claimable in the previous patch and is claimed now.
+local function trackSeason(value: any)
+	local season = tbl(value)
+	local any = false
+	for _, trackName in { TRACK_FREE, TRACK_PREMIUM } do
+		local cells = tbl(season[if trackName == TRACK_FREE then "Free" else "Premium"])
+		for t = 1, num(season.Tiers) do
+			local cell = tbl(cells[t])
+			any = track(`season_{trackName}{t}`, tierClaimable(season, trackName, t, cell), cell.Claimed == true) or any
+		end
+	end
+	if any then
+		Sound.play(CLAIM_SOUND)
+	end
+end
+
 -- Lifecycle ----------------------------------------------------------------------------------------
 
 function GoalsPanel.init()
@@ -540,6 +765,9 @@ function GoalsPanel.init()
 
 	todayView = makeTabView(panel.Tabs[TODAY_TAB])
 	weekView = makeTabView(panel.Tabs[WEEK_TAB])
+	local season = makeTabView(panel.addTab(SEASON_TAB), P.SeasonNoteHeight)
+	Ui.hintText(season.footer)
+	seasonView = season
 
 	panel.onOpen(function()
 		updateFooters()
@@ -556,7 +784,12 @@ function GoalsPanel.start()
 	-- Seed the claimable flags so the first sync never plays a sound.
 	trackQuests(State.get("quests"))
 	trackStreak(State.get("streak"))
+	trackSeason(State.get("season"))
 
+	State.onChanged("season", function(value: any)
+		trackSeason(value)
+		queueRebuild()
+	end)
 	State.onChanged("quests", function(value: any)
 		trackQuests(value)
 		queueRebuild()
