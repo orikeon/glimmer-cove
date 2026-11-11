@@ -1,0 +1,18 @@
+[
+  {
+    "id": "T47.5",
+    "title": "Ability FX polish: instant local ring and short server ring (Chime lag fix)",
+    "description": "Fix the Chime ring that seems to lag behind the character. Cause: AbilityService sends the charm duration (Config.Abilities Bell Duration = 5) as the ring duration, so the ring expands for 5 s around a fixed point while the player keeps moving, and the ring is drawn at the older server position.\n\n1) src/server/Services/AbilityService.luau: in the AbilityFx payload send `Duration = RULES.FxDuration` for every ability (the ring is a quick visual). Keep `Radius = nums.Radius or RULES.FxRadius`. The charm duration stays only in the server logic (`chime(root, zone.Id, nums.Radius, nums.Duration)`). Do not change any gameplay value.\n2) src/client/Controllers/AbilityController.luau: in `activate()` right after `Remotes.event('UseAbility'):FireServer()`, draw the local player's own effect immediately: `Fx.ring(root.Position, radius, color, RULES.FxDuration)` and the same spatial sound as onAbilityFx (Sound.play with position), where `radius` is `row.Radius` when it is a number, else `RULES.FxRadius`, and `color` is `RULES.FxColors[row.Id]` falling back to `RULES.FxColors.Dash`. In `onAbilityFx` return early when `payload.UserId == localPlayer.UserId` so the local player's ring is not drawn twice; every other player still gets the server ring.\n3) If the abilities state row does not carry Radius, expose it in the existing `abilities` state key in AbilityService (a number copied from Config.Abilities, no new literals) and use it in step 2.\nEverything stays pooled through Fx; no new connections; all numbers come from Config.Abilities / Config.AbilityRules.",
+    "files": [
+      "src/server/Services/AbilityService.luau",
+      "src/client/Controllers/AbilityController.luau"
+    ],
+    "acceptance": [
+      "AbilityFx always carries Duration = RULES.FxDuration; the charm duration is used only by the server-side charm logic",
+      "The local player's ring and sound are created in activate() right after UseAbility is fired, at root.Position, with radius from the ability row or RULES.FxRadius",
+      "onAbilityFx ignores payloads whose UserId is the local player's, and still renders rings and sounds for other players",
+      "No gameplay number changes and no new numeric literals in logic: radius, colour and duration come from Config",
+      "If Radius had to be added to the abilities state row it is copied from Config.Abilities and kept in sync by the existing state sync"
+    ]
+  }
+]
