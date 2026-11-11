@@ -1,0 +1,984 @@
+{
+  "tasks": [
+    {
+      "id": "T01",
+      "title": "Scaffold: Config core, Remotes, bootstrap loaders",
+      "description": "Read GDD 12.1, 12.2, 12.5 and CLAUDE.md first.\n\n1) `src/shared/Config.luau` (`--!strict`, local `hex(s) = Color3.fromHex(s)`, one `Config` table, `return Config`). Copy these sections verbatim from `_reference/shared/Config.old.luau`: `Ui`, `Hud`, `Goal`, `SideMenu`, `Responsive`, `Sound`, `Perf`, `Loading`, `Materials`. Then change only: `Ui.Panel` #17304A, `Ui.Accent` #FFD86B, `Ui.Good` #6BEA8C, `Ui.Bad` #FF5E6C; `Loading.Background` #17304A, `Loading.Accent` #FFD86B, `Loading.BarBack` #0E2033; `Goal.Size = Vector2.new(300, 72)`; `Responsive.GoalSizeTouch = Vector2.new(240, 58)`; in `Responsive` rename the keys `SiphonEdgePx` -> `ToolEdgePx` and `SiphonThumbMaxPx` -> `ToolThumbMaxPx`. Add new sections: `ToolButton = { Size = 120, Margin = 24 }`; `Game = { Name = \"Glimmer Cove\", DataStore = \"GlimmerCove_v1\" }`; `Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1 }`; `Remote = { DefaultInterval = 0.2, MaxStringLen = 40 }`; `Data = { Retries = 3, BackoffBase = 1, AutosaveInterval = 120, CloseWaitSeconds = 20 }`.\n\n2) `src/client/Lib/Responsive.luau`: replace `Config.Siphon.ButtonSize` with `Config.ToolButton.Size`, `R.SiphonThumbMaxPx` with `R.ToolThumbMaxPx`, and rename the function `siphonButtonPx` to `toolButtonPx` (also its call site inside the file). No other change.\n\n3) `src/shared/Remotes.luau`: two name lists exactly as in GDD 12.5 (7 server-to-client events, 20 client-to-server events, function `GetState`). `Remotes.setup()` (server only, idempotent) creates a Folder `Remotes` in ReplicatedStorage with one RemoteEvent / RemoteFunction per name. `Remotes.event(name): RemoteEvent` and `Remotes.func(name): RemoteFunction`: error on a name that is not in the lists; on the server use `FindFirstChild`, on the client `WaitForChild` for the folder and the child (use `RunService:IsServer()`).\n\n4) `src/server/Main.server.luau`: call `Remotes.setup()` first. `local ORDER: {string} = {}` (later tasks append service names). Loader per GDD 12.2: look in `script.Parent:FindFirstChild(\"Services\")`; for each name require the ModuleScript if it exists (warn and continue if missing or if require fails), call every `init` in order, then every `start` in order, each inside `pcall` with a `warn` that includes the module name.\n\nServer `start` functions run one after another and must not yield.\n\n5) `src/client/Main.client.luau`: same loader for `script.Parent:FindFirstChild(\"Controllers\")` with its own empty `ORDER`, except that after all `init` calls every `start` runs in its own `task.spawn` (still inside `pcall` with a warn), so a controller that waits for state does not hold up the others.\n\n6) Delete `src/server/Services/MeshFactory.luau` (superseded by `src/shared/MeshFactory.luau`). Leave `src/shared/Assets.luau` exactly as it is.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/shared/Remotes.luau",
+        "src/server/Main.server.luau",
+        "src/client/Main.client.luau",
+        "src/client/Lib/Responsive.luau",
+        "src/server/Services/MeshFactory.luau"
+      ],
+      "acceptance": [
+        "Config.luau defines Ui, Hud, Goal, SideMenu, Responsive, Sound, Perf, Loading, Materials, ToolButton, Game, Base, Remote and Data with the values stated in the task",
+        "No identifier containing `Siphon` remains anywhere under src/",
+        "Remotes.luau lists exactly the remote names of GDD 12.5; setup() is idempotent; event()/func() use WaitForChild on the client and error on unknown names",
+        "Main.server.luau calls Remotes.setup() before loading services; both Main scripts call all init functions before any start function, each in pcall, and skip missing modules with a warn; the client runs each start in its own task.spawn",
+        "src/server/Services/MeshFactory.luau no longer exists and src/shared/Assets.luau is unchanged",
+        "Every touched Luau file starts with --!strict"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T02",
+      "title": "Shared utilities (Signal, Format, RewardText) and rebrand of copied libs",
+      "description": "1) `src/shared/Signal.luau`: `Signal.new()` returns an object with `:Connect(fn)` (returns `{ Disconnect = function }`), `:Fire(...)` (calls each listener with `task.spawn`) and `:Once(fn)`. No BindableEvent.\n\n2) `src/shared/Format.luau`: `Format.number(n: number): string`: below 1000 the rounded integer; from 1000 use one decimal with K, M, B (1234 -> \"1.2K\", 1000 -> \"1K\", 2500000 -> \"2.5M\"), dropping a trailing \".0\". `Format.time(seconds: number): string`: \"m:ss\" below one hour, \"h:mm:ss\" otherwise, never negative.\n\n3) `src/shared/RewardText.luau`: `RewardText.describe(reward: { Kind: string, Amount: number?, Id: string? }, level: number): string`. Pearls -> \"<n> pearls\"; PearlsPerLevel -> `Amount * level` pearls; StarShells -> \"<n> Star Shells\"; Stars -> \"<n> Tide Stars\"; Xp -> \"<n> XP\"; Cosmetic, Decor, Charm, Tool -> the `Name` of the row with that `Id` if `Config.Cosmetics` / `Config.Decor` / `Config.Charms` / `Config.Tools` exists and contains it (those tables are arrays of rows and may still be nil), prefixed with \"Title: \", \"Trail: \", \"Bubble: \" (by the cosmetic row's `Slot`), \"Decor: \", \"Charm: \", \"Tool: \"; otherwise fall back to the Id. `RewardText.list(rewards, level): string` joins with \", \". Numbers go through `Format.number`.\n\n4) `src/shared/SoundLib.luau`: replace the contents of the `VOLUMES` table with exactly: ambience_shore 0.12, ambience_night 0.1, ambience_underwater 0.15, catch_pop 0.45, rare_reveal 0.5, deliver_chime 0.5, pearl_collect 0.45, level_up 0.5, quest_claim 0.5, tide_bell 0.4, event_fanfare 0.45, lure_chime 0.45, ability_whoosh 0.35, ui_click 0.4, ui_panel_open 0.3, ui_confirm 0.5, ui_error 0.35. Change nothing else in the file.\n\n5) `src/replicatedfirst/Loading.client.luau`: title text \"Glimmer Cove\"; in `DEFAULTS` set Background #17304A, Accent #FFD86B, BarBack #0E2033; replace `TIPS` with: \"Low tide starts every ten minutes. Run out and flip shells!\", \"A full bucket pays a bonus when you bring it home.\", \"Your pool keeps making pearls while you are away.\", \"Spring Tide opens the Sunken Shelf on the hour and the half hour.\", \"Different Glims come out at high tide and at night.\" Change nothing else.",
+      "files": [
+        "src/shared/Signal.luau",
+        "src/shared/Format.luau",
+        "src/shared/RewardText.luau",
+        "src/shared/SoundLib.luau",
+        "src/replicatedfirst/Loading.client.luau"
+      ],
+      "acceptance": [
+        "Signal supports Connect/Disconnect/Fire/Once and fires listeners with task.spawn",
+        "Format.number(1234) returns \"1.2K\" and Format.number(1000) returns \"1K\" by the code path; Format.time formats m:ss and h:mm:ss",
+        "RewardText.describe handles all nine reward kinds and does not error when Config.Cosmetics, Config.Decor, Config.Charms or Config.Tools is nil",
+        "SoundLib VOLUMES contains exactly the 17 listed names and no names from the old project",
+        "Loading screen title is \"Glimmer Cove\" and none of the old tips remain"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T03",
+      "title": "World clock, world mods and schedule data",
+      "description": "Read GDD 3.1, 3.2, 6.4, 6.5.\n\n1) `src/shared/Config.luau`: add `Tide = { Cycle = 600, LowDur = 270, RiseDur = 30, HighDur = 270, FallDur = 30, SpringEvery = 3, LevelHigh = 4.5, LevelLow = -6, LevelSpring = -12, WarnTide = 30, WarnSpring = 120 }`, `Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 }`, `Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10 }`, `Glow = { XpMult = 2, PearlMult = 2, Duration = 180 }`. Add `local Data = script.Parent:WaitForChild(\"Data\")` and `Config.Weekdays = Schedule.Weekdays`, `Config.Seasons = Schedule.Seasons` from the new data module.\n\n2) `src/shared/Data/Schedule.luau` returns `{ Weekdays = {...}, Seasons = {...} }`. `Weekdays`: 7 rows in order Monday to Sunday exactly as GDD 6.5: `{ Name, Line, Mods }` where Mods uses the field names of GDD 3.2 (for example `{ ArchetypeWeight = { Shell = 3 } }`, `{ Pearls = 1.25 }`, `{ RarityWeight = { Rare = 2 } }`, `{ Lighthouse = 2 }`, `{ VariantChance = { pearly = 2 } }`, `{ Xp = 1.25 }`). `Seasons`: the 2 rows of GDD 6.4: `{ Id, Name, Color: Color3, Color2: Color3, Variant = { Id, Name, Chance = 1/30, PearlMult = 2, Look = { Body = Color, Accent = Color2 } }, Mods = {...}, Free = {10 rewards}, Premium = {10 rewards} }`. Rewards are `{ Kind = \"PearlsPerLevel\", Amount = 40 }`, `{ Kind = \"StarShells\", Amount = 10 }`, `{ Kind = \"Cosmetic\", Id = \"trail_sunset\" }`, `{ Kind = \"Decor\", Id = \"sunset_flag\" }` in the exact order of the GDD table (\"Shells\" in the table means StarShells; ids starting with title_, trail_, bubble_ are Cosmetic; ids named \"decor x\" are Decor with Id x).\n\n3) `src/shared/WorldClock.luau` (pure, usable on both sides; every function takes an optional `now` and defaults to `WorldClock.now()`): `now()` = `workspace:GetServerTimeNow()`; `tide(now?)` returns `{ Phase: \"Low\" | \"Rising\" | \"High\" | \"Falling\", Group: \"Low\" | \"High\", Cycle: number, Spring: boolean, EndsAt: number, Progress: number (0..1 inside the phase), Level: number, NextSpringAt: number }` with the rules of GDD 3.1 (smoothstep `x*x*(3-2*x)`; Falling interpolates towards the low level of cycle + 1; `NextSpringAt` is the start time of the Low phase of the current Spring cycle if it is still in Low, otherwise of the next Spring cycle); `springActive(now?)` (Spring cycle and Phase == \"Low\"); `isNight(now?)`; `clockTime(now?)` (0..24); `dayIndex(now?)`; `weekday(now?)` (0 = Monday); `weekIndex(now?)`; `dayEndsAt(now?)`; `season(now?)` returns `{ Number, Row, EndsAt }`.\n\n4) `src/shared/WorldMods.luau`: `WorldMods.get(now?)` returns a fresh table `{ Xp, Pearls, Lighthouse, RarityWeight = {}, ArchetypeWeight = {}, VariantChance = {} }` (numbers default 1) merged multiplicatively from the weekday row Mods, the current season row Mods and Glow Hour (`WorldMods.glowActive(now?)` = workspace attribute `GlowUntil` is a number greater than now; then Xp *= Config.Glow.XpMult and Pearls *= Config.Glow.PearlMult). `WorldMods.weight(mods, rarity, archetype): number` returns `(mods.RarityWeight[rarity] or 1) * (mods.ArchetypeWeight[archetype] or 1)`. `WorldMods.variantChance(mods, variantId): number` returns `mods.VariantChance[variantId] or 1`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/shared/Data/Schedule.luau",
+        "src/shared/WorldClock.luau",
+        "src/shared/WorldMods.luau"
+      ],
+      "acceptance": [
+        "WorldClock.tide uses only Config.Tide numbers; phases are Low [0,270), Rising [270,300), High [300,570), Falling [570,600) of now % 600; Spring when floor(now/600) % 3 == 0",
+        "Level is LevelSpring or LevelLow in Low, LevelHigh in High, smoothstep-interpolated in Rising and Falling (Falling targets the next cycle's low level)",
+        "weekday() returns (dayIndex + 3) % 7 and season() uses Config.Season.Epoch and Length with row index (number % #Seasons) + 1",
+        "Schedule.Weekdays has 7 rows and Schedule.Seasons has 2 rows with 10 Free and 10 Premium rewards each, matching GDD 6.4 and 6.5",
+        "WorldMods.get never returns nil sub-tables, multiplies sources together and only applies Glow when the GlowUntil attribute is in the future",
+        "No magic numbers: all durations and levels come from Config"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T04",
+      "title": "Content data v1: Glims, zones, upgrades",
+      "description": "Read GDD 3.6, 4.2 to 4.5, 7.1, 7.2, 8. Data only, no logic except building lookup maps.\n\n1) `src/shared/Data/Glims.luau` returns:\n- `Rarity`: map of the five rows of GDD 4.2: `{ Order (1..5), Weight, Xp, Release, Pool, Points, Color: Color3 }`; `RarityOrder = { \"Common\", \"Uncommon\", \"Rare\", \"Epic\", \"Legendary\" }`.\n- `Variants`: map by id: `normal = { Id, Name = \"\", PearlMult = 1, Look = {} }`, `pearly = { Name = \"Pearly\", Chance = 1/40, PearlMult = 1.5, Look = { Body = #FFF4F8, Reflectance = 0.25 } }`, `moonlit = { Name = \"Moonlit\", Chance = 1/20, Night = true, PearlMult = 1.5, Look = { BodyDarken = 0.45, AccentNeon = true } }`, `golden = { Name = \"Golden\", Chance = 1/250, PearlMult = 3, Look = { Body = #FFC53D, Reflectance = 0.35, Accent = #FFF1A8 } }`. `VariantOrder = { \"golden\", \"@season\", \"moonlit\", \"pearly\" }` (\"@season\" stands for the current season row's Variant).\n- `Traits` by archetype (GDD 3.6): `Blob = { Id = \"Pearler\", Line = \"+30% pearls\", PoolFactor = 1.3 }`, `Shell = { Id = \"Keeper\", Line = \"+20 min clam\", ClamMinutes = 20 }`, `Puff = { Id = \"Tutor\", Line = \"+3% XP\", XpAdd = 0.03 }`, `Star = { Id = \"Beacon\", Line = \"+10% lighthouse\", LighthouseAdd = 0.1 }`, `Fin = { Id = \"Guide\", Line = \"+0.4 speed\", SpeedAdd = 0.4 }`.\n- `Bond = { Thresholds = { 1, 5, 15, 40, 100 }, BonusPerStar = 0.2 }`.\n- `Species`: array with the 19 Shell Flats rows of GDD 7.1, each `{ Id, Name, Archetype, Rarity, Zone = \"shell_flats\", Areas = { ... }, Tide = \"Low\" | \"High\" | \"Any\", Time = \"Day\" | \"Night\" | \"Any\", Color: Color3, Accent: Color3 }`. `ById`: map built from `Species` at the end of the module.\n\n2) `src/shared/Data/Zones.luau` returns an array with one row, `shell_flats`, per GDD 7.2: `Id, Name = \"Shell Flats\", Order = 1, UnlockLevel = 1, CatchType = \"Scoop\", Family = \"Net\", Archetype = \"Flats\", Rect = { MinX = -120, MaxX = 120, MinZ = 62, MaxZ = 290 }, XpMult = 1, PearlMult = 1, Respawn = 5, GlowChance = 0.08, Params = { Rocks = 24, Seed = 3 }`. `Pieces` (geometry, GDD 8), in order: `{ Kind = \"Ramp\", From = Vector3.new(0, 6, 50), To = Vector3.new(0, 2, 62), Width = 220, Material = \"Sand\", Color = #D9B77E, Variant = \"sand_wet\" }`; `{ Kind = \"Slab\", MinX = -120, MaxX = 120, MinZ = 62, MaxZ = 112, Top = 2, Bottom = -10, Material = \"Sand\", Color = #F4D9A0, Variant = \"sand_dry\" }`; Ramp (0, 2, 112) to (0, -2, 124), Width 240, sand_wet; Slab Z 124..204, Top -2, Bottom -10, #D9B77E, sand_wet; Ramp (0, -2, 204) to (0, -10, 220), Width 240, sand_wet. `Areas`: `{ Id = \"shore\", MinX = -116, MaxX = 116, MinZ = 62, MaxZ = 112, Y = 2, Nodes = { Low = 10, High = 10 } }`, `{ Id = \"flats\", ..., MinZ = 124, MaxZ = 204, Y = -2, Nodes = { Low = 16, High = 0 } }`, `{ Id = \"shelf\", ..., MinZ = 224, MaxZ = 288, Y = -10, Nodes = { Low = 10, High = 0 }, SpringOnly = true, XpMult = 2, PearlMult = 2 }`.\n\n3) `src/shared/Data/Upgrades.luau` returns the 5 rows of GDD 4.5 in table order: `{ Id, Name, Line, Stat, Add? , Mult?, Max, Base, Growth }` with bucket `Stat = \"BucketCap\", Add = 1`; scoop `Stat = \"HoldTime\", Mult = 0.93`; stride `Stat = \"WalkSpeed\", Add = 0.6`; pool `Stat = \"PoolSlots\", Add = 1`; clam `Stat = \"ClamCapMinutes\", Add = 30`. `Line` is a short player text such as \"+1 bucket space\".\n\n4) `src/shared/Config.luau`: `Config.Glims`, `Config.Zones`, `Config.Upgrades` from the data modules; add `Levels = { XpBase = 40, XpPower = 1.6, NewMult = 3 }`, `Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 }`, and `LevelUnlocks`: a map level -> array of short strings for levels 2 to 10 taken from the Unlocks column of GDD 4.4 (zones are announced separately, do not list them here).",
+      "files": [
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Zones.luau",
+        "src/shared/Data/Upgrades.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Glims.Species has exactly the 19 Shell Flats rows of GDD 7.1 with matching ids, archetypes, rarities, areas, tide, time and both colours",
+        "Glims.Rarity matches GDD 4.2 and Glims.Variants matches GDD 4.3 including the Look fields and VariantOrder with the \"@season\" marker",
+        "Zones has the shell_flats row with 5 Pieces and 3 Areas with the stated numbers; the shelf area is SpringOnly with area multipliers 2",
+        "Upgrades has the 5 rows with Base, Growth and Max of GDD 4.5",
+        "Config exposes Glims, Zones, Upgrades, Levels, Unlocks and LevelUnlocks; data modules contain no gameplay logic"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T05",
+      "title": "Shared helpers: ZoneUtil and GlimInfo",
+      "description": "Pure shared helpers used by server and client. Read GDD 3.3, 3.5, 3.6.\n\n1) `src/shared/ZoneUtil.luau`: `byId(id): ZoneRow?`; `zoneAt(position: Vector3): ZoneRow?` (X and Z inside `Rect`, first match in `Config.Zones`); `areaAt(zone, position): AreaRow?` (X and Z inside the area bounds); `familyAt(position): string` (the zone's `Family`, or \"Net\" outside every zone); `unlockLevelOfFamily(family): number` (lowest `UnlockLevel` among zones with that family; 1 for \"Net\" if none found, math.huge otherwise).\n\n2) `src/shared/GlimInfo.luau`: `key(speciesId, variantId): string` = \"species:variant\"; `split(key): (string, string)` (variant defaults to \"normal\" when missing); `species(id)`; `variant(id)` (looks in `Config.Glims.Variants`, then in the `Variant` of every row of `Config.Seasons`); `valid(key): boolean` (both parts resolve); `displayName(key): string` (\"Pip\" for normal, \"Pearly Pip\" otherwise); `rarityRow(speciesId)`; `stars(count: number): number` (0 when count < 1, otherwise the number of `Bond.Thresholds` reached, max 5); `trait(speciesId)` (row of `Config.Glims.Traits` for the archetype); `poolRate(key, count): number` = `Rarity.Pool * variant.PearlMult * (trait.PoolFactor or 1) * (1 + Bond.BonusPerStar * (stars(count) - 1))`, 0 when count < 1; `releasePearls(key): number` = `Rarity.Release * variant.PearlMult`; `points(speciesId): number` = `Rarity.Points`; `hint(speciesId): string` such as \"Shell Flats, low tide, night\" built from the zone name, `Tide` and `Time` (omit parts that are \"Any\").",
+      "files": [
+        "src/shared/ZoneUtil.luau",
+        "src/shared/GlimInfo.luau"
+      ],
+      "acceptance": [
+        "ZoneUtil.familyAt returns \"Net\" outside all zone rectangles and the zone Family inside",
+        "GlimInfo.variant resolves season variants from Config.Seasons as well as Config.Glims.Variants",
+        "GlimInfo.poolRate implements the formula of GDD 3.6 and returns 0 for count < 1",
+        "GlimInfo.stars uses Config.Glims.Bond.Thresholds and never returns more than 5",
+        "Both modules are pure (no Instances created, no yields) and start with --!strict"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T06",
+      "title": "DataService and ProfileTemplate",
+      "description": "Read GDD 12.3 (DataService row) and 12.9. `_reference/server/Services/DataService.luau` shows the retry pattern of the earlier project; do not copy its schema.\n\n1) `src/server/ProfileTemplate.luau`: `export type Profile = { [string]: any }`; `ProfileTemplate.new(): Profile` returns a fresh table with exactly the keys and defaults of GDD 12.9 (new tables on every call).\n\n2) `src/server/Services/DataService.luau` (`init`/`start` pattern):\n- Store: `DataStoreService:GetDataStore(Config.Game.DataStore)` inside `pcall` (nil store = Studio without API access: everyone gets a temporary profile).\n- Load on `PlayerAdded` (and, each in its own `task.spawn`, for players already present in `start`): `GetAsync(\"p_\" .. userId)` in `pcall`, up to `Config.Data.Retries` attempts with `task.wait(Config.Data.BackoffBase * 2 ^ (attempt - 1))` between them. Success with nil -> new profile. Success with a table -> deep-fill: for every key of the template that is missing in the loaded table copy the template value; recurse only where the template value is a table with at least one string key and the loaded value is a table (never fill arrays or empty tables). Failure -> temporary profile (flag kept in a server table, never saved) and a `Toast` remote to that player: `{ Text = \"Could not load your save. This session will not be saved.\", Kind = \"bad\" }`.\n- `get(player)`, `onLoaded(fn)` (called with `task.spawn` for each later load and immediately for players already loaded), `onLeaving(fn)`, `save(player): boolean`.\n- Save: sets `profile.lastSeen = os.time()`, `SetAsync` in `pcall` with the same retry rule; temporary profiles are skipped.\n- `PlayerRemoving`: run every `onLeaving` callback inside `pcall`, then save, then forget the profile.\n- Autosave loop every `Config.Data.AutosaveInterval` seconds.\n- `game:BindToClose`: run leaving callbacks and save every loaded profile in parallel (`task.spawn`), wait until all finished or `Config.Data.CloseWaitSeconds` passed.\n\n3) Append \"DataService\" to `ORDER` in `src/server/Main.server.luau`.",
+      "files": [
+        "src/server/ProfileTemplate.luau",
+        "src/server/Services/DataService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "ProfileTemplate.new() returns every key of GDD 12.9 with the listed defaults and shares no table between calls",
+        "Every DataStore call is inside pcall with retry and exponential backoff from Config.Data",
+        "A failed load produces a temporary profile that save() never writes, and the player is told with a Toast",
+        "Loaded data is deep-filled from the template without touching arrays",
+        "onLeaving callbacks run before the final save on PlayerRemoving and in BindToClose; profiles are cleared on PlayerRemoving",
+        "onLoaded fires immediately for players whose profile is already loaded",
+        "\"DataService\" is the first entry of ORDER in Main.server.luau"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T07",
+      "title": "Server core: Bus, RateLimit, StateService, StatService",
+      "description": "Read GDD 12.3, 12.6, 12.8.\n\n1) `src/server/Bus.luau`: `Bus.on(fn: (player: Player, event: string, amount: number, ctx: { [string]: any }?) -> ())`, `Bus.fire(player, event, amount, ctx?)` calls every listener inside `pcall` (warn on error), synchronously.\n\n2) `src/server/RateLimit.luau`: `RateLimit.check(player, key: string, minInterval: number?): boolean` returns false when the previous accepted call for (player, key) was less than `minInterval` (default `Config.Remote.DefaultInterval`) seconds ago (`os.clock()`), otherwise records now and returns true. Clears a player's entries on `Players.PlayerRemoving`.\n\n3) `src/server/Services/StateService.luau`: `provide(key, fn(player, profile) -> any)` (a second provider for the same key replaces the first and warns); `sync(player, ...keys)` fires `StateSync` with `{ [key] = value }` for the given keys (skips silently if the profile is not loaded; warns for keys without provider); `syncAll(player)`. In `init` provide the raw keys `pearls`, `shells`, `level`, `xp`, `upgrades`, `glims`, `tutorial` (each returns `profile[key]`). In `start` set `GetState.OnServerInvoke`: rate limit 0.5 s; returns nil while the profile is not loaded, otherwise a table with every provided key.\n\n4) `src/server/Services/StatService.luau`: `Derived` fields per GDD 12.3 plus `ToolHold: { [string]: number }` and `HoldTimes: { [string]: number }`. `recompute(player)`: (a) base: `BucketCap, HoldTime, WalkSpeed, PoolSlots, ClamCapMinutes` from `Config.Base`; `XpMult, PearlMult, PoolMult, LighthouseMult, NightXpMult, DayXpMult, SoloXpMult = 1`; `BuddyXpMult = Config.Base.BuddyXpMult`; `CharmSlots` = 0, 1 or 2 from the level against `Config.Unlocks.Charm1` / `Charm2`; `DecorSlots = 0`, `PresetSlots = 0`, `AutoCollect = false`, `ToolHold = {}`; (b) upgrades: for every row of `Config.Upgrades` with level `profile.upgrades[row.Id] or 0`: `d[row.Stat] += row.Add * level` when `Add` is set, `d[row.Stat] *= row.Mult ^ level` when `Mult` is set; (c) every registered source in registration order, each in `pcall`; (d) finalize: `BucketCap = math.max(1, math.floor(BucketCap))`, `WalkSpeed` clamped to 8..40, `HoldTimes[f] = HoldTime * (ToolHold[f] or 1)` for f in Net, Bell, Wand; store, apply walk speed, `StateService.sync(player, \"stats\")`. `addSource(name, fn(player, profile, d))`. `get(player)` returns the stored table or a base table when nothing is stored. Walk speed: set `Humanoid.WalkSpeed = d.WalkSpeed + tempAdd` on recompute and on `CharacterAdded` (wait for the Humanoid with `WaitForChild(\"Humanoid\", 10)`). `setTempSpeed(player, add, seconds)` stores the add and an expiry, applies it, and removes it with `task.delay` only if no newer call replaced it. In `init`: `StateService.provide(\"stats\", ...)`. In `start`: `DataService.onLoaded` -> `recompute(player)` then `StateService.syncAll(player)`; clear per-player tables on `PlayerRemoving`.\n\n5) Append \"StateService\", \"StatService\" to `ORDER`.",
+      "files": [
+        "src/server/Bus.luau",
+        "src/server/RateLimit.luau",
+        "src/server/Services/StateService.luau",
+        "src/server/Services/StatService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Bus.fire isolates listener errors with pcall",
+        "RateLimit.check uses os.clock, defaults to Config.Remote.DefaultInterval and frees memory on PlayerRemoving",
+        "GetState is rate limited, returns nil until the profile is loaded and never errors for a player without profile",
+        "StatService.recompute follows steps (a) to (d) in that order, reads only Config for numbers and syncs the \"stats\" key",
+        "WalkSpeed is re-applied on CharacterAdded and setTempSpeed expires without cancelling a newer temp speed",
+        "Per-player tables are cleaned up on PlayerRemoving"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T08",
+      "title": "World helpers: Geometry and Props",
+      "description": "Server-only builders used by every world task. Read GDD 8, 10, 12.1 (existing helpers).\n\n1) `src/server/World/Geometry.luau`:\n- `Geometry.root(): Folder` returns (creating once) a Folder `World` in Workspace; `Geometry.folder(name): Folder` returns (creating once) a child Folder of it.\n- `type Style = { Material: Enum.Material, Color: Color3, Variant: string? }`; `Geometry.style(materialName: string, color: Color3, variant: string?): Style` (`Enum.Material[materialName]`).\n- `Geometry.block(size: Vector3, cframe: CFrame, style: Style, parent: Instance, collide: boolean?): Part`: anchored Part, smooth surfaces; if `style.Variant` then `MaterialLib.apply(part, style.Variant, style.Material, style.Color)` else set Material and Color; then `Perf.decor(part, collide ~= false)`; parent last.\n- `Geometry.slab(minX, maxX, minZ, maxZ, top, bottom, style, parent): Part` (axis-aligned block between those bounds).\n- `Geometry.ramp(from: Vector3, to: Vector3, width: number, style, parent): Part`: a tilted slab whose top face passes through both points: Size `(width, Config.World.RampThickness, (to - from).Magnitude)`, CFrame `CFrame.lookAt((from + to) / 2, to) * CFrame.new(0, -Config.World.RampThickness / 2, 0)`.\n- `Geometry.cylinder(center: Vector3, height: number, diameter: number, style, parent, collide: boolean?): Part`: `Shape = Enum.PartType.Cylinder`, Size `(height, diameter, diameter)`, CFrame `CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90))` (axis vertical).\n- `Geometry.ball(center: Vector3, size: Vector3, style, parent, collide: boolean?): Part` (`Shape = Enum.PartType.Ball`).\n\n2) `src/server/World/Props.luau`: each function takes `(position: Vector3 (ground point), scale: number, parent: Instance)`, returns a Model, and may yield (call from `task.spawn`). Each first tries the mesh with `MeshFactory.build(name, size * scale, { Anchored = true, CanCollide = collide })`, pivots it so its bottom rests on `position` (`model:PivotTo(CFrame.new(position + Vector3.new(0, builtSize.Y / 2, 0)))` using the returned size) and otherwise builds the primitive fallback from `assets.json`:\n- `Props.rock`: mesh `beach_rock` (7, 4, 6), collide true; fallback Ball 7 x 4 x 6 Slate #8D8478 (variant `cliff_rock`).\n- `Props.palm`: mesh `palm_tree` (9, 14, 9), collide false; fallback trunk Cylinder height 10 diameter 1.6 #B9814F plus four Balls 6 x 1.2 x 3 #5DBB63 around the top, each rotated 90 degrees further around Y.\n- `Props.lanternPost`: mesh `lantern_post` (2.4, 7, 2.4), collide false; fallback Cylinder height 6 diameter 0.6 #B9814F and a Neon Ball 1.4 #FFD86B on top. In both cases add a `PointLight` (Range 16, Brightness 1, Color #FFD86B) to the top-most part.\n- `Props.kelp`: mesh `kelp_stalk` (4, 13, 4), collide false; fallback three Blocks 1.2 x 4 x 1.2 stacked with X offsets 0, 0.5, -0.3, colours from the optional 4th and 5th arguments `color: Color3?`, `color2: Color3?` (defaults #3FA66B and #2B7A55, alternating).\n- `Props.coral`: mesh `coral_cluster` (8, 6, 8), collide false; fallback three Cylinders (heights 5, 3.5, 2.5, diameter 1.6) in #FF8FA3, #FFB067, #B58CFF, 2 studs apart.\nAll parts go through `Perf.decor`. Add `World = { RampThickness = 2 }` to Config.",
+      "files": [
+        "src/server/World/Geometry.luau",
+        "src/server/World/Props.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Geometry.ramp uses CFrame.lookAt on the midpoint and shifts the part down by half its thickness so the top face contains both points",
+        "Geometry.cylinder sets Shape Cylinder with Size (height, diameter, diameter) and rotates 90 degrees about Z",
+        "Geometry.block applies MaterialLib.apply when a variant name is given and always calls Perf.decor",
+        "Every Props function falls back to primitives when MeshFactory.build returns nil and never returns an empty Model",
+        "No rbxassetid string appears; meshes are requested only by name through MeshFactory"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T09",
+      "title": "WorldService: island hub and data-driven zone builder",
+      "description": "Read GDD 8 and 7.2. Uses `Geometry`, `Props`, `ZoneUtil`.\n\n1) `src/shared/Config.luau`: extend `World` with `SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 }`, `Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 }`, `Plaza = { MinX = -60, MaxX = 60, MinZ = -20, MaxZ = 50, Thickness = 0.4 }`, `WallHeight = 122`, `WallThickness = 4`, `Spawn = Vector3.new(0, 6.5, 30)`, `Lighthouse = { Position = Vector3.new(-84, 6, 20), Size = Vector3.new(16, 46, 16), LampHeight = 40.5 }`, `Palms = { (-56,6,-16), (56,6,-16), (-100,6,40), (100,6,40), (-100,6,-40), (100,6,-40) }`, `Lanterns = { (-30,6,46), (30,6,46), (-58,6,10), (58,6,10), (-12,6,-20), (12,6,-20) }`, `Rocks = { (-96,6,6), (-74,6,34), (96,6,10), (88,6,-30), (-40,6,-44), (40,6,-44) }` (Vector3 lists).\n\n2) `src/server/World/ZoneBuilder.luau`: `ZoneBuilder.register(archetype: string, fn: (zone, folder: Folder) -> ())`; `ZoneBuilder.build(zone)`: Folder `Zone_<Id>` (via `Geometry.folder`); for each entry of `zone.Pieces`: Slab -> `Geometry.slab`, Ramp -> `Geometry.ramp`, style from the piece's Material, Color, Variant; then, if a decorator is registered for `zone.Archetype`, run it with `task.spawn`. Register the decorator \"Flats\" in this module: with `Random.new(zone.Params.Seed)` place `zone.Params.Rocks` rocks at random X, Z inside `zone.Rect`; ground height is the `Y` of `ZoneUtil.areaAt(zone, point)` (skip the point when it is in no area); scale 0.5 to 1.1; `Props.rock`.\n\n3) `src/server/Services/WorldService.luau`: in `init` (no yields) build with primitives: the sea floor (Ground #B79A6B, variant `seabed_deep`); four invisible boundary walls on its edges (Transparency 1, CanCollide true, from Y -12 up `WallHeight`); the island block (Grass #7ED36F, variant `island_grass`) and four skirt slabs 1 stud thick covering its four sides from Y -10 to 5.5 (Slate #8D8478, variant `cliff_rock`); the plaza overlay (Sand #F4D9A0, variant `sand_dry`, top at Island.Top + Thickness); a `SpawnLocation` 12 x 1 x 12 at `Config.World.Spawn` (Transparency 1, CanCollide false, Neutral true, Duration 0, facing +Z); then `ZoneBuilder.build(zone)` for every row of `Config.Zones`. In `start` inside `task.spawn`: the lighthouse Model named `Lighthouse` tagged `Lighthouse` at `Config.World.Lighthouse.Position`: rock base Cylinder (height 3, diameter 20, Slate); `MeshFactory.build(\"lighthouse\", Size, { Anchored = true, CanCollide = true })` standing on the base, or the fallback of four Cylinders each 10 high with diameters 14, 12.5, 11, 9.5 alternating #FFF6E5 and #FF6B5E; always a Neon Ball `Lamp` (6 studs, #FFD86B, CanCollide false) at `LampHeight` above the base top with a `PointLight` (Range 40, Brightness 1.5); then the palms, lantern posts and rocks of Config via `Props`. Finally print the number of BaseParts under the `World` folder.\n\n4) Append \"WorldService\" to `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Services/WorldService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "All coordinates and sizes come from Config.World or the zone rows; WorldService.init creates floors, walls, island, plaza, SpawnLocation and all zone pieces without yielding",
+        "ZoneBuilder builds every Slab and Ramp piece of a zone row and runs a registered decorator for its Archetype in a separate thread",
+        "The \"Flats\" decorator is seeded from zone.Params.Seed and places rocks only on area floors",
+        "The lighthouse Model is tagged Lighthouse, has a child Part named Lamp, and uses the primitive fallback when MeshFactory.build returns nil",
+        "Mesh-based decoration runs inside task.spawn in start, not in init",
+        "\"WorldService\" is appended to ORDER after \"StatService\""
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Coves: CoveBuilder and PlotService",
+      "description": "Read GDD 3.6, 3.10, 8 (Coves row), 12.3 (PlotService), 12.7.\n\n1) `src/shared/Config.luau`: `Cove = { PadSize = 44, PadThickness = 0.4, PoolRadius = 10, ResidentRadius = 6.5, Centers = { eight Vector3 at Y 6: X in -78, -26, 26, 78 for Z = -76 (plots 1 to 4), then the same X for Z = -128 (plots 5 to 8) }, Local = { Pool = Vector3.new(0, 0, -4), Clam = Vector3.new(14, 0, 12), Sign = Vector3.new(-14, 0, 18), Spawn = Vector3.new(0, 0, 16) }, Anchors = { (-17,-17), (0,-19), (17,-17), (-19,-3), (19,-3), (-18,8), (-4,19), (6,19) } as Vector3 with Y 0 }`, `Travel = { Cooldown = 10 }`, `Character = { DataWait = 10, SpawnLift = 3 }`.\n\n2) `src/server/World/CoveBuilder.luau`: `CoveBuilder.build(index: number): Plot` (type in GDD 12.3). Model `Cove<index>` under `Geometry.folder(\"Coves\")`, tagged `CovePlot`, `ModelStreamingMode = Enum.ModelStreamingMode.Persistent`, attributes `PlotIndex = index`, `OwnerUserId = 0`, `OwnerName = \"\"`, `Residents = \"\"`, `Pending = 0`. Ground level `g` = centre Y + PadThickness. Children: `Pad` (PadSize x PadThickness x PadSize, Sand #F4D9A0, variant `sand_dry`, top at g); `PoolRim` (Cylinder height 0.8, diameter 2 * PoolRadius + 3, #D9B77E, bottom at g); `Pool` (Cylinder height 0.6, diameter 2 * PoolRadius, SmoothPlastic #4FD0E0, Transparency 0.25, CanCollide false, top 1 stud above g); `Clam` (invisible anchor Part 5 x 4 x 5, CanCollide true, resting on g at the Clam offset) with its visual built in `task.spawn`: `MeshFactory.build(\"pearl_clam\", Vector3.new(5, 4, 5), { Anchored = true, CanCollide = false })` or the fallback of two Balls 5 x 1.4 x 5 #E9DCFF (the upper one tilted 35 degrees) and a Neon Ball 1.6 #FFFFFF; `Sign`: post Cylinder (height 5, diameter 0.5, #B9814F) and a board Part 6 x 2.4 x 0.3 (WoodPlanks #B9814F, variant `dock_planks`) facing +Z with a `SurfaceGui` on its Front face containing one TextLabel named `Label` (TextScaled, FredokaOne, white, text \"Free cove\"); an empty Folder `Decor`. Returned Plot: `Center`, `PoolCenter` (world position of the pool top centre), `Pool`, `Clam`, `SpawnCFrame` (at the Spawn offset on g, looking at the pool centre), `Anchors` (8 world CFrames on g).\n\n3) `src/server/Services/PlotService.luau`: `init`: build the 8 plots; `StateService.provide(\"plot\", ...)` (plot index or 0). `start`: on `PlayerAdded` (and existing players) assign the lowest free plot: plot attributes `OwnerUserId`, `OwnerName = player.DisplayName`, sign text \"<DisplayName>'s Cove\", player attribute `PlotIndex`, fire `onAssigned` callbacks. On `CharacterAdded`: wait until `DataService.get(player)` is non-nil or `Config.Character.DataWait` seconds passed; if the profile exists and `profile.stats.catches > 0` then `character:PivotTo(plot.SpawnCFrame + Vector3.new(0, Config.Character.SpawnLift, 0))`; always finish with `player:SetAttribute(\"SpawnReady\", true)`. On `PlayerRemoving` free the plot (attributes back to defaults, sign \"Free cove\"). API: `getPlot`, `getPlotByIndex`, `ownerOf`, `onAssigned`, `teleportHome(player)`, `teleportTo(player, plot)` (both pivot the character to the plot's SpawnCFrame plus the lift, if the character exists). Remote `GoHome`: no arguments, `RateLimit.check(player, \"travel\", Config.Travel.Cooldown)`, then `teleportHome`.\n\n4) Append \"PlotService\" to `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/World/CoveBuilder.luau",
+        "src/server/Services/PlotService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Eight plots are built from Config.Cove with the tag CovePlot, the attributes of GDD 12.7 and children Pad, Pool, Clam, Sign, Decor",
+        "Plot models use ModelStreamingMode Persistent and the clam visual falls back to primitives when the mesh is missing",
+        "A joining player gets the lowest free plot; the plot is freed and its attributes reset on PlayerRemoving",
+        "SpawnReady is set on every CharacterAdded even when the profile never loads; returning players (stats.catches > 0) are moved to their cove",
+        "GoHome is rate limited with Config.Travel.Cooldown and teleports only the calling player",
+        "Sign text uses DisplayName only"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "LightingService and client TideController (water plane, day and night)",
+      "description": "Read GDD 3.1, 8 (water paragraph), 10 (Lighting).\n\n1) `src/shared/Config.luau`: `Lighting = { Brightness = 2, Ambient = #8FA6B8, OutdoorAmbient = #B8C7D6, ColorShiftTop = #FFF1D0, EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.4, ShadowSoftness = 0.4, Exposure = -0.3, Atmosphere = { Density = 0.22, Offset = 0.1, Color = #CFEFFF, Decay = #9ED8F0, Glare = 0.2, Haze = 1.2 }, Bloom = { Intensity = 0.25, NightIntensity = 0.4, Size = 20, Threshold = 1.5 }, Grade = { Saturation = 0.1, Contrast = 0.1, Tint = #FFF8EC, UnderwaterTint = #9ED8FF, GlowTint = #FFE9C2 } }`, `Water = { Size = Vector3.new(2048, 60, 2048), Color = #3EC6D8, NightColor = #2B5C9E, Transparency = 0.45, UpdateInterval = 0.05, BlendSpeed = 4 }`.\n\n2) `src/server/Services/LightingService.luau`: in `init` set the Lighting properties from Config (`GlobalShadows = true`; do not set `Technology`) and create, if missing, an `Atmosphere`, a `BloomEffect` named `Bloom` and a `ColorCorrectionEffect` named `Grade` under Lighting with the Config values. Append \"LightingService\" to the server `ORDER`.\n\n3) `src/client/Controllers/TideController.luau`: in `start` create one local Part `Sea` in Workspace (anchored, CanCollide/CanTouch/CanQuery false, CastShadow false, SmoothPlastic, Config colour and transparency, Size from Config). On `RunService.Heartbeat`, at most every `UpdateInterval` seconds: read `WorldClock.tide()`; place the part so its top face is at `tide.Level` centred on X 0, Z 0; set `Lighting.ClockTime = WorldClock.clockTime()`; blend the water colour towards `NightColor` at night and `Color` by day, and the `Bloom.Intensity` towards `NightIntensity` or `Intensity` (move by `BlendSpeed * dt` of the remaining difference; find `Bloom` and `Grade` with `Lighting:WaitForChild(name, 10)` once); set `Grade.TintColor` to `UnderwaterTint` when `workspace.CurrentCamera.CFrame.Position.Y < tide.Level`, else to `GlowTint` when `WorldMods.glowActive()`, else `Tint`. API: `TideController.isUnderwater(): boolean`, `TideController.phaseChanged` (a `Signal` fired with the new tide table whenever `Phase` differs from the previous update), `TideController.nightChanged` (Signal fired with a boolean). Append \"TideController\" to the client `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/LightingService.luau",
+        "src/client/Controllers/TideController.luau",
+        "src/server/Main.server.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "LightingService creates Atmosphere, Bloom and Grade only when missing and takes every number and colour from Config.Lighting",
+        "The water plane is created on the client only, has no collisions and its top face follows WorldClock.tide().Level",
+        "Lighting.ClockTime is driven by WorldClock.clockTime() on the client",
+        "The colour grade tint switches between underwater, Glow Hour and default in that priority",
+        "phaseChanged and nightChanged fire only on changes; the Heartbeat work is throttled by Config.Water.UpdateInterval",
+        "The client waits for replicated Lighting children with WaitForChild"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "EconomyService, ProgressService (XP, levels, leaderstats) and UpgradeService",
+      "description": "Read GDD 4.4, 4.5, 12.3.\n\n1) `src/server/Services/EconomyService.luau`: `addPearls(player, amount, source)` (floors, ignores amounts <= 0, syncs \"pearls\"); `spendPearls(player, amount): boolean` (false when not enough; syncs); `addShells` / `spendShells` the same for `profile.shells` (key \"shells\"); `registerKind(kind, fn(player, reward, source))`; `grant(player, reward, source)`: Pearls -> addPearls(Amount); PearlsPerLevel -> addPearls(Amount * profile.level); StarShells -> addShells; any other kind -> the registered handler, or a warn when none is registered; `grantAll(player, rewards, source)`. All functions return quietly when the profile is not loaded.\n\n2) `src/server/Services/ProgressService.luau`: `xpToNext(level) = math.floor(Config.Levels.XpBase * level ^ Config.Levels.XpPower)`; `addXp(player, amount, source)`: adds the floored amount, loops while `xp >= xpToNext(level)` (subtract, level + 1); for each new level fire the `LevelUp` remote `{ Level, Unlocks }` where Unlocks = the strings of `Config.LevelUnlocks[level]` plus \"New zone: <Name>\" for every zone with `UnlockLevel == level`, `EconomyService.grantAll(player, Config.LevelRewards[level] or {}, \"level\")`, and `Bus.fire(player, \"LevelUp\", 1, { Level = level })`; after the loop `StatService.recompute(player)` if the level changed and `StateService.sync(player, \"xp\", \"level\", \"xpNext\")`. `unlocked(profile, feature): boolean` = `profile.level >= Config.Unlocks[feature]`. `init`: `StateService.provide(\"xpNext\", ...)`; `EconomyService.registerKind(\"Xp\", ...)`. `start`: `leaderstats` Folder per player with IntValues `Level` and `Glims` (number of keys in `profile.glims`), created on `DataService.onLoaded` and updated through `Bus.on` for the events `LevelUp` and `Discover`.\n\n3) `src/server/Services/UpgradeService.luau`: remote `BuyUpgrade(id)`: standard remote rules (GDD 12.10); row must exist in `Config.Upgrades`; current level < `Max`; cost `math.floor(row.Base * row.Growth ^ level + 0.5)`; `EconomyService.spendPearls`; on success level + 1, `StatService.recompute`, `StateService.sync(player, \"upgrades\")`, `Bus.fire(player, \"BuyUpgrade\", 1, { Id = id })`; on failure a `Toast` `{ Text = \"Not enough pearls\", Kind = \"bad\" }`.\n\n4) Add `Config.LevelRewards = {}` (map level -> array of rewards, filled by later tasks) to `src/shared/Config.luau`.\n\n5) Append \"EconomyService\", \"ProgressService\" after \"StatService\" and \"UpgradeService\" at the end of `ORDER`.",
+      "files": [
+        "src/server/Services/EconomyService.luau",
+        "src/server/Services/ProgressService.luau",
+        "src/server/Services/UpgradeService.luau",
+        "src/server/Main.server.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Pearls and shells can never go negative and every change syncs the matching state key",
+        "grant handles Pearls, PearlsPerLevel and StarShells itself and dispatches other kinds to registered handlers without erroring when none exists",
+        "addXp handles several level-ups in one call, fires LevelUp with unlock strings and recomputes stats",
+        "Each level-up grants Config.LevelRewards[level] when that entry exists",
+        "leaderstats Level and Glims exist per player and are updated from Bus events",
+        "BuyUpgrade validates typeof(id) == \"string\", length, row existence and Max, is rate limited, and uses the cost formula of GDD 4.5",
+        "ORDER contains EconomyService and ProgressService directly after StatService"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Roll and CatchService (catch rules, bucket, XP)",
+      "description": "Read GDD 3.3, 3.4, 3.5, 12.3, 12.7, 12.8.\n\n1) `src/shared/Config.luau`: `Catch = { MaxDistance = 14, MinInterval = 0.25, FullToastInterval = 3, BuddyRadius = 30, RestedMult = 1.5, MasteryXpPerRank = 0.01, PromptDistance = 10 }`.\n\n2) `src/server/Roll.luau`: `Roll.candidates(zone, area): { SpeciesRow }`: rows of `Config.Glims.Species` with `Zone == zone.Id`, `area.Id` in `Areas`, `Tide` \"Any\" or equal to `WorldClock.tide().Group`, `Time` \"Any\" or matching `WorldClock.isNight()`. `Roll.species(zone, area, tier: string): SpeciesRow?`: candidates; when tier == \"Glow\" keep only those with `Rarity[...].Order >= 3` if at least one exists; weight = `Rarity.Weight * WorldMods.weight(mods, rarity, archetype)`; weighted random pick with a module-level `Random.new()`; nil when there are no candidates. `Roll.variant(speciesRow): string`: walk `Config.Glims.VariantOrder`; \"@season\" means `WorldClock.season().Row.Variant`; skip variants with `Night = true` by day; succeed when `rng:NextNumber() < variant.Chance * WorldMods.variantChance(mods, variant.Id)`; first success wins, otherwise \"normal\".\n\n3) `src/server/Services/CatchService.luau`:\n- `type BucketItem = { s: string, v: string, p: number, l: number }`. Session bucket per player.\n- `setToolModsProvider(fn(player, family) -> ToolMods)` and `toolMods(player, family)`; default provider returns `{ HoldMult = 1, XpMult = 1, PearlMult = 1, CooldownMult = 1, RadiusMult = 1, DurationMult = 1, PowerMult = 1 }`.\n- `tryCatch(player, node): boolean`, checks in this order: profile loaded; `node.Alive`; character root exists and is within `Config.Catch.MaxDistance` of `node.Part.Position`; `profile.level >= node.Zone.UnlockLevel` (else Toast \"Reach level N to catch here\", kind bad, at most once per FullToastInterval); `RateLimit.check(player, \"catch\", Config.Catch.MinInterval)`; bucket size < `StatService.get(player).BucketCap` (else Toast \"Bucket full! Bring them home\", kind bad, at most once per FullToastInterval). Then: species = `node.SpeciesId` row or `Roll.species(node.Zone, node.Area, node.Tier)` (return false if nil); variant = `node.VariantId` or `Roll.variant(row)`; key = `GlimInfo.key`; `isNew = (profile.glims[key] or 0) == 0`; increment `profile.glims[key]` and `profile.stats.catches`; XP by the formula of GDD 3.4 (area multipliers default 1; mastery factor `1 + Config.Catch.MasteryXpPerRank * (profile.masteryRank[zone.Family] or 0)`; buddy = any other player's root within BuddyRadius; rested = `profile.rested > 0`, then decrement it) through `ProgressService.addXp`; bucket item with `p = GlimInfo.releasePearls(key) * zone.PearlMult * (area.PearlMult or 1) * mods.PearlMult` and `l = GlimInfo.points(speciesId)`; `node.Consume()`; fire `CatchResult` per GDD 12.5 (`Bond` = `GlimInfo.stars(count)`); update the Player attribute `Bucket` (comma-separated keys) and sync \"bucket\", \"glims\", \"counts\"; Bus events `Catch` with the ctx of GDD 12.8, `CatchRare` when Order >= 3, `CatchNight` at night, `CatchHigh` when the tide group is High, `\"CatchZone:\" .. zone.Id`, and `Discover` (ctx `{ Key = key }`) when isNew.\n- `getBucket(player)`, `takeBucket(player)` (returns the list, empties it, clears the attribute, syncs \"bucket\").\n- `init`: provide \"bucket\" (array of `{ s, v }`) and \"counts\" (`profile.stats`). Clean up on `PlayerRemoving`.\n\n4) Append \"CatchService\" to `ORDER` (after \"PlotService\").",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Roll.luau",
+        "src/server/Services/CatchService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Roll.species filters by zone, area, tide group and day/night, applies WorldMods weights and restricts Glow tier to Rare or better when possible",
+        "Roll.variant follows VariantOrder with the \"@season\" marker, skips night-only variants by day and applies WorldMods.VariantChance",
+        "tryCatch performs the checks in the stated order and never trusts the client for distance, bucket size or species",
+        "XP follows the formula of GDD 3.4 including new x3, night/day, buddy/solo, rested and mastery factors, with a minimum of 1",
+        "Bus events Catch, CatchRare, CatchNight, CatchHigh, CatchZone:<id> and Discover are fired as specified",
+        "The Player attribute Bucket and the state keys bucket, glims, counts are updated after every catch and after takeBucket"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "SpawnService and the Scoop node behaviour",
+      "description": "Read GDD 3.3, 3.4 (Scoop row), 12.3 (SpawnService), 12.7.\n\n1) `src/shared/Config.luau`: `Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 }`.\n\n2) `src/server/Nodes/Scoop.luau` (behaviour module): `Scoop.Kind = \"Shell\"`, `Scoop.Visible = false` (species is rolled at catch time). `Scoop.create(node)`: add a `ProximityPrompt` to `node.Part`: ActionText \"Scoop\", ObjectText \"Shell\", `HoldDuration = Config.Base.HoldTime`, `MaxActivationDistance = Config.Catch.PromptDistance`, `RequiresLineOfSight = false`; `Triggered` -> `CatchService.tryCatch(player, node)`. No `step` function.\n\n3) `src/server/Services/SpawnService.luau`:\n- Behaviours: for each zone look up a ModuleScript named `zone.CatchType` in `script.Parent.Parent:FindFirstChild(\"Nodes\")`; zones without a behaviour module are skipped with one warn.\n- Node record per GDD 12.3. Anchor Part: Size AnchorSize cubed, Transparency 1, anchored, CanCollide/CanTouch/CanQuery false, at `(x, area.Y + AnchorSize / 2, z)`, parented to a Folder `Nodes` in Workspace, tagged `GlimNode`, attributes `Kind = behaviour.Kind`, `ZoneId`, `Tier`, `Charmed = false`, and `SpeciesId` / `VariantId` only when `behaviour.Visible` (then species and variant are rolled at spawn with `Roll`; do not spawn when `Roll.species` returns nil).\n- `Tier` = \"Glow\" with probability `zone.GlowChance or 0`, else \"Plain\".\n- Main loop every `TickInterval`: `tide = WorldClock.tide()`; for every area target = `area.Nodes[tide.Group]`, or 0 when `area.SpringOnly` and not `WorldClock.springActive()`; while alive > target remove the oldest node (no respawn delay); if alive < target and the area's `nextSpawnAt` has passed spawn one node at a random point inside the area that is at least `MinSpacing` from every alive node of that area (give up after `Attempts` tries).\n- `node.Consume()`: marks `Alive = false`, destroys the Part, removes the record, sets the area's `nextSpawnAt = os.clock() + zone.Respawn`.\n- Step loop every `StepInterval`: for every alive node whose behaviour has `step`, call `behaviour.step(node, dt)` in `pcall`.\n- API: `nodeFromPart(part)`, `nodesInZone(zoneId)`, `randomPoint(area, minDistanceFromPlayers: number?): Vector3?` (same spacing rule; when the second argument is given the point must also be that far from every player's root; nil when no point is found).\n\n4) Append \"SpawnService\" to `ORDER` after \"CatchService\" (GDD 12.2 lists the final order; SpawnService must load after CatchService because behaviours require it).",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Nodes/Scoop.luau",
+        "src/server/Services/SpawnService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Node anchors are invisible, non-colliding Parts tagged GlimNode with the attributes of GDD 12.7; SpeciesId and VariantId are set only for visible kinds",
+        "Per area the alive count converges to area.Nodes[tide group], SpringOnly areas are active only while WorldClock.springActive()",
+        "Consume destroys the anchor, removes the record and delays the next spawn of that area by zone.Respawn",
+        "Spawn points respect Config.Spawn.MinSpacing and the attempt limit; no unbounded loops",
+        "The Scoop prompt calls CatchService.tryCatch from the server-side Triggered event and uses Config for hold time and distance",
+        "Zones whose CatchType has no behaviour module are skipped without errors"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "CoveService: delivery, residents, pearl production, clam, offline pearls",
+      "description": "Read GDD 3.5, 3.6, 12.3, 12.7.\n\n1) `src/shared/Config.luau`: extend `Cove` with `DeliverRadius = 16, DeliverInterval = 0.5, AccrueInterval = 5, OfflineRate = 0.5, OfflineMaxSeconds = 604800, FullBonus = 1.25, AutoCollectInterval = 60, ClamPromptDistance = 10`.\n\n2) `src/server/Services/CoveService.luau`:\n- `rate(player): number` (pearls per minute) = sum of `GlimInfo.poolRate(key, profile.glims[key] or 0)` over non-empty `profile.residents` entries (only slots 1..PoolSlots) `* Derived.PoolMult * WorldMods.get().Pearls`, `* 2` while `profile.boosts.pearlUntil > os.time()`.\n- `accrue(player)`: `dt = os.time() - profile.lastAccrue` (0 when lastAccrue == 0); `cap = rate * Derived.ClamCapMinutes`; `pendingPearls = math.min(math.max(cap, pendingPearls), pendingPearls + rate * dt / 60)` (never reduces what is already stored); `lastAccrue = os.time()`; write the owner's plot attributes `Pending = math.floor(pendingPearls)` and `Residents = table.concat(residents, \",\")`; sync \"pool\" (`{ Pending, Rate, Cap }`).\n- `addMinutes(player, minutes)`: adds `rate * minutes` under the same cap rule.\n- Offline: in `DataService.onLoaded`, if `lastAccrue > 0` add `rate * math.min(os.time() - lastAccrue, OfflineMaxSeconds) / 60 * OfflineRate` under the cap rule, remember the gained amount for `offlineGain(player): number`, then set `lastAccrue = os.time()`.\n- Loop every `AccrueInterval`: `accrue` for every loaded player; when `Derived.AutoCollect` and `AutoCollectInterval` seconds passed since that player's last auto collection, collect.\n- Collect (shared by prompt and auto): `accrue`, `n = math.floor(pendingPearls)`, if n >= 1 then `EconomyService.addPearls`, subtract n, `Bus.fire(player, \"CollectPearls\", 1, { Pearls = n })`, sync \"pool\".\n- Clam prompt: in `start`, one `ProximityPrompt` on every plot's `Clam` (ActionText \"Collect\", ObjectText \"Pearl Clam\", HoldDuration 0, MaxActivationDistance from Config, RequiresLineOfSight false); `Triggered` only acts when the player owns that plot.\n- `deliver(player)`: items = `CatchService.takeBucket(player)`; nothing to do when empty; `full = #items >= Derived.BucketCap`; pearls = `sum(p) * Derived.PearlMult * WorldMods.get().Pearls`, `* FullBonus` when full; points = `sum(l)`; `EconomyService.addPearls`; `profile.stats.delivered += #items`; `Bus.fire(player, \"Deliver\", #items, { Points = points, Pearls = pearls })`, and `FullBucket` when full; `DeliverResult` remote per GDD 12.5; sync \"counts\".\n- Delivery loop every `DeliverInterval`: for each player with a non-empty bucket whose root is within `DeliverRadius` of `plot.PoolCenter`, `deliver`.\n- `DataService.onLeaving`: `deliver` (no distance check) then `accrue`.\n- Remote `SetResident(slot, key)`: standard remote rules; slot integer in 1..PoolSlots; key \"\" clears; otherwise `GlimInfo.valid(key)`, `(profile.glims[key] or 0) >= 1`, key not in another slot; `accrue` first; store (fill gaps with \"\"); `StatService.recompute`; sync \"residents\"; `accrue` again.\n- `Bus.on` `Discover`: if a slot in 1..PoolSlots is empty, place `ctx.Key` there the same way.\n- `StatService.addSource(\"traits\", ...)`: for each resident in slots 1..PoolSlots use `GlimInfo.trait`: `ClamCapMinutes += ClamMinutes`, `XpMult += XpAdd`, `LighthouseMult += LighthouseAdd`, `WalkSpeed += SpeedAdd` (each when the trait has that field).\n- `init`: provide \"residents\" and \"pool\".\n\n3) Append \"CoveService\" to `ORDER` after \"SpawnService\".",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/CoveService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Production, cap, offline accrual and full-bucket bonus use only Config and GlimInfo numbers; accrual never lowers stored pearls",
+        "Offline gain is applied once on load at Config.Cove.OfflineRate, limited to OfflineMaxSeconds",
+        "Delivery happens server-side by distance to the player's own pool and also silently in DataService.onLeaving",
+        "The clam prompt pays only the plot owner; pending pearls are floored when paid and the remainder is kept",
+        "SetResident validates types, slot range, ownership and uniqueness, and is rate limited",
+        "New discoveries are auto-placed into an empty slot; the traits stat source applies the four trait effects",
+        "Plot attributes Residents and Pending and the state keys pool, residents, counts are kept up to date"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Client core: State store and Toasts",
+      "description": "Read GDD 9 (toasts and banners), 12.4, 12.5, 12.6. Uses the existing `Ui`, `Responsive`, `Sound` libs in `src/client/Lib`.\n\n1) `src/client/Controllers/State.luau`: `init` creates the store. `start`: connect `StateSync.OnClientEvent` first (merge every key of the patch into the store and fire that key's listeners), then in a `task.spawn` loop call `GetState:InvokeServer()` inside `pcall` every 0.6 s until it returns a table, merge it, mark ready. API: `State.ready()` yields until ready; `State.get(key): any`; `State.onChanged(key, fn(value)): () -> ()` returns a disconnect function and calls `fn` immediately when a value is already known.\n\n2) `src/client/Controllers/Toasts.luau`: ScreenGui via `Ui.screen(\"Toasts\")` with `DisplayOrder = 20`. `Toasts.show(text: string, kind: string?)`: a rounded label (Ui.frame + Ui.label, `Ui.hintText`) in a vertical stack whose top is `Responsive.bannerY() + 64` UI units, centred, 360 x 40 units each (touch: 420 x 48), colour stripe by kind (info = `Ui.colors.Accent`, good = Good, bad = Bad, event = Accent); slides in with `Ui.tween`, lives `Config.Ui.ToastDuration` seconds, at most `Config.Ui.MaxToasts` visible (the oldest is removed first); `bad` also plays `Sound.play(\"ui_error\")`. `Toasts.banner(title: string, text: string, color: Color3?, duration: number?)`: one large two-line banner (520 x 60 units, capped to 90% of the gui width) at `Responsive.bannerY()`, queued so only one shows at a time, default duration 4 s, scale-in with `Ui.pop`. In `start` connect the `Toast` remote to `show` and the `Banner` remote to `banner`, and re-position on `Responsive.onChanged`. Both elements call `Responsive.track`.\n\n3) Insert \"State\", \"Toasts\" at the front of the client `ORDER` (before \"TideController\"), matching GDD 12.2.",
+      "files": [
+        "src/client/Controllers/State.luau",
+        "src/client/Controllers/Toasts.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "State connects StateSync before the first GetState call and retries GetState until a table arrives",
+        "State.onChanged returns a disconnect function and replays the current value",
+        "Toasts never show more than Config.Ui.MaxToasts at once and destroy their instances after the duration",
+        "Banners are queued one at a time and positioned with Responsive.bannerY()",
+        "Remotes are obtained through Remotes.event / Remotes.func (WaitForChild on the client)",
+        "\"State\" and \"Toasts\" are the first two entries of the client ORDER"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "HUD: pearl pill, tide card, bucket bar, XP bar, Home chip",
+      "description": "Read GDD 9 (HUD). One controller `src/client/Controllers/Hud.luau`; the ScreenGui must be named `HUD` (the loading screen waits for it): `Ui.screen(\"HUD\")`, `DisplayOrder = 5`.\n\nElements (all sizes in UI units, every block registered with `Responsive.track`, layout function re-run from `Responsive.onChanged`):\n- **Pill**: `Responsive.pillSize()` at top centre, top offset `Responsive.pillTop()`. Left label: pearls via `Format.number`, animated with a NumberValue tween over `Config.Hud.CountTime` and a `Ui.pop` on increase. Right, smaller, accent colour: Star Shells.\n- **Tide card**: `Responsive.goalSize()` at `Responsive.goalPosition()`. Row 1: \"Low tide\" / \"Tide rising\" / \"High tide\" / \"Tide falling\" plus the time left (`Format.time(tide.EndsAt - now)`), with \" (night)\" appended at night. Row 2: a thin progress bar (`tide.Progress`). Row 3: \"Spring Tide now!\" when `WorldClock.springActive()`, else \"Spring Tide in m:ss\" from `tide.NextSpringAt`. Row 4 (only when the Workspace attribute `LighthouseGoal` is a number > 0): \"Lighthouse a/b\" with a thin bar. Refresh every 0.25 s.\n- **Bucket bar**: `Config.Hud.BarSize` at bottom centre, bottom offset `Responsive.barBottom()`. Fill = count / cap from the state keys `bucket` and `stats.BucketCap`, tweened over `Config.Hud.FillTweenTime`; label \"Bucket 3/5\"; when full the fill colour is `Ui.colors.Good` and the bar pulses (transparency tween, `Config.Hud.FullPulseTime`).\n- **XP bar**: 8 units high, same width, directly above the bucket bar; fill = `xp / xpNext`.\n- **Level chip** (\"Lv 3\", 72 x 34) at `Responsive.sideChipPosition(-1, Vector2.new(72, 34), 8, 48)`.\n- **Home chip** (TextButton \"Home\", 84 x 44) at `Responsive.sideChipPosition(1, Vector2.new(84, 44), 8, 48)`: fires `GoHome`, plays `ui_click`, then shows the remaining seconds of `Config.Travel.Cooldown` as its text and ignores presses until it ends.\n\nAdd to `Config.Hud`: `TideRefresh = 0.25`. Wait for `State.ready()` in `start` before wiring values (build the ScreenGui itself in `init` so the loading screen can finish). Append \"Hud\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/Hud.luau",
+        "src/shared/Config.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "A ScreenGui named HUD is created in init without waiting for state",
+        "Pill, tide card, bucket bar, XP bar, level chip and Home chip exist and are positioned only through Responsive helpers and Config sizes",
+        "Tide text, countdown and Spring Tide line are computed from WorldClock on the client and refreshed on a timer, not per frame",
+        "The bucket bar reads state keys bucket and stats and pulses when count >= cap",
+        "The Home chip fires GoHome and enforces Config.Travel.Cooldown locally",
+        "Layout is recomputed from Responsive.onChanged and every block calls Responsive.track"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Client libs: GlimBuilder (primitive Glims with mesh upgrade) and pooled Fx",
+      "description": "Read GDD 4.3, 10, 12.4 and the mesh entries glim_* in assets.json.\n\n1) `src/shared/Config.luau`: `Glim = { EyeSize = 0.45, EyeShine = 0.16, MeshSizes = { Blob = Vector3.new(3, 3, 3), Shell = Vector3.new(3.4, 3, 3.4), Puff = Vector3.new(3.2, 3, 3.2), Star = Vector3.new(3.4, 3.4, 1.6), Fin = Vector3.new(2.6, 3, 4) } }`, `Fx = { EmitterPool = 12, RingPool = 6, TextPool = 8, TextRise = 3, TextTime = 0.8 }`.\n\n2) `src/client/Lib/GlimBuilder.luau`:\n- `colors(speciesId, variantId): (Color3, Color3, { [string]: any })`: start from the species `Color` and `Accent`; apply the variant `Look` (via `GlimInfo.variant`): `Body` replaces the body colour, `BodyDarken = k` multiplies each channel by k, `Accent` replaces the accent; return also the Look table.\n- `build(speciesId, variantId, scale: number): Model` (may yield the first time a mesh is loaded). Front is -Z. All parts: anchored, CanCollide/CanTouch/CanQuery false, CastShadow false, SmoothPlastic; accent parts use Neon when `Look.AccentNeon`; the body gets `Reflectance = Look.Reflectance or 0`. `PrimaryPart` = the body, named `Body`. Sizes below are for scale 1 and are multiplied by `scale`:\n  - Blob: body Ball (3, 2.7, 3); accent Ball 0.8 at (0, 1.5, 0); two accent Balls 0.8 at (+-0.7, -1.3, 0).\n  - Shell: body Ball 2.2 at (0, -0.3, -0.5); accent dome Ball (3, 2.6, 3) at (0, 0.2, 0.5); body-colour Ball 0.9 at (0, 0.6, 1.6).\n  - Puff: body Ball 2.4; three accent Balls 1.5 at (-1.1, 0.5, 0.2), (1.1, 0.5, 0.2), (0, 1.2, 0.3).\n  - Star: body Ball 2; five accent Balls 1.1 on a circle of radius 1.4 in the XY plane at 90, 162, 234, 306 and 18 degrees.\n  - Fin: body Ball (2.4, 2.4, 3.4); accent WedgePart (0.4, 1.2, 1.6) on top; accent WedgePart (0.4, 1.4, 1.2) behind the body at +Z.\n  - Eyes for every archetype: two black Balls of `EyeSize` at x = +-0.55, y = 0.35, on the front surface of the body, each with a white Ball of `EyeShine` slightly in front and above.\n  - Mesh upgrade: when `MeshFactory.has(\"glim_\" .. string.lower(archetype))`, replace the body and accent parts by `MeshFactory.buildPart(name, Config.Glim.MeshSizes[archetype] * scale, { Anchored = true, CanCollide = false, UseTexture = false })` coloured with the body colour, set its CFrame to identity, keep the eyes and add one accent Ball 0.7 on top. If `buildPart` returns nil use the primitives.\n- Unknown species id: return a grey Ball model (never error).\n\n3) `src/client/Lib/Fx.luau` (all instances live in a client Folder `Fx` in Workspace and are created once, round-robin reused): `burst(position, color, count)`: invisible anchored 1-stud Part with a `ParticleEmitter` (Rate 0, Lifetime 0.4 to 0.8, Speed 6 to 12, SpreadAngle 180 x 180, Size 0.5 shrinking to 0, LightEmission 0.6, default texture); move it, set `Color = ColorSequence.new(color)`, `:Emit(count)`. `ring(position, radius, color, seconds)`: flat Neon Cylinder (height 0.2, axis vertical) tweened from diameter 1 to `2 * radius` while Transparency goes 0.4 to 1. `floatText(position, text, color)`: `BillboardGui` (160 x 40, AlwaysOnTop) on an invisible Part with one TextLabel (FredokaOne via `Config.Ui.Font`, TextScaled, stroke), tween `StudsOffset` up by `TextRise` and text transparency to 1 over `TextTime`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Lib/GlimBuilder.luau",
+        "src/client/Lib/Fx.luau"
+      ],
+      "acceptance": [
+        "GlimBuilder.build returns a Model with PrimaryPart Body for all five archetypes, built from Parts only when no mesh id exists",
+        "Variant looks (Body, BodyDarken, Accent, AccentNeon, Reflectance) are applied generically from the variant row, including season variants",
+        "The mesh path uses MeshFactory.has / buildPart with UseTexture = false and falls back to primitives when it returns nil",
+        "All built parts are anchored with collisions, touch and query disabled",
+        "Fx reuses pooled instances (sizes from Config.Fx) and never creates a new emitter, ring or billboard per call after the pool is filled",
+        "No asset id is hardcoded"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "NodeVisuals and CatchFx (what the player sees when catching)",
+      "description": "Read GDD 3.4, 9 (Feedback), 12.5, 12.7.\n\n1) `src/shared/Config.luau`: `Visuals = { NodeRadius = 220, CullInterval = 0.5, FollowSpeed = 12, BobHeight = 0.25, MaxFollowers = 6, FollowerSpacing = 3, FollowerScale = 0.6, ResidentScale = 0.8, PlotRadius = 260, CardTime = 1.6, CardTimeRare = 2.4 }`.\n\n2) `src/client/Controllers/NodeVisuals.luau`: track Parts tagged `GlimNode` with `CollectionService:GetInstanceAddedSignal` / `GetInstanceRemovedSignal` (and existing ones). Every `CullInterval` seconds build visuals for tracked nodes within `NodeRadius` of the camera and destroy visuals farther away. Visual by the `Kind` attribute, built inside `task.spawn`, parented to a client Folder `NodeVisuals`:\n- `Shell`: `MeshFactory.buildPart(\"shell_node\", Vector3.new(3.5, 2, 3.5), { Anchored = true, CanCollide = false })` or two Balls 3.5 x 1 x 3.5 (#FFE2C2 below, #FFB98A above, 0.5 apart), resting on the ground under the anchor (anchor Y minus `Config.Spawn.AnchorSize / 2`). Every 2 to 4 s a small yaw wiggle (two 0.15 s tweens). `Tier == \"Glow\"`: add a flat Neon Ball 4 x 0.3 x 4 #FFD86B (Transparency 0.4) underneath, a `PointLight` (Range 10, #FFD86B) and `Fx.burst(position, gold, 3)` every 1.5 s.\n- `Glim`: `GlimBuilder.build(SpeciesId, VariantId, 1)`; each Heartbeat the model pivot moves towards the anchor position (exponential approach with `FollowSpeed`), bobs by `BobHeight` and faces its direction of travel; while the attribute `Charmed` is true, `Fx.burst(position, pink #FF9EC4, 2)` every 0.8 s.\n- `Bubble`: a Ball 5 studs (#BFEFFF, Transparency 0.6) with `GlimBuilder.build(..., 0.6)` inside, following the anchor the same way.\nUse a single Heartbeat connection for all moving visuals. For anchors that have a `ProximityPrompt` child set its `HoldDuration` to `stats.HoldTimes[family]` (family from `ZoneUtil.byId(ZoneId).Family`) when built and whenever the state key `stats` changes. When a tracked node is removed: `Fx.burst(lastPosition, rarityColourOrWhite, 10)`, `Sound.play(\"catch_pop\", { position = lastPosition, volume = 0.25 })`, destroy the visual.\n\n3) `src/client/Controllers/CatchFx.luau`: ScreenGui `CatchFx` (`DisplayOrder = 8`).\n- `CatchResult`: a reveal card 300 x 84 units, centred, bottom offset `Responsive.barBottom() + Config.Hud.BarSize.Y + 28`: a rounded square in the rarity colour, line 1 `GlimInfo.displayName(key)` in the rarity colour, line 2 the rarity name plus \"NEW!\" when IsNew else the bond as \"Bond n/5\", line 3 \"+<Xp> XP\". `Ui.pop` on show, hidden after `CardTime` (`CardTimeRare` for Rare or better); a new card replaces the old one. Sounds: `catch_pop`; additionally `rare_reveal` when IsNew or Rare or better. `Fx.floatText` \"+XP\" above the local character.\n- `DeliverResult`: card text \"Delivered <n> Glims\" / \"+<pearls> pearls\" and a third line \"Full bucket bonus!\" when Full; sound `deliver_chime`.\n- `LevelUp`: `Toasts.banner(\"Level \" .. Level .. \"!\", table.concat(Unlocks, \" | \"), Ui.colors.Accent, 5)` and sound `level_up`.\n\n4) Append \"NodeVisuals\", \"CatchFx\" to the client `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/client/Controllers/CatchFx.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Node visuals are created from the GlimNode tag signals, only within Config.Visuals.NodeRadius, and destroyed when the node is removed or out of range",
+        "Shell, Glim and Bubble kinds each have a visual that works with every asset id empty",
+        "One Heartbeat connection drives all moving visuals; no per-node connections leak after removal",
+        "ProximityPrompt.HoldDuration is set locally from stats.HoldTimes for the node's family",
+        "CatchResult shows the reveal card with name, rarity, NEW or bond, and XP, and plays catch_pop (plus rare_reveal for new or Rare+)",
+        "DeliverResult and LevelUp produce their card, banner and sounds; all sounds go through Sound.play"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "CoveVisuals: residents in pools, clam counters, follower parade",
+      "description": "Read GDD 3.5, 3.6, 8 (Coves), 12.7. One controller `src/client/Controllers/CoveVisuals.luau`, client-only visuals in a Folder `CoveVisuals`.\n\n- **Residents**: for every Model tagged `CovePlot` (wait for children `Pool` and `Clam` with `WaitForChild(name, 10)`), read the attribute `Residents` (comma-separated keys, may contain empty entries) and rebuild on `GetAttributeChangedSignal`: one `GlimBuilder.build(species, variant, Config.Visuals.ResidentScale)` per non-empty slot i (1..12), placed on a circle of `Config.Cove.ResidentRadius` around the pool part's position at angle `(i - 1) * 30` degrees, floating 0.8 above the pool top, facing outward. Residents bob (sine, `Config.Visuals.BobHeight`) from one shared Heartbeat connection. Build only for plots within `Config.Visuals.PlotRadius` of the camera (checked every `Config.Visuals.CullInterval`).\n- **Clam counter**: a `BillboardGui` (120 x 36, StudsOffset (0, 4, 0), MaxDistance 60) on each plot's `Clam` showing `Format.number(Pending)` followed by \" pearls\", hidden when `OwnerUserId == 0`.\n- **Owner-only prompt**: for the `ProximityPrompt` under each plot's `Clam`, set `Enabled` locally to `OwnerUserId == LocalPlayer.UserId` (re-evaluate when the attribute changes and when the prompt appears).\n- **Followers**: for every player (including the local one) read the Player attribute `Bucket` (comma-separated `species:variant`); keep up to `Config.Visuals.MaxFollowers` follower visuals: `GlimBuilder.build(..., Config.Visuals.FollowerScale)` inside a Ball 2.6 studs (Transparency 0.6) whose colour is the `Color` of the cosmetic row with Id = the player's `Bubble` attribute when `Config.Cosmetics` exists and contains it, otherwise #BFEFFF. Follower i trails the previous one (the first trails the character root) at `Config.Visuals.FollowerSpacing` studs, moving with the same exponential approach as node visuals, 1.5 studs above the ground level of the root. Rebuild the list when the attribute changes; remove everything when the player leaves or has no character.\n- New residents and new followers appear with `Fx.burst(position, accentColour, 6)`.\n\nAppend \"CoveVisuals\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Resident visuals are rebuilt from the plot attribute Residents and only for plots within Config.Visuals.PlotRadius",
+        "Each clam shows the Pending attribute and the clam prompt is enabled only for the plot owner on that client",
+        "Followers are created for every player from the Bucket attribute, capped at Config.Visuals.MaxFollowers, and removed on PlayerRemoving",
+        "Follower bubble colour falls back to #BFEFFF when Config.Cosmetics is nil or the id is unknown",
+        "A single Heartbeat connection animates residents and followers; replicated children are obtained with WaitForChild"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T21",
+      "title": "Panel helper and Cove panel (Upgrades tab)",
+      "description": "Read GDD 9 (Panels), 12.4, 4.5. Existing `Ui` functions: `Ui.screen`, `Ui.frame`, `Ui.label`, `Ui.button`, `Ui.corner`, `Ui.stroke`, `Ui.tween`, `Ui.pop`, `Ui.fitPanel`, `Ui.sideButton(name, text, order)`, `Ui.badge`, `Ui.setOpenPanel(name?)`, `Ui.onOtherPanelOpened(name, fn)`.\n\n1) `src/shared/Config.luau`: `Panel = { Size = Vector2.new(640, 440), SizeTouch = Vector2.new(900, 560), RowHeight = 56, RowHeightTouch = 72, TabHeight = 44, TabHeightTouch = 60, CloseSize = 48, Pad = 12, ButtonMin = Vector2.new(96, 48) }`.\n\n2) `src/client/Lib/Panel.luau`:\n- `Panel.create(opts: { Name: string, Title: string, Tabs: { string }?, Size: Vector2? })`: ScreenGui `Ui.screen(opts.Name .. \"Panel\")` with `DisplayOrder = Config.SideMenu.PanelDisplayOrder`, `Enabled = false`. A centred Frame of `opts.Size` or `Config.Panel.SizeTouch` on touch (`Responsive.isTouch()`) / `Config.Panel.Size` otherwise, with `Ui.fitPanel`, corner and stroke. Title label on top (`Config.SideMenu.TitleHeight`), a close TextButton \"X\" (`CloseSize` square, `Ui.colors.Bad`) top right. With `Tabs`: a row of equal-width tab buttons (`TabHeight` / `TabHeightTouch`) under the title and one body Frame per tab (only the active one visible); without `Tabs`: a single body stored under the key \"Main\". Returns `{ Gui, Frame, Tabs: { [string]: Frame }, open(), close(), toggle(), isOpen(), setTab(name), addTab(name): Frame, onOpen(fn), onTab(fn(name)) }`. `open` enables the gui, calls `Ui.setOpenPanel(opts.Name)`, tweens a `UIScale` from `Config.SideMenu.ClosedScale` to 1 over `Config.SideMenu.TweenTime` and runs the onOpen callbacks; `close` disables it and calls `Ui.setOpenPanel(nil)` if this panel was the open one; `Ui.onOtherPanelOpened(opts.Name, close)` keeps one panel open at a time.\n- `Panel.list(parent): ScrollingFrame` (fills the parent, vertical `UIListLayout` with padding 6, `AutomaticCanvasSize = Y`, `ScrollBarThickness = 6`, transparent background).\n- `Panel.rowHeight(): number` (touch aware); `Panel.row(parent, height: number?): Frame` (full width, `Ui.frame` look, corner).\n- `Panel.button(parent, text: string, size: Vector2?): TextButton`: `Ui.button` at least `ButtonMin`; on `Activated` plays `Sound.play(\"ui_click\")` and `Ui.pop`.\n- `Panel.sideButton(name, text, order, panel): TextButton`: `Ui.sideButton` whose `Activated` toggles the panel (with click sound).\n- `Panel.closeAll()` closes every created panel.\n\n3) `src/client/Controllers/CovePanel.luau`: `Panel.create({ Name = \"Cove\", Title = \"Your Cove\", Tabs = { \"Upgrades\" } })` and `Panel.sideButton(\"Cove\", \"Cove\", 2, panel)`. Upgrades tab: one row per `Config.Upgrades` row: name, `Line`, \"Lv n/Max\", and a Buy button showing the cost `math.floor(Base * Growth ^ level + 0.5)` via `Format.number` (text \"Max\" and disabled at Max). Button colour `Ui.colors.Good` when `pearls >= cost`, grey otherwise. `Activated`: if affordable fire `BuyUpgrade(id)`, else `Sound.play(\"ui_error\")`. Refresh on state keys `upgrades` and `pearls`; when an upgrade level rises play `ui_confirm` and `Ui.pop` the row. Expose `CovePanel.panel` so later tasks can add tabs. Append \"CovePanel\" to the client `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Lib/Panel.luau",
+        "src/client/Controllers/CovePanel.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Panel.create builds title, close button, optional tab row and bodies, uses the touch size on touch devices and Ui.fitPanel",
+        "Opening one panel closes any other (Ui.setOpenPanel / Ui.onOtherPanelOpened); Panel.closeAll exists",
+        "Buttons use GuiButton.Activated (not MouseButton1Click) so touch and gamepad work, and are at least Config.Panel.ButtonMin",
+        "The Upgrades tab lists all Config.Upgrades rows with level, cost formula of GDD 4.5 and a Buy button that fires BuyUpgrade only when affordable",
+        "The tab refreshes from State.onChanged for upgrades and pearls; the client never changes pearls itself",
+        "A side button named Cove with order 2 toggles the panel"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T22",
+      "title": "Cove panel: Pool tab (choose residents)",
+      "description": "Read GDD 3.6. Edit `src/client/Controllers/CovePanel.luau`: add a tab \"Pool\" with `panel.addTab(\"Pool\")`, make it the first tab shown when the panel opens.\n\n- Header row: \"Pool: <Rate>/min\" and \"Clam: <Pending>/<Cap>\" from the state key `pool` (`Format.number`), plus the hint \"Walk to your clam to collect\".\n- One row per slot 1..`stats.PoolSlots` (state keys `stats`, `residents`, `glims`): for a filled slot the `GlimInfo.displayName(key)` in the rarity colour, the trait line (`GlimInfo.trait(species).Line`), \"<n>/min\" from `GlimInfo.poolRate(key, glims[key])` (one decimal), the bond as \"Bond n/5\", and a button \"Change\"; for an empty slot the text \"Empty slot\" and a button \"Choose\".\n- Pressing the button opens a picker inside the same tab (replaces the slot list, with a \"Back\" button): a scrolling list of every key in `glims` with count >= 1 that is not in any slot, sorted by `GlimInfo.poolRate` descending, each row showing name, rarity colour, trait line and rate, with a \"Place\" button that fires `SetResident(slot, key)` and returns to the slot list; first entry of the picker is \"Leave empty\" which fires `SetResident(slot, \"\")`.\n- Below the slots, when `stats.PoolSlots < 12`, a grey line \"More slots: Pool Nook upgrade\".\n- Rebuild the tab on changes of `residents`, `stats`, `glims`, `pool` (the header only needs text updates on `pool`). Play `ui_confirm` when the `residents` state changes after the player pressed Place.",
+      "files": [
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "The Pool tab shows exactly stats.PoolSlots slot rows with resident name, trait line, per-minute rate and bond",
+        "The picker lists only owned keys that are not already residents, sorted by GlimInfo.poolRate, and includes a way to clear the slot",
+        "Placing fires SetResident(slot, key) with a number and a string; the client does not edit the residents state itself",
+        "Header values come from the pool state key and are formatted with Format.number",
+        "The tab rebuilds from State.onChanged and disconnects nothing it still needs (no duplicate connections on rebuild)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Journal panel (Glims tab)",
+      "description": "Read GDD 5.1, 7.1, 9 (Journal). New controller `src/client/Controllers/JournalPanel.luau`: `Panel.create({ Name = \"Journal\", Title = \"Glim Journal\", Tabs = { \"Glims\" } })`, `Panel.sideButton(\"Journal\", \"Journal\", 1, panel)`, expose `JournalPanel.panel`.\n\nGlims tab:\n- Header: \"Discovered <a> / <b>\" where b = number of species in `Config.Glims.Species` and a = species with at least one caught key of any variant (state key `glims`).\n- A scrolling body with one section per zone in `Config.Zones` order (section title = zone name, plus \"(level N)\" when the player's level is below `UnlockLevel`), each a `UIGridLayout` of cells (112 x 128 units; 150 x 150 on touch) for the species of that zone sorted by rarity order.\n- Known species cell: a `ViewportFrame` icon showing `GlimBuilder.build(speciesId, \"normal\", 1)` (own `Camera` as `CurrentCamera`, looking at the model from the front-right at about 7 studs, transparent background), the name, a `UIStroke` in the rarity colour, and the total caught count. Build viewports lazily: only the first time the panel is opened and only for known species; build each inside `task.spawn`.\n- Unknown species cell: dark background, a large \"?\" and the rarity colour stroke, no viewport.\n- Tapping a cell fills a detail strip at the bottom of the tab (two lines): line 1 name (or \"Unknown Glim\"), rarity, trait line; line 2 `GlimInfo.hint(speciesId)` (shown for unknown species too, as a hint where to look) and, for known species, the variants owned as text, for example \"Normal x12, Pearly x1\" (iterate the keys of `glims` that belong to this species; names from `GlimInfo.variant(id).Name`, \"Normal\" for the normal variant) and \"Bond n/5\" of the best key.\n- Refresh counts, known/unknown state and the header when `glims` changes (upgrade an unknown cell to a known one in place).\n\nAppend \"JournalPanel\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/JournalPanel.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The journal lists every species of Config.Glims.Species grouped by Config.Zones order without hardcoded species ids",
+        "Unknown species show a placeholder without a ViewportFrame; known species get a ViewportFrame with its own Camera built lazily on first open",
+        "The detail strip shows GlimInfo.hint for known and unknown species and the owned variants with counts for known ones",
+        "Header and cells update from State.onChanged(\"glims\")",
+        "A side button named Journal with order 1 toggles the panel and JournalPanel.panel is exposed"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "LighthouseService: co-op meter, Glow Hour and Tide Haul",
+      "description": "Read GDD 3.8, 12.3, 12.7.\n\n1) `src/shared/Config.luau`: `Lighthouse = { BaseGoal = 40, PerPlayer = 15, Rewards = { { Kind = \"Stars\", Amount = 3 }, { Kind = \"PearlsPerLevel\", Amount = 20 } } }`, `Haul = { MinCatches = 3, TopStars = 2, Stars = 1 }`.\n\n2) `src/server/Services/LighthouseService.luau`:\n- Workspace attributes `LighthouseProgress` (0), `LighthouseGoal`, `GlowUntil` (0) set in `init`. Goal = `BaseGoal + PerPlayer * #Players:GetPlayers()`, recomputed on `PlayerAdded` / `PlayerRemoving`.\n- `contribute(player, points)`: adds `points * StatService.get(player).LighthouseMult * WorldMods.get().Lighthouse` to the progress, remembers the player as a contributor of this fill, updates the attribute (rounded down). When progress >= goal: progress = 0, `startGlow(Config.Glow.Duration, \"lighthouse\")`, for every contributor still in the server `EconomyService.grantAll(player, Config.Lighthouse.Rewards, \"lighthouse\")`, `profile.stats.lit += 1`, `Bus.fire(player, \"LighthouseLit\", 1)`; clear the contributor set; `Banner:FireAllClients({ Title = \"The lighthouse is lit!\", Text = \"Glow Hour: double XP and pearls for 3 minutes\", Color = Color3.fromHex(\"#FFD86B\"), Duration = 6 })`.\n- `startGlow(seconds, reason)`: `GlowUntil = math.max(WorldClock.now(), current GlowUntil) + seconds`.\n- `Bus.on`: event `Deliver` -> `contribute(player, ctx.Points)`; event `Catch` -> haul count + 1 for that player.\n- Tide Haul loop every 1 s: remember the previous `WorldClock.tide().Phase`; when it was \"Low\" and now is not: find the player with the highest count (ties: first found) among those with at least `MinCatches`; if one exists fire `Banner` to all `{ Title = \"Tide Haul\", Text = \"<DisplayName> caught the most this tide: <n> Glims\" }`, grant `{ Kind = \"Stars\", Amount = TopStars }` to the top player and `{ Kind = \"Stars\", Amount = Stars }` to every other player with at least `MinCatches`; then clear all counts.\n- Clean up counts and contributor entries on `PlayerRemoving`.\n\n3) Append \"LighthouseService\" to the server `ORDER` (after \"UpgradeService\"). Note: the reward kind `Stars` is registered by SeasonService in a later task; until then `EconomyService.grant` only warns.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/LighthouseService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "LighthouseGoal follows the player count with Config.Lighthouse numbers and LighthouseProgress is a replicated Workspace attribute",
+        "Deliveries contribute ctx.Points scaled by Derived.LighthouseMult and WorldMods.Lighthouse",
+        "Filling the meter resets it, extends GlowUntil by Config.Glow.Duration, rewards every contributor and fires LighthouseLit and a Banner",
+        "startGlow extends an already running Glow Hour instead of shortening it",
+        "Tide Haul is evaluated exactly once when the phase leaves Low and counts are reset afterwards",
+        "Per-player tables are cleaned on PlayerRemoving"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "QuestService: three daily quests, trio bonus, weekly challenge",
+      "description": "Read GDD 6.1, 6.2, 12.8, 12.9.\n\n1) `src/shared/Data/Quests.luau` returns `{ Daily = {...}, Weekly = {...}, DailyCount = 3, DailyRewards = { { Kind = \"PearlsPerLevel\", Amount = 30 }, { Kind = \"Stars\", Amount = 5 } }, TrioRewards = { { Kind = \"Stars\", Amount = 5 }, { Kind = \"StarShells\", Amount = 5 } }, WeeklyRewards = { { Kind = \"PearlsPerLevel\", Amount = 200 }, { Kind = \"Stars\", Amount = 30 }, { Kind = \"StarShells\", Amount = 15 } } }`. `Daily`: the 12 rows of GDD 6.1 as `{ Id, Text, Event, Target, MinLevel, MaxLevel? }`. `Weekly`: the 4 rows of GDD 6.2 as `{ Id, Text, Event, Target }`. Wire as `Config.Quests`.\n\n2) `src/server/Services/QuestService.luau`:\n- `ensure(player)`: nothing while `profile.level < Config.Unlocks.Goals`. If `profile.quests.day ~= WorldClock.dayIndex()`: collect rows with `MinLevel <= level <= (MaxLevel or math.huge)`, shuffle them with `Random.new(dayIndex * 7919 + player.UserId)` (Fisher-Yates using `rng:NextInteger`), take the first `DailyCount` as `{ id, p = 0, c = false }`, set `trio = false`, `day = dayIndex`. If `profile.quests.week ~= WorldClock.weekIndex()`: `weekly = { id = Weekly[(weekIndex % #Weekly) + 1].Id, p = 0, c = false }`, `week = weekIndex`. Sync \"quests\" when anything changed.\n- Call `ensure` in `DataService.onLoaded`, on the Bus event `LevelUp`, and for every loaded player in a loop every 30 s.\n- `Bus.on`: for each unclaimed daily entry and the unclaimed weekly entry whose row `Event` equals the event name, `p = math.min(Target, p + amount)`; sync \"quests\" only when a value changed.\n- Remote `ClaimQuest(kind, index)`: standard remote rules; `kind` must be \"daily\", \"weekly\" or \"trio\"; `index` an integer (1..#daily for daily, ignored otherwise). daily: `p >= Target` and not claimed -> `c = true`, `grantAll(DailyRewards)`. trio: at least `DailyCount` entries exist, all claimed, `trio == false` -> `trio = true`, `grantAll(TrioRewards)`. weekly: `p >= Target` and not claimed -> `c = true`, `grantAll(WeeklyRewards)`. On success `Bus.fire(player, \"QuestClaim\", 1)` and sync \"quests\". Entries whose row id no longer exists in the data are ignored everywhere.\n- `StateService.provide(\"quests\", ...)` returns `{ Daily = { { Text = string.format(row.Text, row.Target), Progress, Target, Claimed } ... }, Trio = { Ready, Claimed }, Weekly = { Text, Progress, Target, Claimed }?, DailyRewards = RewardText.list(DailyRewards, level), TrioRewards = ..., WeeklyRewards = ..., DayEndsAt = WorldClock.dayEndsAt(), WeekEndsAt = ((weekIndex + 1) * 7 - 3) * 86400 }`.\n\n3) Append \"QuestService\" to the server `ORDER`.",
+      "files": [
+        "src/shared/Data/Quests.luau",
+        "src/server/Services/QuestService.luau",
+        "src/shared/Config.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Quests.Daily has the 12 rows and Quests.Weekly the 4 rows of GDD 6.1 and 6.2 with the same events, targets and level ranges",
+        "Daily quests are chosen deterministically per player and UTC day from level-eligible rows without repeats; the weekly quest is the same for everyone in a week",
+        "Progress is driven only by Bus events on the server and capped at Target",
+        "ClaimQuest validates kind and index types and ranges, cannot be claimed twice, is rate limited, and pays through EconomyService.grantAll",
+        "The trio bonus requires all daily quests of the day to be claimed and can be claimed once per day",
+        "Quests are only assigned from Config.Unlocks.Goals level and roll over without any penalty"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T26",
+      "title": "LoginService: streak with grace days, rested XP, welcome back",
+      "description": "Read GDD 3.6 (Rested), 6.3, 12.9.\n\n1) `src/shared/Config.luau`: `Streak = { GraceDays = 2, Days = { seven reward arrays exactly as GDD 6.3 (day 7 has two rewards) }, Weeks = { [1] = { { Kind = \"Cosmetic\", Id = \"title_regular\" } }, [2] = { { Kind = \"StarShells\", Amount = 30 } }, [4] = { { Kind = \"StarShells\", Amount = 60 } }, [8] = { { Kind = \"StarShells\", Amount = 120 } } } }`, `Rested = { MinAwaySeconds = 21600, Catches = 20 }`, `Welcome = { Delay = 4 }`.\n\n2) `src/server/Services/LoginService.luau`:\n- `DataService.onLoaded`: if `profile.lastSeen > 0` and `os.time() - profile.lastSeen >= Config.Rested.MinAwaySeconds` then `profile.rested = Config.Rested.Catches`. After `Config.Welcome.Delay` seconds (if the player is still in the game): when `CoveService.offlineGain(player) >= 1` send Toast `\"Welcome back! Your Glims made <n> pearls while you were away.\"` (kind good, `Format.number`); when `profile.rested > 0` send Toast `\"Well rested: +50% XP for your next <rested> catches.\"` (kind good).\n- A local function `nextCount(streak, today): number?`: nil when `streak.lastDay == today`; 1 when `streak.count == 0`; `count + 1` when `today - lastDay <= 1 + GraceDays`; otherwise `math.floor((count - 1) / 7) * 7 + 1`.\n- Remote `ClaimStreak`: standard remote rules, no arguments. `today = WorldClock.dayIndex()`; `n = nextCount(...)`, return when nil; set `count = n`, `lastDay = today`; `day = ((n - 1) % 7) + 1`; `EconomyService.grantAll(player, Config.Streak.Days[day], \"streak\")`; when `day == 7`: `weeks += 1` and grant `Config.Streak.Weeks[weeks]` if that entry exists; sync \"streak\"; Toast `\"Day <day> claimed!\"` (kind good).\n- `StateService.provide(\"streak\", ...)` returns `{ Count, Weeks, CanClaim = nextCount ~= nil, NextDay = ((n - 1) % 7) + 1 for the claim that is or will be next (use nextCount with today, or with today + 1 when already claimed today), Days = { seven strings from RewardText.list(Config.Streak.Days[i], level) } }`.\n- Loop every 60 s: sync \"streak\" for a player when the day index changed since the last sync (so the Claim button appears at midnight UTC).\n\n3) Append \"LoginService\" to the server `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/LoginService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "One streak claim per UTC day; a gap of up to 1 + Config.Streak.GraceDays days continues the streak",
+        "A longer gap restarts only the current week: count becomes floor((count - 1) / 7) * 7 + 1; weeks is never reduced",
+        "Day rewards come from Config.Streak.Days and week rewards from Config.Streak.Weeks; nothing is hardcoded in the service",
+        "profile.rested is set to Config.Rested.Catches after Config.Rested.MinAwaySeconds away and is never reduced by this service",
+        "Welcome-back toasts are sent only when there is an offline gain or rested catches",
+        "ClaimStreak is rate limited and requires a loaded profile"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T27",
+      "title": "SeasonService: Tide Stars, free and premium track, rollover",
+      "description": "Read GDD 6.4, 12.3, 12.9. Season rows are `Config.Seasons` (from T03), numbers in `Config.Season`.\n\n`src/server/Services/SeasonService.luau`:\n- `rollover(player)`: `cur = WorldClock.season()`. When `profile.season.number ~= cur.Number`: if the old number is >= 0, take the old row `Config.Seasons[(old % #Config.Seasons) + 1]` and for every tier t in 1..`Config.Season.Tiers` with `stars >= t * StarsPerTier`: grant `oldRow.Free[t]` if `not season.free[tostring(t)]`, and `oldRow.Premium[t]` if `season.hasPremium and not season.premium[tostring(t)]` (source \"season_rollover\"); when at least one reward was granted send Toast `\"Season over: your unclaimed rewards were delivered.\"` (kind good). Then reset: `number = cur.Number, stars = 0, free = {}, premium = {}, hasPremium = false`. Sync \"season\". (Claim maps use string keys so they survive DataStore JSON.)\n- Call `rollover` in `DataService.onLoaded` and for all loaded players every 30 s.\n- `addStars(player, n, source)`: `rollover` first, then `stars += math.floor(n)`, sync \"season\". In `init`: `EconomyService.registerKind(\"Stars\", function(player, reward, source) addStars(player, reward.Amount or 0, source) end)`.\n- `setPremium(player)`: `rollover`, `hasPremium = true`, sync, Toast `\"Premium track unlocked!\"`.\n- Remote `ClaimSeasonTier(track, tier)`: standard remote rules; `track` is \"free\" or \"premium\"; `tier` integer in 1..Tiers; `rollover` first; require `stars >= tier * StarsPerTier`, not yet claimed in that track, and `hasPremium` for the premium track; mark claimed; `EconomyService.grant(player, row.Free[tier] or row.Premium[tier], \"season\")`; sync \"season\".\n- `StateService.provide(\"season\", ...)` returns `{ Number, Id, Name, Color, Color2, EndsAt, Stars, StarsPerTier, Tiers, HasPremium, VariantName = row.Variant.Name, Free = { { Text = RewardText.describe(reward, level), Claimed = boolean } x Tiers }, Premium = { same } }`.\n\nAppend \"SeasonService\" to the server `ORDER`.",
+      "files": [
+        "src/server/Services/SeasonService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "The current season is always derived from WorldClock.season(); nothing about seasons is stored except the profile.season fields",
+        "On rollover, reached but unclaimed rewards of the old season are granted (premium only if owned) before stars and claims reset",
+        "The reward kind Stars is registered with EconomyService and routes to addStars",
+        "ClaimSeasonTier validates track and tier, star threshold, premium ownership and double claims, and is rate limited",
+        "Claim maps use string keys; the season state key exposes reward texts built with RewardText.describe",
+        "No reward contents are hardcoded in the service"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T28",
+      "title": "Goals panel: Today and Week tabs",
+      "description": "Read GDD 6.1 to 6.3, 6.5, 9. New controller `src/client/Controllers/GoalsPanel.luau`: `Panel.create({ Name = \"Goals\", Title = \"Goals\", Tabs = { \"Today\", \"Week\" } })`, `Panel.sideButton(\"Goals\", \"Goals\", 4, panel)`, expose `GoalsPanel.panel`.\n\nWhile `State.get(\"level\") < Config.Unlocks.Goals` both tabs show only the centred text \"Reach level 2 to unlock Goals\".\n\n**Today** (state keys `quests`, `streak`):\n- Three quest rows from `quests.Daily`: text, a progress bar with \"p/target\", and on the right a `Panel.button`: \"Claim\" (Good colour) when `Progress >= Target and not Claimed` -> `ClaimQuest(\"daily\", index)`; \"Done\" (disabled look) when claimed; otherwise the reward text `quests.DailyRewards` as a label.\n- Trio row: \"Finish all three: \" .. `quests.TrioRewards`, button \"Claim\" when `Trio.Ready and not Trio.Claimed` -> `ClaimQuest(\"trio\", 0)`.\n- Streak block: title \"Daily streak: <Count> days (week <Weeks + 1>)\", seven chips in a row labelled \"Day i\" with `streak.Days[i]` below (chip i highlighted with the Accent stroke when `i == streak.NextDay`), a button \"Claim day <NextDay>\" when `CanClaim` -> `ClaimStreak()`, otherwise the label \"Come back tomorrow\"; a small note \"Missing up to two days never breaks your streak.\"\n- Footer: \"New quests in <Format.time(DayEndsAt - now)>\" refreshed every second while the panel is open.\n\n**Week**:\n- Weekly quest row from `quests.Weekly` (same row layout; claim -> `ClaimQuest(\"weekly\", 0)`), reward text `quests.WeeklyRewards`, footer \"Resets in <d>d <h>h\" from `WeekEndsAt`.\n- \"This week's tides\": seven rows from `Config.Weekdays` (\"Mon\" to \"Sun\", `Name`, `Line`); today's row (`WorldClock.weekday()`) has the Accent stroke and the prefix \"Today: \".\n\nRebuild rows on `State.onChanged` for `quests`, `streak`, `level`. Play `quest_claim` when a quest, the trio or the streak changes from claimable to claimed. Append \"GoalsPanel\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/GoalsPanel.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Today shows the three daily quests, the trio bonus and the streak with seven day chips, all from the quests and streak state keys",
+        "Claim buttons appear only when the server state says claimable and fire ClaimQuest / ClaimStreak with the documented arguments",
+        "The Week tab shows the weekly quest and the seven weekday themes from Config.Weekdays with today's highlighted",
+        "The panel shows the level-lock text below Config.Unlocks.Goals",
+        "Countdown labels are refreshed on a timer only while the panel is open",
+        "A side button named Goals with order 4 toggles the panel"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T29",
+      "title": "Season tab and EventBanner (tide, Spring Tide, night, Glow Hour moments)",
+      "description": "Read GDD 3.1, 3.8, 6.4, 9.\n\n1) `src/client/Controllers/GoalsPanel.luau`: add a tab \"Season\" (`panel.addTab`). From the state key `season`: header with `Name` in `Color`, \"Ends in <d>d <h>h\" from `EndsAt`, \"Tide Stars: <Stars>\" and \"Next tier at <n>\" (the next multiple of `StarsPerTier`, or \"All tiers reached\"), and the line \"This season: <VariantName> Glims can appear anywhere\". Two horizontally scrolling rows labelled \"Free\" and \"Premium\", each with `Tiers` cells (120 x 96 units): tier number, reward `Text`, and a state: locked (grey, \"<t * StarsPerTier> stars\"), claimable (Good colour button \"Claim\" -> `ClaimSeasonTier(\"free\" | \"premium\", tier)`), claimed (\"Claimed\"). When `HasPremium` is false the Premium row cells are never claimable and a label next to the row title says \"Unlock in the Store\". Footer note: \"Seasons come back. Unclaimed rewards are delivered when the season ends.\" Play `quest_claim` when a tier becomes claimed.\n\n2) `src/client/Controllers/EventBanner.luau`:\n- `TideController.phaseChanged`: play `tide_bell`; then by phase: Low and `tide.Spring` -> `Toasts.banner(\"Spring Tide!\", \"The Sunken Shelf is open. Rare Glims are out!\", Accent, 6)` and `event_fanfare`; Low -> banner \"Low tide\", \"The flats are open. Flip shells!\"; Rising -> banner \"The tide is rising\", \"Floaters are drifting to the shore.\"; Falling -> banner \"Tide going out\", \"Low tide in 30 seconds.\"; High -> no banner.\n- Every second: when `tide.NextSpringAt - now` first drops to `Config.Tide.WarnSpring` or less (once per Spring Tide) -> `Toasts.show(\"Spring Tide in 2 minutes\", \"event\")`.\n- `TideController.nightChanged`: `Toasts.show(\"Night falls. Night Glims are out.\", \"event\")` or `Toasts.show(\"Sunrise.\", \"info\")`.\n- Glow Hour: watch `workspace:GetAttributeChangedSignal(\"GlowUntil\")` and poll once per second; on the change from inactive to active play `event_fanfare`. While active, for the Model tagged `Lighthouse` (if streamed in, child `Lamp`): show a client-only Neon beam Part (60 x 2 x 2, #FFD86B, Transparency 0.5, no collisions) whose one end is at the lamp, rotating 40 degrees per second around Y; hide it when Glow ends.\n- 6 s after `State.ready()`: `Toasts.show(\"<weekday Name>: <Line>\", \"event\")` for today's `Config.Weekdays` row.\n\n3) Append \"EventBanner\" to the client `ORDER` (after \"GoalsPanel\").",
+      "files": [
+        "src/client/Controllers/GoalsPanel.luau",
+        "src/client/Controllers/EventBanner.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The Season tab renders both tracks with locked, claimable and claimed states from the season state key and fires ClaimSeasonTier with a track string and tier number",
+        "Premium cells are never claimable without HasPremium and every reward text is visible before any purchase",
+        "Tide phase changes play tide_bell and show the documented banners; Spring Tide has its own banner and fanfare",
+        "The Spring Tide warning fires once per Spring Tide using Config.Tide.WarnSpring",
+        "The lighthouse beam is a client-only visual that exists only while Glow Hour is active and tolerates the lighthouse not being streamed in",
+        "All texts about seasons state that they return (no punishing urgency)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T30",
+      "title": "Kelp Shallows: zone row, 10 species, Kelp decorator, shy Lure nodes",
+      "description": "Read GDD 3.4 (Lure row), 7.1 (Kelp Shallows table), 7.2, 8.\n\n1) `src/shared/Data/Glims.luau`: append the 10 Kelp Shallows species of GDD 7.1 (`Zone = \"kelp_shallows\"`, `Areas = { \"grove\" }`).\n\n2) `src/shared/Data/Zones.luau`: append the row `kelp_shallows`: `Name = \"Kelp Shallows\", Order = 2, UnlockLevel = 4, CatchType = \"Lure\", Family = \"Bell\", Archetype = \"Kelp\", Rect = { MinX = 120, MaxX = 320, MinZ = -60, MaxZ = 112 }, XpMult = 1.6, PearlMult = 1.6, Respawn = 8, Params = { Stalks = 45, Rocks = 12, Seed = 11 }`. Pieces: Slab X 120..320, Z -60..112, Top 2, Bottom -10, Material \"Ground\", #6FA37A, variant `kelp_floor`; filler Slab X 110..120, Z -60..62, same style (closes the gap next to the island); Ramp From (110, 6, 0) To (120, 2, 0), Width 80, Material \"Sand\", #D9B77E, variant `sand_wet`. Areas: `{ Id = \"grove\", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 6, High = 16 } }`.\n\n3) `src/server/World/ZoneBuilder.luau`: register the decorator \"Kelp\": seeded with `Params.Seed`; `Params.Stalks` stalks at random points inside the first area's bounds via `Props.kelp(point, scale 0.8..1.3, folder, Params.Color, Params.Color2)` (the colour params are optional `Color3` values); `Params.Rocks` rocks via `Props.rock` (scale 0.5..1).\n\n4) `src/shared/Config.luau`: `Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9 }`.\n\n5) `src/server/Nodes/Lure.luau`: `Kind = \"Glim\"`, `Visible = true`. `create(node)`: `ProximityPrompt` on the anchor (ActionText \"Scoop\", ObjectText = the species `Name`, `HoldDuration = Config.Base.HoldTime`, `MaxActivationDistance = Config.Lure.PromptDistance`, `RequiresLineOfSight = false`), `Triggered` -> `CatchService.tryCatch`. `step(node, dt)`: if `node.State.CharmedUntil` is set and passed, clear it and set the attribute `Charmed = false`. While charmed do nothing else. Otherwise: if any player's root is within `FleeRadius` (horizontal distance) of the anchor, set `node.State.NearSince` to `os.clock()` if unset, and when `os.clock() - NearSince >= FleeDelay` move the anchor to `SpawnService.randomPoint(node.Area, Config.Lure.SafeDistance)` (keep the anchor height; if nil stay) and clear `NearSince`; if nobody is near clear `NearSince`. `Lure.charm(node, seconds)`: `CharmedUntil = os.clock() + seconds`, attribute `Charmed = true`, clear `NearSince`. Require SpawnService lazily inside the function (`require(script.Parent.Parent.Services.SpawnService)`) to avoid a require cycle at load time.",
+      "files": [
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Zones.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Nodes/Lure.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Glims.Species gains exactly the 10 Kelp Shallows rows of GDD 7.1 and Zones gains the kelp_shallows row with three Pieces and the grove area (Nodes Low 6, High 16)",
+        "The Kelp decorator is registered by archetype name and reads counts, seed and optional colours from zone.Params",
+        "Lure nodes are visible kinds (SpeciesId and VariantId attributes set by SpawnService) with a server-side ProximityPrompt",
+        "An uncharmed node relocates after a player stays within Config.Lure.FleeRadius for Config.Lure.FleeDelay; a charmed node never relocates",
+        "Lure.charm sets the Charmed attribute and it is cleared automatically when the time is over",
+        "No new system code is needed for the zone itself: SpawnService and WorldService pick it up from the data rows"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T31",
+      "title": "Abilities: AbilityService (Dash, Chime, Updraft) and the ability button",
+      "description": "Read GDD 3.7, 12.5.\n\n1) `src/shared/Config.luau`: `Abilities = { Net = { Id = \"Dash\", Name = \"Dash\", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 }, Bell = { Id = \"Chime\", Name = \"Chime\", Cooldown = 7, Radius = 26, Duration = 5 }, Wand = { Id = \"Updraft\", Name = \"Updraft\", Cooldown = 5, Velocity = 85 } }`, `AbilityButton = { DesktopSize = 84, DesktopMargin = 24, Refresh = 0.25 }`.\n\n2) `src/server/Services/AbilityService.luau`:\n- `numbers(player, family)`: base row of `Config.Abilities[family]` with `mods = CatchService.toolMods(player, family)` applied: `Cooldown * mods.CooldownMult`, `Radius * mods.RadiusMult`, `Duration * mods.DurationMult`, `SpeedAdd * mods.PowerMult`, `Velocity * mods.PowerMult` (only the fields the row has).\n- `StateService.provide(\"abilities\", ...)` returns `{ Net = { Name, Cooldown, Unlocked, Velocity? ... the numbers above }, Bell = ..., Wand = ... }` with `Unlocked = profile.level >= ZoneUtil.unlockLevelOfFamily(family)`. Re-sync \"abilities\" on the Bus event `LevelUp`; expose `AbilityService.resync(player)` for the loadout task.\n- Remote `UseAbility` (no arguments, `RateLimit.check(player, \"ability\", 0.3)`): the character root must exist; `family = ZoneUtil.familyAt(root.Position)`; must be unlocked; per player and family, at least `Cooldown` seconds since the last accepted use (`os.clock()`). Effects: Dash -> `StatService.setTempSpeed(player, SpeedAdd, Duration)`; Chime -> for every node of `SpawnService.nodesInZone(zone.Id)` with `node.Kind == \"Glim\"` within `Radius` of the root call the Lure behaviour's `charm(node, Duration)` (require `script.Parent.Parent.Nodes.Lure` if it exists); Updraft -> nothing on the server (the client moves itself). Then `AbilityFx:FireAllClients({ UserId, Ability = Id, Position = root.Position, Radius = Radius or 8, Duration = Duration or 0.6 })` and `Bus.fire(player, \"Ability\", 1, { Family = family })`.\n\n3) `src/client/Controllers/AbilityController.luau`: ScreenGui `Ability` (`DisplayOrder = 6`) with one round TextButton. Touch: side length `Responsive.toolButtonPx() / Responsive.scale()` UI units, anchored bottom right, right margin `Config.Responsive.ToolEdgePx / Responsive.scale()`, bottom offset `(Config.Responsive.JumpZonePx + Config.Responsive.StackGapPx) / Responsive.scale()` (above the jump button). Desktop: `DesktopSize` square with `DesktopMargin` from the bottom right corner and the text \"[Q] <Name>\". Every `Refresh` seconds: `family = ZoneUtil.familyAt(root position)`, `row = State.get(\"abilities\")[family]`; hide the button when the row is missing or not `Unlocked`; show `row.Name`, or the remaining whole seconds while the local cooldown for that family runs (button greyed). Activation (button `Activated`, and `ContextActionService:BindAction(\"GlimAbility\", handler, false, Enum.KeyCode.Q, Enum.KeyCode.ButtonY)` on input begin): if the local cooldown is over, start it with `row.Cooldown`, `Ui.pop` the button, for Updraft set `root.AssemblyLinearVelocity = Vector3.new(v.X, row.Velocity, v.Z)` immediately, then fire `UseAbility`. `AbilityFx.OnClientEvent`: `Fx.ring(Position, Radius, colour, Duration)` (Dash #FFFFFF, Chime #FFD86B, Updraft #8CCBFF) and a spatial sound: `lure_chime` for Chime, `ability_whoosh` otherwise (`Sound.play(name, { position = Position })`). Re-layout on `Responsive.onChanged`; `Responsive.track` the button.\n\n4) Append \"AbilityService\" to the server `ORDER` after \"UpgradeService\" and \"AbilityController\" to the client `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/AbilityService.luau",
+        "src/client/Controllers/AbilityController.luau",
+        "src/server/Main.server.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The server picks the ability from the player's position (ZoneUtil.familyAt), checks unlock level and a per-family cooldown, and is rate limited",
+        "Dash uses StatService.setTempSpeed, Chime charms only Lure nodes within the radius in the player's zone, Updraft has no server-side movement",
+        "Ability numbers are Config.Abilities values scaled by CatchService.toolMods and exposed through the abilities state key",
+        "The client button is hidden when the ability is locked, shows a cooldown, and is bound to Q and ButtonY through ContextActionService",
+        "Updraft sets the local character's AssemblyLinearVelocity on the client before firing UseAbility",
+        "AbilityFx is rendered with pooled Fx and spatial sounds for every player"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T32",
+      "title": "Coral Terraces: zone row, 10 species, Terraces decorator, rising Bubble nodes",
+      "description": "Read GDD 3.4 (Bubble row), 7.1 (Coral Terraces table), 7.2, 8.\n\n1) `src/shared/Data/Glims.luau`: append the 10 Coral Terraces species of GDD 7.1 (`Zone = \"coral_terraces\"`, `Areas = { \"terraces\" }`).\n\n2) `src/shared/Data/Zones.luau`: append `coral_terraces`: `Name = \"Coral Terraces\", Order = 3, UnlockLevel = 7, CatchType = \"Bubble\", Family = \"Wand\", Archetype = \"Terraces\", Rect = { MinX = -320, MaxX = -120, MinZ = -60, MaxZ = 112 }, XpMult = 2.4, PearlMult = 2.4, Respawn = 6, Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 7 }`. Pieces: Slab X -320..-120, Z -60..112, Top 2, Bottom -10, Material \"Limestone\", #F2B8A8, variant `coral_stone`; filler Slab X -120..-110, Z -60..62, same style; Ramp From (-110, 6, 0) To (-120, 2, 0), Width 80, \"Sand\", #D9B77E, `sand_wet`. Areas: `{ Id = \"terraces\", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } }`.\n\n3) `src/server/World/ZoneBuilder.luau`: register the decorator \"Terraces\": `cols = math.floor((MaxX - MinX) / Cell)`, `rows = math.floor((MaxZ - MinZ) / Cell)`, grid centred in `zone.Rect`. For `ix` in 0..cols-1 and `iz` in 0..rows-1: `level = ((ix + iz) % Levels) + 1`, height `h = level * Step`; a collidable block `Mesa x h x Mesa` standing on the floor height of the first area (its `Y`), style of the first Slab piece. On mesas where `(ix + 2 * iz) % 3 == 0` place `Props.coral(topCentre, 0.7, folder)`.\n\n4) `src/shared/Config.luau`: `Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1 }`.\n\n5) `src/server/Nodes/Bubble.luau`: `Kind = \"Bubble\"`, `Visible = true`. `create(node)`: move the anchor to `area.Y + Config.Bubble.StartLift`; no prompt. `step(node, dt)`: raise the anchor's Position by `RiseSpeed * dt`; when its Y >= `TopY` call `node.Consume()` and return; otherwise for each player whose character root is within `PopRadius` (3D distance) call `CatchService.tryCatch(player, node)` and stop at the first success.",
+      "files": [
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Zones.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Nodes/Bubble.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Glims.Species gains exactly the 10 Coral Terraces rows of GDD 7.1 and Zones gains the coral_terraces row with three Pieces and the terraces area",
+        "The Terraces decorator derives the grid from zone.Rect and zone.Params; neighbouring mesas differ by one Step (level = ((ix + iz) % Levels) + 1)",
+        "Bubble nodes rise at Config.Bubble.RiseSpeed, are consumed at TopY, and are caught by server-side proximity through CatchService.tryCatch",
+        "Bubble nodes have no ProximityPrompt and their species is visible (rolled at spawn)",
+        "Mesa blocks are collidable and built with Geometry.block; coral decoration falls back to primitives"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T33",
+      "title": "LoadoutService: tools, charms, presets (sidegrade data)",
+      "description": "Read GDD 5.2, 5.3, 5.8, 12.3, 12.9.\n\n1) `src/shared/Data/Tools.luau`: the 9 rows of GDD 5.2 as `{ Id, Family, Name, Level, Price, Line, Mods = { HoldMult?, XpMult?, PearlMult?, CooldownMult?, RadiusMult?, DurationMult?, PowerMult? } }`. `src/shared/Data/Charms.luau`: the 8 rows of GDD 5.3 as `{ Id, Name, Level, Price, Line, Mods = {...} }` with lines: Tidewalker \"+2.5 speed, -1 bucket\"; Deep Pockets \"+3 bucket, -1.5 speed\"; Scholar \"+20% XP, -15% release pearls\"; Pearl Diver \"+25% release pearls, -10% XP\"; Night Owl \"+40% XP at night, -10% by day\"; Caretaker \"+20% pool pearls, -1 bucket\"; Beacon \"x2 lighthouse points, -10% release pearls\"; Buddy \"+25% XP near players, -8% alone\". Wire `Config.Tools`, `Config.Charms`, and add `Config.Loadout = { Presets = 2, Families = { \"Net\", \"Bell\", \"Wand\" } }`.\n\n2) `src/server/Services/LoadoutService.luau`:\n- `ownsTool(profile, row)`: `profile.tools.Owned[row.Id] == true` or (`row.Price == 0` and `profile.level >= row.Level`).\n- `toolMods(player, family)`: the `Mods` of the equipped tool of that family (if the row exists and is owned) merged over neutral values 1. In `init`: `CatchService.setToolModsProvider(LoadoutService.toolMods)`.\n- `StatService.addSource(\"loadout\", ...)`: for each equipped charm in slots 1..`d.CharmSlots` that is owned: `BucketCap += BucketAdd`, `WalkSpeed += SpeedAdd`, and multiply `XpMult, PearlMult, PoolMult, LighthouseMult, NightXpMult, DayXpMult, BuddyXpMult, SoloXpMult` by the matching mod when present; `d.ToolHold[family] = toolMods(player, family).HoldMult` for each family; `d.PresetSlots = Config.Loadout.Presets` when `profile.level >= Config.Unlocks.Presets`.\n- Remote `BuyGear(kind, id)`: standard remote rules; kind \"Tool\" or \"Charm\"; row must exist; `profile.level >= row.Level`; not owned; `EconomyService.spendPearls(row.Price)` (Toast \"Not enough pearls\" on failure); mark owned.\n- Remote `EquipGear(kind, id, slot)`: Tool: row exists and is owned -> `tools.Equipped[row.Family] = id`. Charm: `slot` integer in 1..`Derived.CharmSlots`; id \"\" clears the slot; otherwise owned and not equipped in the other slot -> `charms.Equipped[slot] = id`.\n- Remotes `SavePreset(index)` / `ApplyPreset(index)`: index integer in 1..`Derived.PresetSlots`. Save stores `{ Tools = copy of tools.Equipped, Charms = copy of charms.Equipped }` at `presets[index]` (fill gaps below the index with `false`). Apply: for a table entry, equip every tool that is still owned and every charm that is owned and fits the slot count.\n- After every successful change: `StatService.recompute(player)`, `AbilityService.resync(player)`, sync \"tools\", \"charms\", \"presets\".\n- `EconomyService.registerKind(\"Tool\", ...)` and `(\"Charm\", ...)`: mark the id owned and sync.\n- `StateService.provide`: \"tools\" and \"charms\" return `{ Owned, Equipped }` (for tools `Owned` also contains the free tools owned by level), \"presets\" returns the array.\n\n3) Append \"LoadoutService\" to the server `ORDER` (after \"SeasonService\").",
+      "files": [
+        "src/shared/Data/Tools.luau",
+        "src/shared/Data/Charms.luau",
+        "src/server/Services/LoadoutService.luau",
+        "src/shared/Config.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Tools.luau has the 9 rows and Charms.luau the 8 rows of GDD 5.2 and 5.3; no row has a field that changes spawn or variant odds",
+        "Tool mods are applied per family through CatchService.setToolModsProvider and Derived.ToolHold; charm mods through a StatService source limited to Derived.CharmSlots",
+        "BuyGear checks level, ownership and pearls on the server; EquipGear checks ownership, slot range and duplicates; all four remotes validate types and are rate limited",
+        "Presets are available only from Config.Unlocks.Presets and applying one never equips unowned gear",
+        "Reward kinds Tool and Charm are registered with EconomyService",
+        "State keys tools, charms and presets are provided and synced after changes"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T34",
+      "title": "Gear panel: Tools, Charms and Presets tabs",
+      "description": "Read GDD 5.2, 5.3, 5.8, 9. New controller `src/client/Controllers/GearPanel.luau`: `Panel.create({ Name = \"Gear\", Title = \"Gear\", Tabs = { \"Tools\", \"Charms\", \"Presets\" } })`, `Panel.sideButton(\"Gear\", \"Gear\", 3, panel)`, expose `GearPanel.panel`. State keys: `tools`, `charms`, `presets`, `stats`, `level`, `pearls`.\n\n**Tools**: one section per family in `Config.Loadout.Families` with the title \"<Family> (<ability Name from Config.Abilities>)\"; when `level < ZoneUtil.unlockLevelOfFamily(family)` the section shows only \"Unlocks at level N\". Otherwise one row per `Config.Tools` row of that family: `Name`, `Line`, and one button: \"Equipped\" (disabled look) when `tools.Equipped[family] == Id`; \"Equip\" when owned (`tools.Owned[Id]`) -> `EquipGear(\"Tool\", Id, 0)`; \"Level N\" (disabled) when `level < row.Level`; otherwise \"Buy <price>\" -> `BuyGear(\"Tool\", Id)` if `pearls >= Price`, else `ui_error`.\n\n**Charms**: header with two slot chips (\"Slot 1: <charm name or Empty>\", \"Slot 2: ...\"; a slot beyond `stats.CharmSlots` shows \"Locked (level N)\" using `Config.Unlocks.Charm1` / `Charm2`); pressing a filled chip fires `EquipGear(\"Charm\", \"\", slot)`. Then one row per `Config.Charms` row: `Name`, `Line`, and: \"Level N\" when locked by level; \"Buy <price>\" -> `BuyGear(\"Charm\", Id)`; when owned two small buttons \"Slot 1\" / \"Slot 2\" (only for unlocked slots; the one where it is equipped reads \"Equipped\") -> `EquipGear(\"Charm\", Id, slot)`. A footer line: \"Every charm has a plus and a minus. Pick what fits your trip.\"\n\n**Presets**: when `stats.PresetSlots == 0`: \"Reach level 9 to save loadouts\". Otherwise one row per slot 1..PresetSlots: a summary of the stored preset (names of the three tools and both charms, or \"Empty\") with buttons \"Save\" -> `SavePreset(i)` and \"Apply\" -> `ApplyPreset(i)` (Apply hidden for empty presets).\n\nPlay `ui_confirm` when `tools.Equipped`, `charms.Equipped` or ownership changes after a button press. Rebuild rows from `State.onChanged`. Append \"GearPanel\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/GearPanel.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Tools are grouped by Config.Loadout.Families and locked families show their unlock level from ZoneUtil.unlockLevelOfFamily",
+        "Each tool and charm row shows its Line text so the trade-off is visible before buying or equipping",
+        "Buttons fire BuyGear, EquipGear, SavePreset and ApplyPreset with the documented argument types; the client changes no state itself",
+        "Charm slots beyond stats.CharmSlots are shown as locked with the unlock level",
+        "The Presets tab is locked until stats.PresetSlots > 0",
+        "A side button named Gear with order 3 toggles the panel and GearPanel.panel is exposed"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T35",
+      "title": "MasteryService and SetService (with their data)",
+      "description": "Read GDD 5.4, 5.5, 12.9.\n\n1) `src/shared/Data/Mastery.luau` returns `{ Thresholds = { 10, 30, 75, 150, 300, 600, 1000, 1500, 2500, 4000 }, CarePerRank = 0.01, Tracks = { Net = { Name = \"Net Mastery\", Rewards = {...} }, Bell = { Name = \"Bell Mastery\", ... }, Wand = { Name = \"Wand Mastery\", ... }, Care = { Name = \"Care Mastery\", ... } }, Order = { \"Net\", \"Bell\", \"Wand\", \"Care\" } }`. `Rewards` is an array of 10 single rewards per GDD 5.4: 1 `Stars 5`; 2 `PearlsPerLevel 40`; 3 `Cosmetic` title_scooper / title_charmer / title_bubbler / title_caretaker; 4 `Stars 10`; 5 `Cosmetic` trail_net / trail_bell / trail_wand / trail_care; 6 `PearlsPerLevel 100`; 7 `StarShells 20`; 8 `Stars 15`; 9 `PearlsPerLevel 200`; 10 `StarShells 50`.\n\n2) `src/shared/Data/Sets.luau`: the 10 rows of GDD 5.5 as `{ Id, Name, Members = { speciesIds }?, Rule = { Kind = \"Variant\", Variant = \"pearly\", Count = 5 } | { Kind = \"Rarity\", Rarity = \"Legendary\", Count = 3 }?, Rewards = { ... } }`. Wire `Config.Mastery` and `Config.Sets`.\n\n3) `src/shared/SetInfo.luau`: `SetInfo.progress(row, glims: { [string]: number }): (number, number)` returns (have, need). Members: need = #Members, have = members with at least one caught key of any variant. Rule Variant: have = number of distinct species caught in that variant, need = Count. Rule Rarity: have = number of distinct species of that rarity caught in any variant, need = Count. `have` is capped at `need`. Unknown species ids in keys are ignored. `SetInfo.complete(row, glims): boolean`.\n\n4) `src/server/Services/MasteryService.luau`: `Bus.on`: `Catch` -> track `ctx.Family`; `Deliver` -> Care; `CollectPearls` -> Care; each adds 1 point to `profile.mastery[track]`. Then while `masteryRank[track] < #Thresholds` and points >= `Thresholds[rank + 1]`: rank + 1, `EconomyService.grant(player, Tracks[track].Rewards[rank], \"mastery\")`, fire `Banner` to the player `{ Title = Tracks[track].Name .. \" rank \" .. rank, Text = RewardText.describe(reward, level) }`; after a rank change `StatService.recompute(player)`. Sync \"mastery\" at most once per 2 s per player (set a dirty flag and flush in a loop) and immediately on rank changes. `StatService.addSource(\"mastery\", ...)`: `PoolMult *= 1 + CarePerRank * masteryRank.Care`. `StateService.provide(\"mastery\", ...)` returns for each track `{ Name, Points, Rank, Next = Thresholds[Rank + 1] or nil, NextReward = text or nil }`.\n\n5) `src/server/Services/SetService.luau`: remote `ClaimSet(id)`: standard remote rules; row exists; `not profile.sets[id]`; `SetInfo.complete(row, profile.glims)`; then `profile.sets[id] = true`, `EconomyService.grantAll(player, row.Rewards, \"set\")`, sync \"sets\", Toast `\"Set complete: <Name>!\"` (kind good). `StateService.provide(\"sets\", ...)` returns `profile.sets`.\n\n6) Append \"MasteryService\", \"SetService\" to the server `ORDER` (after \"LoadoutService\").",
+      "files": [
+        "src/shared/Data/Mastery.luau",
+        "src/shared/Data/Sets.luau",
+        "src/shared/SetInfo.luau",
+        "src/server/Services/MasteryService.luau",
+        "src/server/Services/SetService.luau",
+        "src/shared/Config.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Mastery thresholds and the 10 rank rewards per track match GDD 5.4; Sets has the 10 rows of GDD 5.5 with member lists or rules",
+        "Mastery points come only from Bus events on the server; rank-ups grant exactly one reward each and can chain in one call",
+        "The mastery stat source multiplies PoolMult using Config.Mastery.CarePerRank",
+        "SetInfo.progress handles Members, Variant rules and Rarity rules and is a pure shared function",
+        "ClaimSet validates the id, completion and double claims on the server and is rate limited",
+        "Mastery state sync is throttled; sets and mastery state keys are provided"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T36",
+      "title": "Journal panel: Sets and Mastery tabs",
+      "description": "Read GDD 5.4, 5.5. Edit `src/client/Controllers/JournalPanel.luau`: add tabs \"Sets\" and \"Mastery\" with `panel.addTab`.\n\n**Sets** (state keys `sets`, `glims`): one row per `Config.Sets` row: `Name`, a progress bar with \"have/need\" from `SetInfo.progress(row, glims)`, the reward text `RewardText.list(row.Rewards, level)`, and on the right: `Panel.button` \"Claim\" (Good colour) when complete and not claimed -> `ClaimSet(row.Id)`; \"Claimed\" label when `sets[row.Id]`; nothing otherwise. Under the name a small line \"Missing: ...\" for member sets: for each member species not yet caught show its `Name` when the player's level is at least the `UnlockLevel` of that species' zone, otherwise \"???\"; for rule sets show the rule as text (\"Catch 5 different Pearly Glims\", \"Catch 3 different Legendary Glims\"; build the text from the Rule fields and the variant Name / rarity name). Claimed sets sort to the bottom.\n\n**Mastery** (state key `mastery`): one block per track in `Config.Mastery.Order`: `Name`, \"Rank n/10\", a progress bar from the previous threshold to `Next` with \"points/Next\" (\"Max rank\" when `Next` is nil), the line \"Next: <NextReward>\", and the passive line \"+<Rank>% XP with this tool\" (Care: \"+<Rank>% pool pearls\"). Tracks whose family is still locked (`level < ZoneUtil.unlockLevelOfFamily(track)`, never for Care) show \"Unlocks at level N\".\n\nJournal badge: create `Ui.badge` on the Journal side button and show it while any set is complete and unclaimed. Play `quest_claim` when a set becomes claimed. Rebuild from `State.onChanged` for `sets`, `glims`, `mastery`, `level`.",
+      "files": [
+        "src/client/Controllers/JournalPanel.luau"
+      ],
+      "acceptance": [
+        "The Sets tab lists every Config.Sets row with progress from SetInfo.progress and the reward text from RewardText.list",
+        "Claim is offered only for complete, unclaimed sets and fires ClaimSet with the set id string",
+        "Rule sets show a text built from the Rule fields, not hardcoded per set id",
+        "The Mastery tab shows rank, progress to the next threshold, next reward and the passive bonus for each track in Config.Mastery.Order",
+        "The Journal side button shows a badge while a set is claimable"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T37",
+      "title": "Cosmetics: data, CosmeticService (titles, trails, bubbles) and the Style tab",
+      "description": "Read GDD 5.6, 12.7, 12.9.\n\n1) `src/shared/Data/Cosmetics.luau`: array of rows `{ Id, Slot, Name, Color: Color3, Color2: Color3?, Price: number? (Star Shells), Source: string }`. Rows (Id | Name | Color | Color2 | Price or Source):\nTitles (Slot \"Title\"): title_regular | Regular | #FFD86B | Streak, week 1. title_tidewalker | Tidewalker | #6FE3E1 | Level 10. title_shell_seeker | Shell Seeker | #FFB38A | Set: Low Tide Crew. title_night_owl | Night Owl | #8C9BFF | Set: Night Shift. title_legend | Legend of the Cove | #FFC53D | Set: Legends. title_scooper | Scooper | #F4D9A0 | Net Mastery 3. title_charmer | Charmer | #7ED36F | Bell Mastery 3. title_bubbler | Bubbler | #FF9EC4 | Wand Mastery 3. title_caretaker | Caretaker | #4FD0E0 | Care Mastery 3. title_keeper | Keeper | #FFD86B | Keeper pass. title_supporter | Supporter | #FF8FA3 | Sparkle Trails pass. title_sunchaser | Sunchaser | #FF9E5E | Sunset Festival. title_festival_star | Festival Star | #FFD86B | Sunset Festival premium. title_lamplighter | Lamplighter | #7C6BFF | Lantern Nights. title_night_guide | Night Guide | #FFE9A8 | Lantern Nights premium.\nTrails (Slot \"Trail\"): trail_sea | Sea Breeze | #3EC6D8 | #FFFFFF | Price 40. trail_coral | Coral Ribbon | #FF8FA3 | #FFB067 | Price 40. trail_foam | Sea Foam | #FFFFFF | #BFEFFF | Set: Floaters. trail_pearl | Pearl Shine | #FFF4F8 | #FF9EC4 | Set: Pearly Five. trail_net | Sandy Steps | #F4D9A0 | #FFB38A | Net Mastery 5. trail_bell | Kelp Whisper | #7ED36F | #2B7A55 | Bell Mastery 5. trail_wand | Bubble Stream | #FF9EC4 | #8CCBFF | Wand Mastery 5. trail_care | Pool Ripple | #4FD0E0 | #FFFFFF | Care Mastery 5. trail_sparkle_pink | Pink Sparkle | #FF7BD5 | #FFFFFF | Sparkle Trails pass. trail_sparkle_blue | Blue Sparkle | #5CB8FF | #FFFFFF | Sparkle Trails pass. trail_sparkle_gold | Gold Sparkle | #FFC53D | #FFF1A8 | Sparkle Trails pass. trail_sunset | Sunset Glow | #FF9E5E | #FFD86B | Sunset Festival. trail_sunset_gold | Golden Hour | #FFC53D | #FF9E5E | Sunset Festival premium. trail_lantern | Lantern Light | #7C6BFF | #FFE9A8 | Lantern Nights. trail_lantern_gold | Midnight Gold | #FFE9A8 | #7C6BFF | Lantern Nights premium.\nBubbles (Slot \"Bubble\"): bubble_mint | Mint | #9BFFD0 | Price 30. bubble_rose | Rose | #FF9EC4 | Price 30. bubble_gold | Gold | #FFC53D | Set: Spring Tide Treasures. bubble_moon | Moon | #BFD9FF | Set: Moonlit Five. bubble_sunset | Sunset | #FF9E5E | Sunset Festival premium. bubble_lantern | Lantern | #7C6BFF | Lantern Nights premium. bubble_premium | Premium | #E8F6FF | Roblox Premium.\nWire `Config.Cosmetics` (array) and add `Config.CosmeticLook = { TitleOffset = 2.4, TitleMaxDistance = 80, TrailLifetime = 0.6, TrailHalfHeight = 0.9 }` and the row `[10] = { { Kind = \"Cosmetic\", Id = \"title_tidewalker\" } }` to `Config.LevelRewards`.\n\n2) `src/server/Services/CosmeticService.luau`: `own(player, id)` (marks `cosmetics.Owned[id] = true` if the row exists, syncs \"cosmetics\"); `EconomyService.registerKind(\"Cosmetic\", ...)` -> `own`. Remote `BuyCosmetic(id)`: standard remote rules; row exists, has `Price`, not owned; `EconomyService.spendShells` (Toast \"Not enough Star Shells\" on failure); `own`. Remote `EquipCosmetic(slot, id)`: slot is \"Title\", \"Trail\" or \"Bubble\"; id \"\" clears; otherwise owned and `row.Slot == slot`; store in `cosmetics.Equipped[slot]`; apply; sync. Apply (also on `DataService.onLoaded` and every `CharacterAdded`): set the Player attributes `Title`, `Trail`, `Bubble` to the equipped ids; on the character remove old instances named `TitleTag` / `StyleTrail` / `StyleTrailA0` / `StyleTrailA1`, then: Title -> `BillboardGui` `TitleTag` on the Head (`WaitForChild(\"Head\", 10)`), Size 200 x 36 offset, `StudsOffset (0, TitleOffset, 0)`, `MaxDistance`, one TextLabel with the row `Name` in the row `Color` (FredokaOne, TextScaled, black UIStroke); Trail -> two Attachments on the HumanoidRootPart at (0, +-TrailHalfHeight, 0.6) and a `Trail` `StyleTrail` with `Color = ColorSequence.new(Color, Color2 or Color)`, `Lifetime`, Transparency 0 to 1, `LightEmission = 0.3`. `StateService.provide(\"cosmetics\", ...)` returns `{ Owned, Equipped }`.\n\n3) `src/client/Controllers/GearPanel.luau`: add the tab \"Style\": header \"Star Shells: <shells>\"; three sections (Title, Trail, Bubble), each with a first row \"None\" (-> `EquipCosmetic(slot, \"\")`) and one row per `Config.Cosmetics` row of that slot: a colour swatch (two halves when `Color2` exists), `Name`, and: \"Equipped\" / \"Equip\" when owned -> `EquipCosmetic(slot, Id)`; \"Buy <Price>\" when it has a Price -> `BuyCosmetic(Id)` if `shells >= Price` else `ui_error`; otherwise the grey label \"From: <Source>\". Owned rows sort first.\n\n4) Append \"CosmeticService\" to the server `ORDER` (after \"SetService\").",
+      "files": [
+        "src/shared/Data/Cosmetics.luau",
+        "src/server/Services/CosmeticService.luau",
+        "src/client/Controllers/GearPanel.luau",
+        "src/shared/Config.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Cosmetics.luau contains the 37 listed rows with slot, colours and either a Star Shell price or a Source text",
+        "Every purchase has a fixed, visible price in Star Shells and a fixed result; nothing in the service is random",
+        "BuyCosmetic and EquipCosmetic validate argument types, slot names, ownership and row slot, and are rate limited",
+        "Titles and trails are created by the server on the character and re-applied on CharacterAdded; Player attributes Title, Trail, Bubble hold the equipped ids",
+        "The reward kind Cosmetic is registered with EconomyService and Config.LevelRewards[10] grants title_tidewalker",
+        "The Style tab shows owned, purchasable and reward-only cosmetics with their source text"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T38",
+      "title": "Decor data and DecorBuilder (eight recolourable primitive archetypes)",
+      "description": "Read GDD 5.7.\n\n1) `src/shared/Data/Decor.luau`: array of rows `{ Id, Name, Archetype, Color: Color3, Color2: Color3, Pearls: number?, Shells: number?, Source: string? }` (Id | Name | Archetype | Color | Color2 | price or source): lantern_warm | Warm Lantern | Lantern | #B9814F | #FFD86B | Pearls 200. flag_red | Red Flag | Flag | #FFF6E5 | #FF6B5E | Pearls 150. flag_teal | Teal Flag | Flag | #FFF6E5 | #2FB8A6 | Pearls 150. palm_small | Little Palm | Palm | #B9814F | #5DBB63 | Pearls 300. bench_drift | Driftwood Bench | Bench | #B9814F | #8D8478 | Pearls 250. buoy_stripe | Striped Buoy | Buoy | #FF6B5E | #FFF6E5 | Pearls 200. sandcastle | Sandcastle | Sandcastle | #F4D9A0 | #FF6B5E | Pearls 500. shell_arch | Shell Arch | Arch | #FFE2C2 | #FFB98A | Pearls 800. fountain_shell | Shell Fountain | Fountain | #FFE2C2 | #4FD0E0 | Pearls 2500. arch_coral | Coral Arch | Arch | #FF8FA3 | #FFB067 | Shells 60. fountain_pearl | Pearl Fountain | Fountain | #FFF4F8 | #8CCBFF | Shells 80. lantern_blue | Night Lantern | Lantern | #23406B | #8CCBFF | Set: Night Shift. fountain_gold | Golden Fountain | Fountain | #FFC53D | #FFF1A8 | Set: Legends. golden_lantern | Golden Lantern | Lantern | #FFC53D | #FFF1A8 | Keeper pass. fest_flag | Festival Flag | Flag | #FFF6E5 | #C77DFF | Festival Decor pass. fest_lantern | Festival Lantern | Lantern | #C77DFF | #FF7BD5 | Festival Decor pass. fest_arch | Festival Arch | Arch | #C77DFF | #FFD86B | Festival Decor pass. fest_palm | Festival Palm | Palm | #B9814F | #FF7BD5 | Festival Decor pass. fest_bench | Festival Bench | Bench | #C77DFF | #FFD86B | Festival Decor pass. fest_buoy | Festival Buoy | Buoy | #FF7BD5 | #FFF6E5 | Festival Decor pass. sunset_flag | Sunset Flag | Flag | #FFF6E5 | #FF9E5E | Sunset Festival. sunset_arch | Sunset Arch | Arch | #FF9E5E | #FFD86B | Sunset Festival. sunset_lantern | Sunset Lantern | Lantern | #B9814F | #FF9E5E | Sunset Festival premium. sunset_palm | Sunset Palm | Palm | #B9814F | #FF9E5E | Sunset Festival premium. sunset_fountain | Sunset Fountain | Fountain | #FF9E5E | #FFD86B | Sunset Festival premium. lantern_flag | Lantern Flag | Flag | #FFF6E5 | #7C6BFF | Lantern Nights. lantern_arch | Lantern Arch | Arch | #7C6BFF | #FFE9A8 | Lantern Nights. lantern_lamp | Starry Lamp | Lantern | #23406B | #FFE9A8 | Lantern Nights premium. lantern_bench | Night Bench | Bench | #7C6BFF | #FFE9A8 | Lantern Nights premium. lantern_fountain | Lantern Fountain | Fountain | #7C6BFF | #FFE9A8 | Lantern Nights premium. Wire `Config.Decor` and add `Config.DecorSlots = { Levels = { 5, 5, 5, 5, 6, 8, 10, 12 } }`.\n\n2) `src/server/World/DecorBuilder.luau`: `DecorBuilder.build(row, cframe: CFrame, parent: Instance): Model` builds the archetype from primitives with `Geometry` (anchored, `Perf.decor`, collide only where stated), standing on `cframe` (ground point, model faces the cframe's look direction), named after the row Id. `Color` is the main colour, `Color2` the accent. At most 8 Parts each, footprint at most 6 x 6 studs:\n- Lantern: post Cylinder (height 5, diameter 0.6, Color); Neon Ball 1.6 (Color2) on top with a `PointLight` (Range 14, Brightness 1.2, Color2).\n- Flag: pole Cylinder (height 8, diameter 0.4, #B9814F); cloth Block 3 x 2 x 0.2 (Color2) at the top of the pole; a small Ball 0.6 (Color) on the tip.\n- Palm: trunk Cylinder (height 7, diameter 1.2, Color); four flattened Balls 4.5 x 0.9 x 2.2 (Color2) around the top, 90 degrees apart, tilted down 20 degrees.\n- Bench: seat Block 5 x 0.5 x 1.6 (Color, collide) at height 1.5; two legs Block 0.5 x 1.5 x 1.4 (Color2); backrest Block 5 x 1.2 x 0.4 (Color).\n- Buoy: Ball 2.4 (Color) resting on the ground; band Cylinder (height 0.5, diameter 2.5, Color2) around its middle; top Cylinder (height 1, diameter 0.5, Color2).\n- Sandcastle: base Block 4 x 1.5 x 4 (Color, collide); four corner Cylinders (height 2.5, diameter 1.2, Color); centre Cylinder (height 3.5, diameter 1.6, Color); flag Block 1 x 0.6 x 0.1 (Color2) on top.\n- Arch: two pillar Cylinders (height 6, diameter 1, Color, collide) 3.5 apart; beam Block 5.5 x 1 x 1.2 (Color2) across the top; Ball 1.2 (Color2) on the beam centre.\n- Fountain: basin Cylinder (height 1, diameter 5, Color, collide); water Cylinder (height 0.3, diameter 4.2, Color2, Transparency 0.3) on it; pillar Cylinder (height 2.5, diameter 0.8, Color); Neon Ball 1.2 (Color2) on top.\nUnknown archetype: return a Model with one Ball 2 studs in `Color` (never empty). `DecorBuilder.archetypes(): { string }` lists the supported names.",
+      "files": [
+        "src/shared/Data/Decor.luau",
+        "src/server/World/DecorBuilder.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Decor.luau contains the 30 listed rows; each has either Pearls, Shells or a Source text",
+        "DecorBuilder implements the eight archetypes with at most 8 Parts each, coloured only from the row's Color and Color2",
+        "All decor parts are anchored and go through Perf.decor; only the stated parts collide",
+        "An unknown archetype yields a non-empty fallback Model instead of an error",
+        "No meshes or asset ids are used for decor (recolouring by data)"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T39",
+      "title": "DecorService and the Decor tab of the Cove panel",
+      "description": "Read GDD 5.7, 4.4 (decor slot levels), 12.9.\n\n1) `src/server/Services/DecorService.luau`:\n- `own(player, id)`: marks `decor.Owned[id] = true` when the row exists, syncs \"decor\". `EconomyService.registerKind(\"Decor\", ...)` -> `own`.\n- `StatService.addSource(\"decor\", ...)`: `d.DecorSlots` = number of entries of `Config.DecorSlots.Levels` that are <= `profile.level`.\n- `rebuild(player, slot: number?)`: plot = `PlotService.getPlot(player)`; folder = `plot.Model.Decor`; for the given slot (or all 8): destroy the child named `Slot<i>`; if `i <= Derived.DecorSlots` and `decor.Slots[i]` is the id of an owned row, `DecorBuilder.build(row, plot.Anchors[i], folder)` and rename the Model to `Slot<i>`.\n- Call `rebuild(player)` when both the profile is loaded and the plot is assigned (hook `DataService.onLoaded` and `PlotService.onAssigned`; run when the second of the two happens) and on the Bus event `LevelUp`. On `PlayerRemoving` (before the plot is reused) clear the plot's `Decor` folder.\n- Remote `BuyDecor(id)`: standard remote rules; row exists and has `Pearls` or `Shells`; not owned; spend the matching currency (Toast on failure); `own`.\n- Remote `SetDecor(slot, id)`: slot integer in 1..`Derived.DecorSlots`; id \"\" clears; otherwise owned; store in `decor.Slots[slot]`; `rebuild(player, slot)`; sync \"decor\".\n- `StateService.provide(\"decor\", ...)` returns `{ Owned, Slots }`.\n\n2) `src/client/Controllers/CovePanel.luau`: add the tab \"Decor\" (`panel.addTab`). When `stats.DecorSlots == 0`: \"Reach level 5 to decorate your cove\". Otherwise: a grid of 8 slot chips (\"Slot i: <decor Name or Empty>\"; chips beyond `stats.DecorSlots` read \"Level N\" from `Config.DecorSlots.Levels[i]` and are disabled). Pressing a chip opens a picker (with \"Back\"): \"Empty\" -> `SetDecor(slot, \"\")`, then every owned decor row -> `SetDecor(slot, Id)`. Below the grid a \"Decor shop\" list: every `Config.Decor` row that is not owned: `Name`, archetype, and \"Buy <n> pearls\" / \"Buy <n> Star Shells\" -> `BuyDecor(Id)` when affordable (else `ui_error`), or the grey label \"From: <Source>\" for reward-only rows. Play `ui_confirm` when `decor` changes after a press.\n\n3) Append \"DecorService\" to the server `ORDER` (after \"CosmeticService\").",
+      "files": [
+        "src/server/Services/DecorService.luau",
+        "src/client/Controllers/CovePanel.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Decor slots available to a player follow Config.DecorSlots.Levels and are exposed as Derived.DecorSlots",
+        "SetDecor validates slot range and ownership, rebuilds only that slot at the plot's anchor, and is rate limited; BuyDecor spends pearls or Star Shells at the fixed row price",
+        "The plot's Decor folder is rebuilt when the profile and plot are both available and cleared when the player leaves",
+        "The reward kind Decor is registered with EconomyService",
+        "The Decor tab shows 8 slots with level locks, a picker of owned items and a shop list with exact prices or source text"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T40",
+      "title": "SocialService: splash, friendship gifts, visiting, friend bonus",
+      "description": "Read GDD 3.9, 3.10, 15 (rule 7). No item ever moves between players.\n\n1) `src/shared/Config.luau`: `Social = { SplashMinutes = 2, SplashXp = 10, SplashStars = 1, SplashPerDay = 5, SplashHold = 0.3, SplashDistance = 12, GiftPerDay = 3, GiftPearlsPerLevel = 25, GiftStarsTarget = 2, GiftStarsSender = 1, FriendBonus = 0.05, FriendBonusMax = 0.2 }`.\n\n2) `src/server/Services/SocialService.luau`:\n- `today(profile)`: when `profile.social.day ~= WorldClock.dayIndex()` reset `gifts = {}`, `splashes = {}`, `day = dayIndex`. Map keys are `tostring(userId)`.\n- Splash: in `start`, a `ProximityPrompt` named `SplashPrompt` on every plot's `Pool` (ActionText \"Splash\", ObjectText \"Pool\", HoldDuration and distance from Config, RequiresLineOfSight false). `Triggered(player)`: owner = `PlotService.ownerOf(index)`; require an owner other than the player, both profiles loaded, the owner's id not in the visitor's `splashes`, and fewer than `SplashPerDay` entries. Then record it, `CoveService.addMinutes(owner, SplashMinutes)`, `ProgressService.addXp(player, SplashXp, \"splash\")`, grant `{ Kind = \"Stars\", Amount = SplashStars }` to the visitor, `Bus.fire(player, \"Splash\", 1)`, Toast to the owner `\"<visitor DisplayName> splashed your pool: +2 minutes of pearls!\"` and to the visitor `\"Splash! +<xp> XP\"` (kind good), sync \"social\". When refused because of the limits, Toast the reason (kind info).\n- Remote `SendGift(userId)`: standard remote rules; `userId` a positive integer; target = `Players:GetPlayerByUserId`, in the server, not the sender, profile loaded; sender has fewer than `GiftPerDay` gifts today and none to this target. Then record, grant the target `{ Kind = \"PearlsPerLevel\", Amount = GiftPearlsPerLevel }` and `{ Kind = \"Stars\", Amount = GiftStarsTarget }`, grant the sender `{ Kind = \"Stars\", Amount = GiftStarsSender }`, `Bus.fire(sender, \"Gift\", 1)`, Toasts to both (\"<DisplayName> sent you a Friendship Shell!\" / \"Friendship Shell sent to <DisplayName>\"), sync \"social\" for the sender.\n- Remote `VisitCove(userId)`: same argument checks; target's plot must exist; `RateLimit.check(player, \"travel\", Config.Travel.Cooldown)`; `PlotService.teleportTo(player, plot)`.\n- Friend bonus: keep `friendCount[player]`. On `PlayerAdded` (and for existing players in `start`), in a `task.spawn`, for every other player check friendship inside `pcall` with `player:IsFriendsWithAsync(other.UserId)` (if that call errors, try `(player :: any):IsFriendsWith(other.UserId)` in a second `pcall`); increment both counts when true and `StatService.recompute` both. On `PlayerRemoving` recount the remaining players' friends from a stored pair set and recompute them. `StatService.addSource(\"friends\", ...)`: `PoolMult *= 1 + math.min(FriendBonusMax, FriendBonus * count)`.\n- `StateService.provide(\"social\", ...)` returns `{ GiftsLeft, SplashesLeft, Gifted = { [userIdString] = true }, Friends = count, FriendBonus = the applied fraction }`.\n\n3) Append \"SocialService\" to the server `ORDER` (after \"DecorService\").",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/Services/SocialService.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Splash and gifts create fixed rewards from Config.Social; no pearls, Glims or items are removed from any player",
+        "Daily limits reset by UTC day index and use string userId keys",
+        "SendGift and VisitCove validate that the argument is a positive integer userId of another player in the server, and are rate limited",
+        "The splash prompt is handled on the server Triggered event and refuses the owner and repeat splashes of the same owner on one day",
+        "Friendship checks are wrapped in pcall, run off the main thread, and feed a StatService source capped at Config.Social.FriendBonusMax",
+        "Only DisplayName appears in player-facing texts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T41",
+      "title": "Friends panel and splash prompt visibility",
+      "description": "Read GDD 3.9, 3.10, 9.\n\n1) New controller `src/client/Controllers/FriendsPanel.luau`: `Panel.create({ Name = \"Friends\", Title = \"Friends in the Cove\" })` (no tabs, body `panel.Tabs.Main`), `Panel.sideButton(\"Friends\", \"Friends\", 5, panel)`.\n- Header (state key `social`): \"Gifts left today: <GiftsLeft>\", \"Splashes left: <SplashesLeft>\", \"Friend bonus: +<percent>% pool pearls\" and the hint \"Walk to a friend's pool and Splash it to help it make pearls.\"\n- A scrolling list with one row per other player (`Players:GetPlayers()` without the local player; rebuild on `PlayerAdded` / `PlayerRemoving` and when the panel opens): `DisplayName`, \"Lv <n>\" read from the player's `leaderstats.Level` if present, \"Cove <PlotIndex attribute>\"; buttons \"Visit\" -> `VisitCove(userId)` (then all Visit buttons are disabled for `Config.Travel.Cooldown` seconds and the panel closes) and \"Gift\" -> `SendGift(userId)`; the Gift button reads \"Sent\" and is disabled when `social.Gifted[tostring(userId)]` or `GiftsLeft == 0`.\n- When nobody else is in the server show: \"Nobody else is here yet. Friends make the lighthouse fill faster.\"\n- Play `ui_confirm` when `GiftsLeft` goes down.\n\n2) `src/client/Controllers/CoveVisuals.luau`: for the `ProximityPrompt` named `SplashPrompt` under each plot's `Pool`, set `Enabled` locally to `OwnerUserId ~= 0 and OwnerUserId ~= LocalPlayer.UserId` (re-evaluate when the attribute changes and when the prompt appears).\n\n3) Append \"FriendsPanel\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/FriendsPanel.luau",
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The Friends panel lists every other player with Visit and Gift buttons and updates on PlayerAdded and PlayerRemoving",
+        "Gift is disabled for players already gifted today and when no gifts are left, based on the social state key",
+        "Visit and Gift fire VisitCove / SendGift with a number userId; no text input exists anywhere in the panel",
+        "The splash prompt is disabled locally on the player's own pool and on free plots",
+        "A side button named Friends with order 5 toggles the panel"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T42",
+      "title": "MonetizationService and store data (passes, products, Premium perk, rewarded ad)",
+      "description": "Read GDD 13, 15 and `_reference/server/Services/MonetizationService.luau` (pattern for ownership retries and receipt handling; do not copy its ids).\n\n1) `src/shared/Data/Store.luau` returns `{ Passes = {...}, Products = {...} }`. Every row: `{ Key, Id = 0, Price, Name, Line, Contents = { strings shown to the player }, Grants = { rewards }? }`. Passes: keeper (799, \"Keeper's Lantern\", Contents: \"Clam collects itself every minute\", \"Clam holds twice as much\", \"Title: Keeper\", \"Decor: Golden Lantern\"; Grants: Cosmetic title_keeper, Decor golden_lantern); big_bucket (149, \"Big Bucket\", \"+3 bucket space\"); loadout_pro (99, \"Loadout Pro\", \"+3 loadout presets\"); festival_decor (129, \"Festival Decor Pack\", Contents: the six decor names; Grants: Decor fest_flag, fest_lantern, fest_arch, fest_palm, fest_bench, fest_buoy); sparkle_trails (79, \"Sparkle Trails\", Contents: the three trail names and \"Title: Supporter\"; Grants: Cosmetic trail_sparkle_pink, trail_sparkle_blue, trail_sparkle_gold, title_supporter). Products: tide_snack (9, \"Tide Snack\", \"Pool pearls x2 for 10 minutes\"); glow_bell (49, \"Glow Bell\", \"Glow Hour for the whole server: double XP and pearls for 3 minutes\"); star_pouch (59, \"Star Shell Pouch\", \"60 Star Shells\"); season_premium (249, \"Season Premium Track\", \"Unlocks the 10 premium rewards of the current season\"). An `Id` of 0 means disabled. Wire `Config.Store` and add `Config.Monetization = { OwnershipRetries = 3, OwnershipBackoff = 1, MaxPurchaseRecords = 50, SnackSeconds = 600, BellSeconds = 180, PouchShells = 60, BigBucketAdd = 3, KeeperClamMult = 2, LoadoutProPresets = 3, PremiumPoolMult = 1.1, RewardedAds = { Enabled = false, Cooldown = 600, ProductKey = \"tide_snack\" } }`.\n\n2) `src/server/Services/MonetizationService.luau`:\n- Ownership: on `DataService.onLoaded`, for every pass row with `Id ~= 0` call `MarketplaceService:UserOwnsGamePassAsync(userId, Id)` in `pcall` with retries and backoff from Config (off the main thread); store in a session table; when owned `EconomyService.grantAll(player, row.Grants or {}, \"pass\")`. `MarketplaceService.PromptGamePassPurchaseFinished`: when `wasPurchased`, mark owned and apply grants. After any change `StatService.recompute(player)` and sync \"passes\". `hasPass(player, key): boolean`.\n- Premium: `player.MembershipType == Enum.MembershipType.Premium` -> grant `{ Kind = \"Cosmetic\", Id = \"bubble_premium\" }` on load; recompute on `Players.PlayerMembershipChanged`.\n- `StatService.addSource(\"passes\", ...)`: keeper -> `AutoCollect = true`, `ClamCapMinutes *= KeeperClamMult`; big_bucket -> `BucketCap += BigBucketAdd`; loadout_pro -> `PresetSlots += LoadoutProPresets`; Premium -> `PoolMult *= PremiumPoolMult`.\n- `MarketplaceService.ProcessReceipt`: find the product row by `receiptInfo.ProductId`; unknown -> `NotProcessedYet`. Player must be in the server with a loaded profile, else `NotProcessedYet`. If `profile.purchases[receiptInfo.PurchaseId]` exists -> `PurchaseGranted`. Grant by Key: tide_snack -> `boosts.pearlUntil = math.max(os.time(), boosts.pearlUntil) + SnackSeconds`, `CoveService.accrue`, sync \"boosts\"; glow_bell -> `LighthouseService.startGlow(BellSeconds, \"bell\")` and `Banner:FireAllClients({ Title = \"<DisplayName> rang the Glow Bell!\", Text = \"Glow Hour for everyone: double XP and pearls\", Color = #FFD86B, Duration = 6 })`; star_pouch -> `EconomyService.addShells(PouchShells)`; season_premium -> `SeasonService.setPremium(player)`. Record `purchases[PurchaseId] = os.time()`, drop the oldest entries above `MaxPurchaseRecords`, `task.spawn(DataService.save, player)`, return `PurchaseGranted`. The whole handler body runs in `pcall`; on error return `NotProcessedYet`.\n- Remote `WatchAd` (no arguments): only when `RewardedAds.Enabled` and the product row of `ProductKey` has `Id ~= 0`; `RateLimit.check(player, \"ad\", RewardedAds.Cooldown)`; inside `pcall`: `local reward = AdService:CreateAdRewardFromDevProductId(id)` then `AdService:ShowRewardedVideoAdAsync(player, reward)` (the reward itself arrives through `ProcessReceipt`); when the pcall fails or the result is not `Enum.ShowAdResult.ShowCompleted`, Toast \"No video available right now\" (kind info).\n- `StateService.provide`: \"passes\" (map key -> true), \"boosts\" (`{ PearlUntil }`), \"store\" (`{ AdsEnabled = RewardedAds.Enabled and id ~= 0 }`).\n\n3) Append \"MonetizationService\" to the server `ORDER` (last).",
+      "files": [
+        "src/shared/Data/Store.luau",
+        "src/server/Services/MonetizationService.luau",
+        "src/shared/Config.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Store.luau lists 5 passes and 4 products with Robux prices and exact contents; all ids are 0 and MarketplaceService / AdService are never called with id 0",
+        "No pass, product or ad reward changes spawn or variant odds or grants anything random (GDD 15 rule 3)",
+        "ProcessReceipt is idempotent through profile.purchases, returns NotProcessedYet when the player or profile is missing, and grants exactly the documented effect per product key",
+        "Game pass ownership checks are in pcall with retry and run off the main thread; purchases during play are applied through PromptGamePassPurchaseFinished",
+        "Pass and Premium perks are applied only through a StatService source and EconomyService grants",
+        "The rewarded ad path is behind Config.Monetization.RewardedAds.Enabled, rate limited, wrapped in pcall, and grants only the fixed developer product"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T43",
+      "title": "Store panel",
+      "description": "Read GDD 13 and 15 (rules 4, 6, 9). New controller `src/client/Controllers/StorePanel.luau`: `Panel.create({ Name = \"Store\", Title = \"Cove Store\", Tabs = { \"Passes\", \"Boosts\" } })`, `Panel.sideButton(\"Store\", \"Store\", 6, panel)` (never add a badge to this button).\n\n**Passes**: one card per `Config.Store.Passes` row: `Name`, the price as \"<Price> Robux\", every string of `Contents` as its own line, and a button: \"Owned\" (disabled) when `State.get(\"passes\")[Key]`; \"Coming soon\" (disabled) when `Id == 0`; otherwise \"Buy\" -> `MarketplaceService:PromptGamePassPurchase(LocalPlayer, Id)`.\n\n**Boosts**: one card per `Config.Store.Products` row with the same layout and \"Buy\" -> `MarketplaceService:PromptProductPurchase(LocalPlayer, Id)`. The `season_premium` card additionally lists the ten premium reward texts of the current season (`State.get(\"season\").Premium[i].Text`) and shows \"Owned this season\" (disabled) when `season.HasPremium`. Above the cards a status line: \"Tide Snack active: <m:ss>\" while `boosts.PearlUntil > os.time()` (refresh each second while open), and \"Glow Hour active\" while `WorldMods.glowActive()`.\n\n**Rewarded video** (only when `State.get(\"store\").AdsEnabled`): each time the panel opens call `AdService:GetAdAvailabilityNowAsync(Enum.AdFormat.RewardedVideo)` inside `pcall` in a `task.spawn`; show the row \"Watch a short video: Tide Snack (pool pearls x2 for 10 minutes)\" with a \"Watch\" button only when `result.AdAvailabilityResult == Enum.AdAvailabilityResult.IsAvailable`; pressing it hides the row and fires `WatchAd`.\n\nA footer line on both tabs: \"Everything here is optional. Purchases never change which Glims appear.\" Append \"StorePanel\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/StorePanel.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Every pass and product card shows its Robux price and all Contents lines before the Buy button; the premium track card lists the ten actual rewards",
+        "Entries with Id 0 show a disabled \"Coming soon\" button and never call MarketplaceService",
+        "Owned passes and an owned premium track are shown as owned from the passes and season state keys",
+        "The rewarded video row appears only when ads are enabled and AdService reports IsAvailable, and it is always player-initiated",
+        "The Store side button has no badge and the panel contains no countdown offers or limited-time wording",
+        "The client grants nothing itself; it only opens Roblox purchase prompts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T44",
+      "title": "Content wave 1: Moonlit Shores (data only)",
+      "description": "Data-only wave (GDD 14). Touch only files under `src/shared/Data/`. No new systems.\n\n1) `Data/Glims.luau`, append 10 species (Id | Name | Archetype | Rarity | Zone | Areas | Tide | Time | Color / Accent): sand_dollar | Sand Dollar | Star | Common | shell_flats | shore, flats | Low | Any | #F2E3C0 / #D9B77E. tide_tot | Tide Tot | Blob | Uncommon | shell_flats | shore | High | Any | #8CCBFF / #FFFFFF. lunar_scuttle | Lunar Scuttle | Shell | Rare | shell_flats | flats | Low | Night | #C9D6FF / #7C6BFF. abyss_star | Abyss Star | Star | Epic | shell_flats | shelf | Low | Any | #2B1F5C / #5CFFF0. twig_star | Twig Star | Star | Common | kelp_shallows | grove | Any | Any | #A8D86F / #5DBB63. dew_puff | Dew Puff | Puff | Uncommon | kelp_shallows | grove | Low | Any | #CFF5D0 / #7ED36F. night_glider | Night Glider | Fin | Rare | kelp_shallows | grove | Any | Night | #1F3A5C / #9BFF6B. pebble_shell | Pebble Shell | Shell | Common | coral_terraces | terraces | Any | Any | #F2B8A8 / #FF8FA3. sun_jelly | Sun Jelly | Blob | Uncommon | coral_terraces | terraces | Any | Day | #FFE45C / #FFB067. twilight_dancer | Twilight Dancer | Star | Epic | coral_terraces | terraces | High | Night | #7C6BFF / #FF9EC4.\n\n2) `Data/Schedule.luau`, append 2 seasons with the same shape as the existing ones: `coral_carnival` \"Coral Carnival\", Color #FF8FA3, Color2 #5CFFF0, Variant `{ Id = \"carnival\", Name = \"Carnival\", Chance = 1/30, PearlMult = 2, Look = { Body = Color, Accent = Color2 } }`, Mods `{ ArchetypeWeight = { Puff = 2 } }`; `pearl_moon` \"Pearl Moon\", Color #BFD9FF, Color2 #FFF4F8, Variant `{ Id = \"moonpearl\", Name = \"Moonpearl\", ... }`, Mods `{ VariantChance = { pearly = 1.5 } }`. Free and Premium tracks follow exactly the reward pattern of season 1 (same kinds and amounts in the same tiers) with these ids. Coral Carnival: free trail_carnival, decor carnival_flag, title_carnival, decor carnival_arch; premium bubble_carnival, decor carnival_lantern, trail_carnival_gold, decor carnival_palm, title_carnival_star, decor carnival_fountain. Pearl Moon: free trail_moonpearl, decor moon_flag, title_moonwatcher, decor moon_arch; premium bubble_moonpearl, decor moon_lantern, trail_moonpearl_gold, decor moon_bench, title_pearl_guardian, decor moon_fountain.\n\n3) `Data/Cosmetics.luau`, append 10 rows (Source = the season name, \"... premium\" for premium ones): trail_carnival | Carnival Ribbon | #FF8FA3 | #5CFFF0. trail_carnival_gold | Carnival Gold | #FFC53D | #FF8FA3. title_carnival | Carnival Captain | #FF8FA3. title_carnival_star | Parade Star | #5CFFF0. bubble_carnival | Carnival | #FF8FA3. trail_moonpearl | Moonpearl Glow | #BFD9FF | #FFF4F8. trail_moonpearl_gold | Moonpearl Gold | #FFC53D | #BFD9FF. title_moonwatcher | Moonwatcher | #BFD9FF. title_pearl_guardian | Pearl Guardian | #FFF4F8. bubble_moonpearl | Moonpearl | #BFD9FF.\n\n4) `Data/Decor.luau`, append 10 rows (Source as above): carnival_flag | Carnival Flag | Flag | #FFF6E5 | #FF8FA3. carnival_arch | Carnival Arch | Arch | #FF8FA3 | #5CFFF0. carnival_lantern | Carnival Lantern | Lantern | #B9814F | #5CFFF0. carnival_palm | Carnival Palm | Palm | #B9814F | #FF8FA3. carnival_fountain | Carnival Fountain | Fountain | #FF8FA3 | #5CFFF0. moon_flag | Moon Flag | Flag | #FFF6E5 | #BFD9FF. moon_arch | Moon Arch | Arch | #BFD9FF | #FFF4F8. moon_lantern | Moon Lantern | Lantern | #23406B | #BFD9FF. moon_bench | Moon Bench | Bench | #BFD9FF | #FFF4F8. moon_fountain | Moon Fountain | Fountain | #BFD9FF | #FFF4F8.\n\n5) `Data/Quests.luau`: append daily rows d_deliver_big (\"Bring home %d Glims\", Deliver, 30, MinLevel 5), d_lit (\"Help light the lighthouse %d time\", LighthouseLit, 1, MinLevel 2), d_gift (\"Send %d Friendship Shell\", Gift, 1, MinLevel 3), d_rare_big (\"Catch %d Rare or better Glims\", CatchRare, 5, MinLevel 6); weekly rows w_night (\"Catch %d Glims at night\", CatchNight, 60), w_full (\"Deliver %d full buckets\", FullBucket, 30).\n\n6) `Data/Sets.luau`: set_moonlit_shores \"Moonlit Shores\" (lunar_scuttle, night_glider, twilight_dancer, abyss_star) -> StarShells 30, PearlsPerLevel 200; set_sandy_stars \"Sandy Stars\" (sand_dollar, coin_star, sunny_star, moon_star, twig_star) -> StarShells 20.\n\n7) `Data/Charms.luau`: charm_moonwalker \"Moonwalker\" (Level 8, Price 800, Mods NightXpMult 1.25, SpeedAdd -1, Line \"+25% XP at night, -1 speed\"); charm_hoarder \"Hoarder\" (Level 8, Price 800, Mods BucketAdd 5, XpMult 0.85, Line \"+5 bucket, -15% XP\").",
+      "files": [
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Schedule.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/shared/Data/Decor.luau",
+        "src/shared/Data/Quests.luau",
+        "src/shared/Data/Sets.luau",
+        "src/shared/Data/Charms.luau"
+      ],
+      "acceptance": [
+        "Only files under src/shared/Data are changed; no service, controller or helper is edited",
+        "Glims.Species gains exactly the 10 listed rows and every row references an existing zone id and area id",
+        "Schedule.Seasons has 4 rows; the two new seasons have 10 Free and 10 Premium rewards each, mirroring the kinds and amounts of season 1",
+        "Every Cosmetic and Decor id referenced by the new season rewards exists in Cosmetics.luau / Decor.luau",
+        "New quests use only existing Bus event names; new charms have a plus and a minus and no odds field",
+        "New sets reference only existing species ids"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T45",
+      "title": "Content wave 2: Mangrove Maze zone (data only)",
+      "description": "Data-only wave (GDD 14). Touch only `src/shared/Data/*.luau` and the `LevelUnlocks` table in `src/shared/Config.luau`.\n\n1) `Data/Zones.luau`, append `mangrove_maze`: `Name = \"Mangrove Maze\", Order = 4, UnlockLevel = 12, CatchType = \"Lure\", Family = \"Bell\", Archetype = \"Kelp\", Rect = { MinX = 120, MaxX = 320, MinZ = -186, MaxZ = -60 }, XpMult = 3.4, PearlMult = 3.4, Respawn = 8, Params = { Stalks = 60, Rocks = 16, Seed = 23, Color = #5E8C4A, Color2 = #3D6B3A }`. Pieces: one Slab X 110..320, Z -186..-60, Top 2, Bottom -10, Material \"Ground\", #7A9A6A, variant `kelp_floor` (it touches the north edge of Kelp Shallows, so no ramp is needed). Areas: `{ Id = \"maze\", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 14, High = 10 } }`.\n\n2) `Data/Glims.luau`, append 8 species (`Zone = \"mangrove_maze\"`, `Areas = { \"maze\" }`): root_hopper | Root Hopper | Blob | Common | Any | Any | #9C8B5E / #7ED36F. mud_puff | Mud Puff | Puff | Common | Low | Any | #B79A6B / #8C6B4A. knot_crab | Knot Crab | Shell | Uncommon | Any | Any | #C96F4A / #FFB38A. mangrove_dart | Mangrove Dart | Fin | Uncommon | High | Any | #6FA37A / #FFE45C. blossom_star | Blossom Star | Star | Rare | Any | Day | #FF9EC4 / #FFF4F8. firefly_puff | Firefly Puff | Puff | Rare | Any | Night | #2B3A1F / #E8FF6B. old_rootback | Old Rootback | Shell | Epic | Low | Any | #5E4A32 / #9BFF6B. maze_spirit | Maze Spirit | Star | Legendary | Any | Night | #1F5C45 / #B6FFDF.\n\n3) `Data/Tools.luau`: bell_echo \"Echo Bell\" (Family Bell, Level 13, Price 2500, Mods RadiusMult 1.2, DurationMult 1.2, CooldownMult 1.5, Line \"Bigger, longer Chime, much slower recharge.\"); bell_quick \"Quick Bell\" (Level 13, Price 2500, Mods CooldownMult 0.6, RadiusMult 0.75, Line \"Fast recharge, smaller Chime.\").\n\n4) `Data/Sets.luau`: set_mangrove \"Maze Dwellers\" (all 8 new species) -> StarShells 40, PearlsPerLevel 300.\n\n5) `Data/Quests.luau`: daily d_mangrove (\"Catch %d Glims in Mangrove Maze\", `CatchZone:mangrove_maze`, 12, MinLevel 12); daily d_ability_big (\"Use your ability %d times\", Ability, 12, MinLevel 12).\n\n6) `Data/Decor.luau` (pearl prices): mangrove_bench | Root Bench | Bench | #5E4A32 | #7ED36F | Pearls 1500. firefly_lantern | Firefly Lantern | Lantern | #5E4A32 | #E8FF6B | Pearls 1800. root_arch | Root Arch | Arch | #5E4A32 | #7ED36F | Pearls 3000. moss_buoy | Moss Buoy | Buoy | #6FA37A | #FFF6E5 | Pearls 1200.\n\n7) `Config.LevelUnlocks[13] = { \"Echo Bell and Quick Bell\" }` (the zone itself is announced automatically from its `UnlockLevel`).",
+      "files": [
+        "src/shared/Data/Zones.luau",
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Tools.luau",
+        "src/shared/Data/Sets.luau",
+        "src/shared/Data/Quests.luau",
+        "src/shared/Data/Decor.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Zones has a mangrove_maze row that reuses the existing Kelp archetype and Lure catch type; no file outside src/shared/Data and the Config.LevelUnlocks table is changed",
+        "The zone rectangle lies inside the sea floor bounds of Config.World.SeaFloor and its slab touches Kelp Shallows at Z -60 with the same Top",
+        "The 8 new species reference zone mangrove_maze and area maze",
+        "New tools are trade-offs (at least one mod above and one below neutral) and contain no odds field",
+        "The new set, quests and decor rows follow the existing row shapes and reference existing ids and Bus events"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T46",
+      "title": "Content wave 3: Sunset Reef, Glass Flats, Coral variant (data only)",
+      "description": "Data-only wave (GDD 14). Touch only `src/shared/Data/*.luau` and `Config.LevelUnlocks`.\n\n1) `Data/Zones.luau`, append two rows.\n`sunset_reef`: `Name = \"Sunset Reef\", Order = 5, UnlockLevel = 16, CatchType = \"Bubble\", Family = \"Wand\", Archetype = \"Terraces\", Rect = { MinX = -320, MaxX = -120, MinZ = -186, MaxZ = -60 }, XpMult = 5, PearlMult = 5, Respawn = 6, Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 13 }`; Pieces: Slab X -320..-110, Z -186..-60, Top 2, Bottom -10, Material \"Limestone\", #F2A58C, variant `coral_stone`; Areas: `{ Id = \"reef\", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 12 } }`.\n`glass_flats`: `Name = \"Glass Flats\", Order = 6, UnlockLevel = 20, CatchType = \"Scoop\", Family = \"Net\", Archetype = \"Flats\", Rect = { MinX = 120, MaxX = 320, MinZ = 112, MaxZ = 290 }, XpMult = 7, PearlMult = 7, Respawn = 5, GlowChance = 0.1, Params = { Rocks = 18, Seed = 31 }`; Pieces: Ramp From (220, 2, 112) To (220, -2, 124), Width 200, Material \"Sand\", #CFE8F2, variant `sand_wet`; Slab X 120..320, Z 124..290, Top -2, Bottom -10, same style; Areas: `{ Id = \"glass\", MinX = 126, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } }`.\n\n2) `Data/Glims.luau`: add the variant `coral = { Id = \"coral\", Name = \"Coral\", Chance = 1/60, PearlMult = 2, Look = { Body = #FF8FA3, Accent = #FFFFFF } }` and insert \"coral\" into `VariantOrder` directly after \"golden\". Append 12 species. Sunset Reef (`Zone = \"sunset_reef\"`, `Areas = { \"reef\" }`): ember_bubblet | Ember Bubblet | Blob | Common | Any | Any | #FFB067 / #FF6B5E. dusk_puff | Dusk Puff | Puff | Common | Any | Any | #FF9E5E / #C77DFF. flare_fin | Flare Fin | Fin | Uncommon | Any | Day | #FF6B5E / #FFE45C. afterglow_star | Afterglow Star | Star | Rare | Any | Night | #FF5C8A / #FFD86B. sun_shell | Sun Shell | Shell | Epic | High | Any | #FFC53D / #FF8A3D. sunset_sovereign | Sunset Sovereign | Fin | Legendary | Any | Day | #FF8A3D / #FFF1A8. Glass Flats (`Zone = \"glass_flats\"`, `Areas = { \"glass\" }`): glass_pip | Glass Pip | Blob | Common | Low | Any | #CFF5FF / #8CCBFF. mirror_shell | Mirror Shell | Shell | Uncommon | Low | Any | #E8F6FF / #5CB8FF. frost_puff | Frost Puff | Puff | Uncommon | High | Any | #FFFFFF / #BFD9FF. prism_star | Prism Star | Star | Rare | Low | Day | #C77DFF / #5CFFF0. crystal_fin | Crystal Fin | Fin | Epic | Any | Night | #8CCBFF / #FFFFFF. glass_emperor | Glass Emperor | Shell | Legendary | Low | Any | #BFEFFF / #FFC53D.\n\n3) `Data/Tools.luau`: net_feather \"Feather Net\" (Net, Level 20, Price 6000, Mods HoldMult 0.5, XpMult 0.85, Line \"Very fast scoops, 15% less XP.\"); net_scholar \"Scholar Net\" (Net, Level 20, Price 6000, Mods XpMult 1.25, HoldMult 1.25, Line \"25% more XP, slower scoops.\"); wand_storm \"Storm Wand\" (Wand, Level 16, Price 4000, Mods PowerMult 1.5, CooldownMult 1.6, Line \"Huge Updraft, slow recharge.\"); wand_feather \"Feather Wand\" (Wand, Level 16, Price 4000, Mods CooldownMult 0.5, PowerMult 0.7, Line \"Rapid small Updrafts.\").\n\n4) `Data/Charms.luau`: charm_explorer \"Explorer\" (Level 12, Price 1500, SpeedAdd 4, PoolMult 0.85, Line \"+4 speed, -15% pool pearls\"); charm_gardener \"Pool Gardener\" (Level 14, Price 2000, PoolMult 1.35, XpMult 0.85, Line \"+35% pool pearls, -15% XP\"); charm_lamplight \"Lamplight\" (Level 16, Price 2500, LighthouseMult 3, BucketAdd -2, Line \"x3 lighthouse points, -2 bucket\").\n\n5) `Data/Schedule.luau`, append 2 seasons in the season 1 reward pattern: `tide_fair` \"Tide Fair\", #2FB8A6 / #FFE45C, Variant fair \"Fairground\", Mods `{ Xp = 1.1 }`; `star_harvest` \"Star Harvest\", #FFC53D / #C77DFF, Variant harvest \"Harvest\", Mods `{ ArchetypeWeight = { Star = 2 } }`. Reward ids: Tide Fair: trail_fair, decor fair_flag, title_fairgoer, decor fair_arch; premium bubble_fair, decor fair_lantern, trail_fair_gold, decor fair_palm, title_ringmaster, decor fair_fountain. Star Harvest: trail_harvest, decor harvest_flag, title_harvester, decor harvest_arch; premium bubble_harvest, decor harvest_lantern, trail_harvest_gold, decor harvest_bench, title_star_gatherer, decor harvest_fountain.\n\n6) `Data/Cosmetics.luau`, append 10 rows (Source = season name, \"... premium\" for premium): trail_fair | Fair Streamer | #2FB8A6 | #FFE45C. trail_fair_gold | Fair Gold | #FFC53D | #2FB8A6. title_fairgoer | Fairgoer | #2FB8A6. title_ringmaster | Ringmaster | #FFE45C. bubble_fair | Fairground | #2FB8A6. trail_harvest | Harvest Light | #FFC53D | #C77DFF. trail_harvest_gold | Harvest Gold | #FFF1A8 | #FFC53D. title_harvester | Harvester | #FFC53D. title_star_gatherer | Star Gatherer | #C77DFF. bubble_harvest | Harvest | #FFC53D.\n\n7) `Data/Decor.luau`, append 10 rows: fair_flag | Fair Flag | Flag | #FFF6E5 | #2FB8A6. fair_arch | Fair Arch | Arch | #2FB8A6 | #FFE45C. fair_lantern | Fair Lantern | Lantern | #B9814F | #FFE45C. fair_palm | Fair Palm | Palm | #B9814F | #2FB8A6. fair_fountain | Fair Fountain | Fountain | #2FB8A6 | #FFE45C. harvest_flag | Harvest Flag | Flag | #FFF6E5 | #FFC53D. harvest_arch | Harvest Arch | Arch | #FFC53D | #C77DFF. harvest_lantern | Harvest Lantern | Lantern | #B9814F | #FFC53D. harvest_bench | Harvest Bench | Bench | #FFC53D | #C77DFF. harvest_fountain | Harvest Fountain | Fountain | #FFC53D | #C77DFF.\n\n8) `Data/Sets.luau`: set_sunset_reef \"Reef at Dusk\" (the 6 Sunset Reef species) -> StarShells 50; set_glass_flats \"Glass Menagerie\" (the 6 Glass Flats species) -> StarShells 60; set_coral_five \"Coral Five\" (Rule Variant coral Count 5) -> StarShells 40, PearlsPerLevel 300.\n\n9) `Config.LevelUnlocks[16] = { \"Storm Wand and Feather Wand\", \"Lamplight charm\" }`, `[20] = { \"Feather Net and Scholar Net\" }`.",
+      "files": [
+        "src/shared/Data/Zones.luau",
+        "src/shared/Data/Glims.luau",
+        "src/shared/Data/Tools.luau",
+        "src/shared/Data/Charms.luau",
+        "src/shared/Data/Schedule.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/shared/Data/Decor.luau",
+        "src/shared/Data/Sets.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Two zone rows are added that reuse the Terraces and Flats archetypes and the Bubble and Scoop catch types; no service, controller, builder or node behaviour is edited",
+        "Both zone rectangles lie inside Config.World.SeaFloor bounds; Sunset Reef touches Coral Terraces at Z -60 and Glass Flats is reached by its ramp from Kelp Shallows at Z 112",
+        "The coral variant is added with a Look table and inserted into VariantOrder after golden; the 12 new species reference the new zones and areas",
+        "Schedule.Seasons has 6 rows and every Cosmetic and Decor id used by the new seasons exists (the title id is title_star_gatherer)",
+        "New tools and charms are trade-offs without odds fields; new sets reference existing species or use an existing Rule kind"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T47",
+      "title": "Onboarding: state-driven tutorial hints with a guide beam",
+      "description": "Read GDD 2 (First 60 seconds). The tutorial is derived from state, has no modal windows and never blocks input.\n\n1) `src/server/Services/ProgressService.luau`: handle the remote `TutorialDone` (no arguments, standard remote rules): set `profile.tutorial = true`, sync \"tutorial\".\n\n2) `src/shared/Config.luau`: `Tutorial = { Refresh = 0.5, BeamWidth = 1.2, MinCatchesToReturn = 3, FinalHintSeconds = 8, ButtonPulse = 2 }`.\n\n3) `src/client/Controllers/Tutorial.luau`: after `State.ready()`, do nothing when `State.get(\"tutorial\")` is true. Otherwise every `Refresh` seconds compute the step from state (`counts`, `bucket`, `stats`, `upgrades`, `pearls`) and show one hint bar: ScreenGui `Tutorial` (`DisplayOrder = 9`), a rounded bar centred above the bucket bar (bottom offset `Responsive.barBottom() + Config.Hud.BarSize.Y + 120`, size `Config.Responsive.HintMaxDesktop`, on touch `Config.Responsive.HintSizeTouch`), text via `Ui.hintText`, `Responsive.track`.\n- Step A (`counts.catches == 0`): text by `WorldClock.tide().Group`: Low -> \"Low tide! Walk to a shell and hold the button to scoop a Glim.\"; High -> \"High tide! Scoop the shells near the shore.\" Target: the nearest Part tagged `GlimNode` whose `ZoneId` is \"shell_flats\".\n- Step B (bucket not empty, `counts.delivered == 0`, and bucket full or `counts.catches >= MinCatchesToReturn`): \"Bring your Glims home to your cove pool.\" Target: the `Pool` of the Model tagged `CovePlot` whose `PlotIndex` equals `State.get(\"plot\")`. (While neither A nor B applies and nothing was delivered yet: \"Catch a few more Glims.\" with the Step A target.)\n- Step C (`counts.delivered > 0` and `upgrades.bucket == 0`): when `pearls >= 25` -> \"Open Cove and buy Bigger Bucket.\" and `Ui.pop` the side button named `Cove` (found in `PlayerGui.SideMenu.Buttons`) every `ButtonPulse` seconds; otherwise \"Catch more Glims to earn pearls.\" with the Step A target.\n- Step D (`upgrades.bucket >= 1`): \"The tide changes every few minutes. Watch the tide card for Spring Tide!\" for `FinalHintSeconds`, then fire `TutorialDone`, destroy the gui and stop the loop.\n- Guide beam: one `Beam` (Width0 = Width1 = `BeamWidth`, `FaceCamera = true`, colour `Ui.colors.Accent`, Transparency 0.3, default texture) between an Attachment on the character's HumanoidRootPart and an Attachment on an invisible anchored client Part moved to the target position; disabled when the step has no target or the character is missing; re-created after respawn.\n\n4) Append \"Tutorial\" to the client `ORDER`.",
+      "files": [
+        "src/server/Services/ProgressService.luau",
+        "src/client/Controllers/Tutorial.luau",
+        "src/shared/Config.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The tutorial step is computed from state keys only and adapts its first text to the current tide group",
+        "The guide beam is a client-only Beam between the character and the current target and is cleaned up when the tutorial ends",
+        "No step blocks input or opens a modal; the hint bar uses Responsive sizes and Responsive.track",
+        "TutorialDone is fired once at the end, is validated and rate limited on the server, and sets profile.tutorial",
+        "Players whose tutorial flag is true never see the tutorial"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T48",
+      "title": "Juice pass: pearl fly-in, rare glow, level-up burst, claim badges",
+      "description": "Read GDD 9 (Feedback). Small, pooled effects only.\n\n1) `src/shared/Config.luau`: `Juice = { PearlIcons = 6, PearlFlyTime = 0.6, PearlStagger = 0.05, EdgeGlowTime = 0.8, EdgeGlowTransparency = 0.55, LevelBursts = 3 }`.\n\n2) `src/client/Controllers/CatchFx.luau`:\n- On `DeliverResult`: `PearlIcons` small white circles (Frames with full `UICorner`, 18 units, created once and reused) fly from the centre of the bucket bar area to the pill (`Responsive.pillTop()` at top centre) with `Ui.tween` over `PearlFlyTime`, staggered by `PearlStagger`, then hide. Also `Fx.burst` at the pool of the local player's plot (Model tagged `CovePlot` with the matching `PlotIndex`, if streamed in) in colour #4FD0E0, 12 particles.\n- On `CatchResult` with a Rare or better species or `IsNew`: a full-screen edge glow: one Frame covering the screen in a ScreenGui created with `Ui.screen(\"EdgeGlow\", true)`, with a `UIStroke` in the rarity colour of thickness 14 (ApplyStrokeMode Border) and fully transparent background; tween the stroke Transparency from `EdgeGlowTransparency` to 1 over `EdgeGlowTime`. Created once, reused.\n- On `LevelUp`: `Fx.burst` above the local character `LevelBursts` times, 0.15 s apart, in `Ui.colors.Accent`, 14 particles each.\n\n3) New controller `src/client/Controllers/Badges.luau`: creates `Ui.badge` on the Goals side button (found by name `Goals` in `PlayerGui.SideMenu.Buttons`, wait up to 10 s) and shows it while any of these is true: a daily quest with `Progress >= Target and not Claimed`; `quests.Trio.Ready and not quests.Trio.Claimed`; the weekly quest claimable; `streak.CanClaim`; any season tier claimable (`season.Stars >= t * StarsPerTier` and not `Free[t].Claimed`, or the same for Premium when `HasPremium`). Only when `level >= Config.Unlocks.Goals`. Recompute on `State.onChanged` of `quests`, `streak`, `season`, `level`. Also create a badge on the `Cove` side button shown while `pool.Cap > 0 and pool.Pending >= pool.Cap` (clam full). Append \"Badges\" to the client `ORDER` after \"GoalsPanel\".",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Controllers/CatchFx.luau",
+        "src/client/Controllers/Badges.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Pearl icons and the edge glow are created once and reused; no instances are created per event after the first",
+        "All timings and counts come from Config.Juice",
+        "The Goals badge reflects claimable quests, trio, weekly, streak and season tiers from state and stays hidden below Config.Unlocks.Goals",
+        "The Cove badge appears only when the clam is full",
+        "No badge is ever added to the Store button",
+        "Effects tolerate the plot or character not being available (no errors)"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T49",
+      "title": "Ambience: day, night and underwater loops, zone name toasts",
+      "description": "Read GDD 11. New controller `src/client/Controllers/Ambience.luau`.\n\n1) `src/shared/Config.luau`: `Ambience = { FadeTime = 1.5, Refresh = 0.5, ZoneToastCooldown = 20 }`.\n\n2) Loops: start the three loops once with `SoundLib.loop(name)` for `ambience_shore`, `ambience_night`, `ambience_underwater` (each call may return nil when the asset id is empty: then skip that loop everywhere). Remember each returned Sound. Target volumes come from `Config.Ambience.Volumes = { ambience_shore = 0.12, ambience_night = 0.1, ambience_underwater = 0.15 }` (add it to Config). Every `Refresh` seconds decide the active bed: underwater when `TideController.isUnderwater()`, else night when `WorldClock.isNight()`, else shore; tween (`TweenService`, `FadeTime`) the active loop's Volume to its target and the others to 0. Wait 2 s after start before the first update so the fade-in of `SoundLib.loop` does not fight the tweens.\n\n3) Zone toasts: every `Refresh` seconds compute `ZoneUtil.zoneAt(root position)`; when the zone id changes to a non-nil zone that was not announced within `ZoneToastCooldown` seconds: `Toasts.show(zone.Name, \"info\")`, plus `Toasts.show(\"Reach level \" .. zone.UnlockLevel .. \" to catch here\", \"info\")` when `State.get(\"level\") < zone.UnlockLevel`.\n\n4) Stop and destroy the loops if the controller's `stop()` is called. Append \"Ambience\" to the client `ORDER`.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Controllers/Ambience.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "The controller works silently when every ambience id is empty (SoundLib.loop returns nil) and never errors on nil sounds",
+        "Exactly one bed is audible at a time with cross-fades of Config.Ambience.FadeTime; target volumes come from Config.Ambience.Volumes",
+        "Underwater has priority over night, night over day",
+        "Zone name toasts are throttled by Config.Ambience.ZoneToastCooldown and mention the unlock level for locked zones",
+        "No sound id is hardcoded; all sounds go through SoundLib"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T50",
+      "title": "Device and performance pass: gamepad navigation, layout audit, part budget",
+      "description": "Read GDD 8 (part budget), 9, 12.10.\n\n1) New controller `src/client/Controllers/GamepadNav.luau`: with `ContextActionService:BindAction` (no touch buttons): `Enum.KeyCode.ButtonB` -> `Panel.closeAll()` and `GuiService.SelectedObject = nil` (return `Enum.ContextActionResult.Pass` when no panel is open so jumping is unaffected: check `Ui.openPanelName() == \"\"`); `Enum.KeyCode.DPadLeft` -> select the first child TextButton (lowest `LayoutOrder`) of `PlayerGui.SideMenu.Buttons` with `GuiService.SelectedObject`. When any panel opens (subscribe through the `SideMenu` ScreenGui attribute `OpenPanel` changed signal) and `UserInputService.GamepadEnabled` and the last input type is a gamepad, select the first visible `TextButton` descendant of that panel's Frame (`PlayerGui[<name> .. \"Panel\"]`). Clear the selection when the panel closes.\n\n2) `src/client/Controllers/LayoutAudit.luau`: port `_reference/client/Controllers/LayoutAudit.luau` (keep its logic: it checks that GuiObjects tagged `Config.Responsive.AuditTag` do not overlap each other or the thumbstick and jump zones and warns in the output). Adjust only the requires to this project's paths and make sure it exposes `init` and `start`; keep it disabled unless `Config.Responsive.AuditEnabled`.\n\n3) Part budget: add `Config.Perf.MaxWorldParts = 1400` and `Config.Perf.BudgetCheckDelay = 15`. In `src/server/Services/WorldService.luau`, `task.delay(BudgetCheckDelay, ...)` after start: count BaseParts under the `World` folder plus the `Nodes` folder; print the count and `warn` when it exceeds `MaxWorldParts`.\n\n4) Client visual caps: in `src/client/Controllers/NodeVisuals.luau` add `Config.Visuals.MaxNodeVisuals = 40`: when more tracked nodes are in range, build visuals only for the nearest `MaxNodeVisuals` (sort by distance during the cull pass).\n\n5) Append \"GamepadNav\", \"LayoutAudit\" to the client `ORDER`.",
+      "files": [
+        "src/client/Controllers/GamepadNav.luau",
+        "src/client/Controllers/LayoutAudit.luau",
+        "src/server/Services/WorldService.luau",
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/shared/Config.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "ButtonB closes the open panel and passes the input through when no panel is open; DPadLeft focuses the side menu",
+        "Opening a panel with a gamepad selects its first visible button through GuiService.SelectedObject and closing clears the selection",
+        "LayoutAudit is ported with this project's require paths, exposes init/start and is gated by Config.Responsive.AuditEnabled",
+        "The server prints the world part count once after start and warns above Config.Perf.MaxWorldParts",
+        "NodeVisuals never keeps more than Config.Visuals.MaxNodeVisuals visuals alive, preferring the nearest nodes",
+        "All bound actions are unbound or connections disconnected if the controller is stopped; no per-frame work is added"
+      ],
+      "status": "pending"
+    }
+  ]
+}

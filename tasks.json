@@ -853,7 +853,7 @@
         "New quests use only existing Bus event names; new charms have a plus and a minus and no odds field",
         "New sets reference only existing species ids"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T45",
@@ -977,6 +977,48 @@
         "The server prints the world part count once after start and warns above Config.Perf.MaxWorldParts",
         "NodeVisuals never keeps more than Config.Visuals.MaxNodeVisuals visuals alive, preferring the nearest nodes",
         "All bound actions are unbound or connections disconnected if the controller is stopped; no per-frame work is added"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T51",
+      "title": "TelemetryService: onboarding funnel, custom events and economy events",
+      "description": "Create src/server/Services/TelemetryService.luau (module with init/start, loaded last in Main.server.luau ORDER) that reports player behaviour to Roblox Creator Analytics. All numbers and names live in a new Config.Telemetry table (Enabled = true, Currency = 'Pearls', OnboardingLevel = 5, event names, transaction names, field keys). Every AnalyticsService call goes through one local safeCall(fn) wrapper: pcall, skipped when Config.Telemetry.Enabled is false or the player is no longer in Players, never yields gameplay, never errors out.\n\nA) Profile: add `telemetry = { steps = {}, sessions = 0, firstSeen = 0 }` to src/server/ProfileTemplate.luau (DataService.deepFill adds it to old profiles). Increment sessions and set firstSeen (os.time(), only when 0) in the DataService onLoaded callback.\n\nB) Onboarding funnel via AnalyticsService:LogOnboardingFunnelStepEvent(player, step, stepName). Each step is logged ONCE per player lifetime (profile.telemetry.steps[step] = true). Steps come from Bus events (Bus.on) and onLoaded: 1 'Joined' (onLoaded), 2 'FirstCatch' (Bus 'Catch'), 3 'BucketFull' ('FullBucket'), 4 'FirstDelivery' ('Deliver'), 5 'FirstUpgrade' ('BuyUpgrade'), 6 'Level5' ('LevelUp' with ctx.Level >= Config.Telemetry.OnboardingLevel), 7 'FirstQuestClaim' ('QuestClaim'). Step list and names are Config data, not literals in logic.\n\nC) Custom events via AnalyticsService:LogCustomEvent(player, name, value, customFields). customFields is a dictionary keyed by Enum.AnalyticsCustomFieldKeys.CustomField01/02/03 with string values. Names from Config.Telemetry.Events: 'SessionStart' (value 1, CF01 = tostring(sessions)), 'CatchGlim' from Bus 'Catch' (value 1, CF01 = ctx.ZoneId, CF02 = ctx.Rarity, CF03 = if ctx.IsNew then 'new' else 'dupe'), 'Delivery' from 'Deliver' (value = ctx.Pearls, CF01 = zone of the player via ZoneUtil if cheap, else omit), 'LevelUp' (value = ctx.Level), 'QuestClaim' (value 1), 'LighthouseLit' (value 1), 'AbilityUsed' from 'Ability' (value 1, CF01 = ctx.Family), 'Splash' and 'Gift' (value 1). Only listed events are sent; unknown Bus events are ignored. Rate-limit per event name per player with Config.Telemetry.MinInterval so an event storm cannot flood the service.\n\nD) Economy via AnalyticsService:LogEconomyEvent(player, flowType, currencyType, amount, endingBalance, transactionType, itemSku): expose TelemetryService.economy(player, isSource, amount, transactionType, itemSku?) which reads the balance from DataService.get(player).pearls. Only the currency Config.Telemetry.Currency is reported (the API allows only 5 currency types per experience). In EconomyService: addPearls reports a Source using its existing `_source` argument (rename it to `source`, default 'Other'); spendPearls gets a new optional third argument `reason: string?` (default 'Other') and reports a Sink after a successful spend. Update every existing caller of spendPearls to pass its reason (grep src/server for spendPearls; use the system name, e.g. 'Upgrade', 'Decor', 'Cosmetic', 'Loadout').\n\nE) No client input is trusted here: this task adds no remote. Telemetry must never change gameplay values or grant anything.",
+      "files": [
+        "src/server/Services/TelemetryService.luau",
+        "src/shared/Config.luau",
+        "src/server/ProfileTemplate.luau",
+        "src/server/Main.server.luau",
+        "src/server/Services/EconomyService.luau"
+      ],
+      "acceptance": [
+        "Every AnalyticsService call is inside pcall and skipped when Config.Telemetry.Enabled is false; no analytics call can raise or yield into gameplay code",
+        "The seven onboarding steps are logged at most once per player lifetime using profile.telemetry.steps, and step numbers and names come from Config.Telemetry",
+        "Only the custom events listed in Config.Telemetry.Events are sent, each with the documented value and custom fields, and per-event rate limiting is applied",
+        "EconomyService reports Source events from addPearls and Sink events from spendPearls with a reason, only for Config.Telemetry.Currency, with the balance after the transaction",
+        "All existing callers of spendPearls pass a reason string and nothing else about their behaviour changes",
+        "ProfileTemplate has the telemetry table and TelemetryService is last in the ORDER list of Main.server.luau",
+        "No numeric tuning value or event name literal is inlined in logic: all are read from Config.Telemetry"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T52",
+      "title": "Panel and store funnel telemetry",
+      "description": "Add client-originated but server-validated panel telemetry and the store funnel. 1) Remotes.luau: add the RemoteEvent 'PanelEvent' (client to server, payload: one string panel name). 2) src/client/Lib/Panel.luau: when a panel opens (same place the onOpen callbacks run) fire Remotes.event('PanelEvent'):FireServer(panelName) using the panel's existing name; no more than once per open, and never inside a loop. 3) TelemetryService: handle PanelEvent with full validation (typeof string, length <= Config.Telemetry.MaxNameLength, must be in the whitelist Config.Telemetry.Panels, RateLimit.check per player) and log LogCustomEvent(player, Config.Telemetry.Events.PanelOpen, 1, {CF01 = panel}). Unknown names are dropped silently. 4) Store funnel via AnalyticsService:LogFunnelStepEvent(player, funnelName, funnelSessionId, step, stepName): funnel name 'Store' (Config), steps 1 'Opened' (PanelEvent for the Store panel; also creates a new funnel session id with HttpService:GenerateGUID(false) kept per player and replaced on each Opened), 2 'PromptShown' (expose TelemetryService.storePrompt(player, sku) and call it from MonetizationService right before every pass or product prompt), 3 'Purchased' (expose TelemetryService.storePurchased(player, sku) and call it from MonetizationService where a product receipt is granted and where PromptGamePassPurchaseFinished reports wasPurchased = true). Steps 2 and 3 without an open session id create a session on the fly. The itemSku goes in customFields CF01. Per-player funnel state is cleaned on Players.PlayerRemoving. 5) Economy: when a product or pass purchase is granted, also log TelemetryService.economy as a Source with transactionType Config.Telemetry.Tx.IAP and itemSku = the store key, only when it grants pearls; do not change what any purchase grants.",
+      "files": [
+        "src/shared/Remotes.luau",
+        "src/client/Lib/Panel.luau",
+        "src/server/Services/TelemetryService.luau",
+        "src/server/Services/MonetizationService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "PanelEvent is validated for type, length and whitelist, rate limited, and unknown panel names never reach AnalyticsService",
+        "The client fires PanelEvent once per panel open and has no other telemetry code",
+        "The Store funnel logs steps 1 to 3 with a per-open funnel session id and cleans per-player state on PlayerRemoving",
+        "MonetizationService only calls TelemetryService.storePrompt and storePurchased; no purchase behaviour, price or reward changes",
+        "No panel names, funnel names or step numbers are inlined in logic: they come from Config.Telemetry"
       ],
       "status": "pending"
     }
