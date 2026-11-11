@@ -112,4 +112,62 @@ ZoneBuilder.register("Kelp", function(zone: ZoneRow, folder: Folder)
 	end
 end)
 
+-- Terraces: a grid of collidable mesas centred in zone.Rect, standing on the first area's floor.
+-- height = level * Step, level in 1..Levels along the diagonal index d = ix + iz.
+-- NOTE (for the planner): the spec formula level = (d % Levels) + 1 wraps from Levels back to 1
+-- between neighbours, a (Levels - 1) * Step drop (15 studs with Levels 4, Step 5) that breaks
+-- GDD 8 "neighbours differ by one step so every mesa is reachable by normal jumps". The closest
+-- correct pattern is used instead: a ping-pong over the same range, period 2 * (Levels - 1),
+-- level = 1 + min(d % period, period - d % period) -> 1,2,3,4,3,2,1,... It matches the spec
+-- formula for d < Levels, keeps heights Step..Levels*Step, and every neighbour differs by
+-- exactly one Step. Please confirm or amend the GDD formula.
+-- Coral clusters sit on mesa tops where (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery == 0.
+ZoneBuilder.register("Terraces", function(zone: ZoneRow, folder: Folder)
+	local area = zone.Areas[1]
+	local slab: any = nil
+	for _, piece in zone.Pieces do
+		if piece.Kind == "Slab" then
+			slab = piece
+			break
+		end
+	end
+	if not area or not slab then
+		return
+	end
+	local params = zone.Params
+	local cell, mesa, step, levels = params.Cell, params.Mesa, params.Step, params.Levels
+	if not (cell and mesa and step and levels) or cell <= 0 or levels <= 0 then
+		warn(`[ZoneBuilder] {zone.Id}: Terraces params incomplete, skipped`)
+		return
+	end
+	local W = Config.World
+	local rect = zone.Rect
+	local cols = math.floor((rect.MaxX - rect.MinX) / cell)
+	-- NOTE: GDD 8 describes a 5 x 4 grid, but the task formula on the coral_terraces Rect
+	-- (200 x 172, Cell 34) yields 5 x 5; the formula is followed so the grid stays data-driven.
+	local rows = math.floor((rect.MaxZ - rect.MinZ) / cell)
+	local startX = (rect.MinX + rect.MaxX) / 2 - cols * cell / 2 + cell / 2
+	local startZ = (rect.MinZ + rect.MaxZ) / 2 - rows * cell / 2 + cell / 2
+	local style = Geometry.style(slab.Material, slab.Color, slab.Variant)
+	local floorY = area.Y
+	local period = 2 * (levels - 1)
+
+	for ix = 0, cols - 1 do
+		for iz = 0, rows - 1 do
+			local level = 1
+			if period > 0 then
+				local t = (ix + iz) % period
+				level = 1 + math.min(t, period - t)
+			end
+			local h = level * step
+			local x = startX + ix * cell
+			local z = startZ + iz * cell
+			Geometry.block(Vector3.new(mesa, h, mesa), CFrame.new(x, floorY + h / 2, z), style, folder, true)
+			if (ix + W.TerracesCoralRowStride * iz) % W.TerracesCoralEvery == 0 then
+				Props.coral(Vector3.new(x, floorY + h, z), W.TerracesCoralScale, folder)
+			end
+		end
+	end
+end)
+
 return ZoneBuilder

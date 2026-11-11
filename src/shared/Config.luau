@@ -184,6 +184,11 @@ local Config = {
 		-- Kelp decorator scale ranges (stalks and rocks inside the zone's first area).
 		KelpStalkScale = { Min = 0.8, Max = 1.3 },
 		KelpRockScale = { Min = 0.5, Max = 1 },
+		-- Terraces decorator: coral cluster scale on mesa tops; coral goes on mesas where
+		-- (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery == 0.
+		TerracesCoralScale = 0.7,
+		TerracesCoralEvery = 3,
+		TerracesCoralRowStride = 2,
 		Lighthouse = {
 			Position = Vector3.new(-84, 6, 20),
 			Size = Vector3.new(16, 46, 16),
@@ -415,6 +420,9 @@ local Config = {
 	-- they must stay before the node darts; SafeDistance: min studs from every player for the new point;
 	-- PromptDistance: prompt MaxActivationDistance (studs).
 	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9 },
+	-- Rising Bubble nodes (GDD 3.4, Coral Terraces). RiseSpeed: studs/s; TopY: world Y where the bubble pops;
+	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
+	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1 },
 	-- Abilities per tool family (GDD 3.7), scaled by CatchService.toolMods. Seconds, studs, studs/s, walk speed.
 	Abilities = {
 		Net = { Id = "Dash", Name = "Dash", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 },

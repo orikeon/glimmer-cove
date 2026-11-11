@@ -162,6 +162,17 @@ local Species: { Species } = {
 	sp("glowmoss", "Glowmoss", "Blob", "Uncommon", { "grove" }, "Any", "Night", "#9BFF6B", "#1F4A3A", "kelp_shallows"),
 	sp("lantern_fin", "Lantern Fin", "Fin", "Epic", { "grove" }, "Any", "Night", "#23406B", "#FFD86B", "kelp_shallows"),
 	sp("kelp_elder", "Kelp Elder", "Shell", "Legendary", { "grove" }, "High", "Any", "#1F5C45", "#B6FFDF", "kelp_shallows"),
+	-- Coral Terraces (GDD 7.1)
+	sp("bubblet", "Bubblet", "Blob", "Common", { "terraces" }, "Any", "Any", "#FF9EC4", "#FFFFFF", "coral_terraces"),
+	sp("coral_puff", "Coral Puff", "Puff", "Common", { "terraces" }, "Any", "Any", "#FF8FA3", "#FFB067", "coral_terraces"),
+	sp("polyp", "Polyp", "Star", "Uncommon", { "terraces" }, "Any", "Any", "#FFB067", "#FF6B5E", "coral_terraces"),
+	sp("reef_hopper", "Reef Hopper", "Fin", "Uncommon", { "terraces" }, "Any", "Day", "#5CB8FF", "#FFE45C", "coral_terraces"),
+	sp("rosy_shell", "Rosy Shell", "Shell", "Rare", { "terraces" }, "Any", "Any", "#FF7BA8", "#FFF4F8", "coral_terraces"),
+	sp("sky_jelly", "Sky Jelly", "Blob", "Rare", { "terraces" }, "High", "Any", "#8CCBFF", "#FFFFFF", "coral_terraces"),
+	sp("anemone_dancer", "Anemone Dancer", "Star", "Epic", { "terraces" }, "Any", "Day", "#C77DFF", "#FF9EC4", "coral_terraces"),
+	sp("neon_polyp", "Neon Polyp", "Star", "Rare", { "terraces" }, "Any", "Night", "#FF5CF0", "#5CFFF0", "coral_terraces"),
+	sp("aurora_jelly", "Aurora Jelly", "Blob", "Epic", { "terraces" }, "Any", "Night", "#5CFFB8", "#C77DFF", "coral_terraces"),
+	sp("coral_crown", "Coral Crown", "Star", "Legendary", { "terraces" }, "Any", "Any", "#FF6B5E", "#FFC53D", "coral_terraces"),
 }
 
 local ById: { [string]: Species } = {}

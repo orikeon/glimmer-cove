@@ -58,6 +58,7 @@ end
 local SAND_DRY = hex("#F4D9A0")
 local SAND_WET = hex("#D9B77E")
 local KELP_FLOOR = hex("#6FA37A")
+local CORAL_STONE = hex("#F2B8A8")
 
 local Zones: { Zone } = {
 	{
@@ -202,6 +203,61 @@ local Zones: { Zone } = {
 		},
 		Areas = {
 			{ Id = "grove", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 6, High = 16 } },
+		},
+	},
+	{
+		Id = "coral_terraces",
+		Name = "Coral Terraces",
+		Order = 3,
+		UnlockLevel = 7,
+		CatchType = "Bubble",
+		Family = "Wand",
+		Archetype = "Terraces",
+		Rect = { MinX = -320, MaxX = -120, MinZ = -60, MaxZ = 112 },
+		XpMult = 2.4,
+		PearlMult = 2.4,
+		Respawn = 6,
+		Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 7 },
+		Pieces = {
+			-- Coral stone floor slab
+			{
+				Kind = "Slab",
+				MinX = -320,
+				MaxX = -120,
+				MinZ = -60,
+				MaxZ = 112,
+				Top = 2,
+				Bottom = -10,
+				Material = "Limestone",
+				Color = CORAL_STONE,
+				Variant = "coral_stone",
+			},
+			-- Filler beside the island (no trench)
+			{
+				Kind = "Slab",
+				MinX = -120,
+				MaxX = -110,
+				MinZ = -60,
+				MaxZ = 62,
+				Top = 2,
+				Bottom = -10,
+				Material = "Limestone",
+				Color = CORAL_STONE,
+				Variant = "coral_stone",
+			},
+			-- Ramp from the island west edge
+			{
+				Kind = "Ramp",
+				From = Vector3.new(-110, 6, 0),
+				To = Vector3.new(-120, 2, 0),
+				Width = 80,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
+		},
+		Areas = {
+			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
 		},
 	},
 }
