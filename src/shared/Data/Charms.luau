@@ -46,6 +46,13 @@ local Charms: { Charm } = {
 		Mods = { NightXpMult = 1.25, SpeedAdd = -1 } },
 	{ Id = "charm_hoarder", Name = "Hoarder", Level = 8, Price = 800, Line = "+5 bucket, -15% XP",
 		Mods = { BucketAdd = 5, XpMult = 0.85 } },
+	-- Content wave 3 (GDD 14)
+	{ Id = "charm_explorer", Name = "Explorer", Level = 12, Price = 1500, Line = "+4 speed, -15% pool pearls",
+		Mods = { SpeedAdd = 4, PoolMult = 0.85 } },
+	{ Id = "charm_gardener", Name = "Pool Gardener", Level = 14, Price = 2000, Line = "+35% pool pearls, -15% XP",
+		Mods = { PoolMult = 1.35, XpMult = 0.85 } },
+	{ Id = "charm_lamplight", Name = "Lamplight", Level = 16, Price = 2500, Line = "x3 lighthouse points, -2 bucket",
+		Mods = { LighthouseMult = 3, BucketAdd = -2 } },
 }
 
 return Charms

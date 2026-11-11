@@ -571,6 +571,8 @@ local Config = {
 		[9] = { "Loadout presets (2)" },
 		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
 		[13] = { "Echo Bell and Quick Bell" },
+		[16] = { "Storm Wand and Feather Wand", "Lamplight charm" },
+		[20] = { "Feather Net and Scholar Net" },
 	} :: { [number]: { string } },
 	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
 	LevelRewards = {

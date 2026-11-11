@@ -53,6 +53,19 @@ local Tools: { Tool } = {
 	{ Id = "bell_quick", Family = "Bell", Name = "Quick Bell", Level = 13, Price = 2500,
 		Line = "Fast recharge, smaller Chime, 10% more release pearls.",
 		Mods = { CooldownMult = 0.6, RadiusMult = 0.75, PearlMult = 1.1 } },
+	-- Content wave 3 (GDD 14)
+	{ Id = "net_feather", Family = "Net", Name = "Feather Net", Level = 20, Price = 6000,
+		Line = "Very fast scoops, 15% less XP.",
+		Mods = { HoldMult = 0.5, XpMult = 0.85 } },
+	{ Id = "net_scholar", Family = "Net", Name = "Scholar Net", Level = 20, Price = 6000,
+		Line = "25% more XP, slower scoops.",
+		Mods = { XpMult = 1.25, HoldMult = 1.25 } },
+	{ Id = "wand_storm", Family = "Wand", Name = "Storm Wand", Level = 16, Price = 4000,
+		Line = "Huge Updraft, slow recharge.",
+		Mods = { PowerMult = 1.5, CooldownMult = 1.6 } },
+	{ Id = "wand_feather", Family = "Wand", Name = "Feather Wand", Level = 16, Price = 4000,
+		Line = "Rapid small Updrafts.",
+		Mods = { CooldownMult = 0.5, PowerMult = 0.7 } },
 }
 
 return Tools

@@ -89,10 +89,18 @@ local Variants: { [string]: Variant } = {
 		PearlMult = 3,
 		Look = { Body = hex("#FFC53D"), Reflectance = 0.35, Accent = hex("#FFF1A8") },
 	},
+	-- Content wave 3 (GDD 14)
+	coral = {
+		Id = "coral",
+		Name = "Coral",
+		Chance = 1 / 60,
+		PearlMult = 2,
+		Look = { Body = hex("#FF8FA3"), Accent = hex("#FFFFFF") },
+	},
 }
 
 -- Roll order; "@season" stands for the current season row's Variant (Data/Schedule).
-local VariantOrder: { string } = { "golden", "@season", "moonlit", "pearly" }
+local VariantOrder: { string } = { "golden", "coral", "@season", "moonlit", "pearly" }
 
 local Traits: { [string]: Trait } = {
 	Blob = { Id = "Pearler", Line = "+30% pearls", PoolFactor = 1.3 },
@@ -193,6 +201,20 @@ local Species: { Species } = {
 	sp("firefly_puff", "Firefly Puff", "Puff", "Rare", { "maze" }, "Any", "Night", "#2B3A1F", "#E8FF6B", "mangrove_maze"),
 	sp("old_rootback", "Old Rootback", "Shell", "Epic", { "maze" }, "Low", "Any", "#5E4A32", "#9BFF6B", "mangrove_maze"),
 	sp("maze_spirit", "Maze Spirit", "Star", "Legendary", { "maze" }, "Any", "Night", "#1F5C45", "#B6FFDF", "mangrove_maze"),
+	-- Content wave 3: Sunset Reef (GDD 14)
+	sp("ember_bubblet", "Ember Bubblet", "Blob", "Common", { "reef" }, "Any", "Any", "#FFB067", "#FF6B5E", "sunset_reef"),
+	sp("dusk_puff", "Dusk Puff", "Puff", "Common", { "reef" }, "Any", "Any", "#FF9E5E", "#C77DFF", "sunset_reef"),
+	sp("flare_fin", "Flare Fin", "Fin", "Uncommon", { "reef" }, "Any", "Day", "#FF6B5E", "#FFE45C", "sunset_reef"),
+	sp("afterglow_star", "Afterglow Star", "Star", "Rare", { "reef" }, "Any", "Night", "#FF5C8A", "#FFD86B", "sunset_reef"),
+	sp("sun_shell", "Sun Shell", "Shell", "Epic", { "reef" }, "High", "Any", "#FFC53D", "#FF8A3D", "sunset_reef"),
+	sp("sunset_sovereign", "Sunset Sovereign", "Fin", "Legendary", { "reef" }, "Any", "Day", "#FF8A3D", "#FFF1A8", "sunset_reef"),
+	-- Content wave 3: Glass Flats (GDD 14)
+	sp("glass_pip", "Glass Pip", "Blob", "Common", { "glass" }, "Low", "Any", "#CFF5FF", "#8CCBFF", "glass_flats"),
+	sp("mirror_shell", "Mirror Shell", "Shell", "Uncommon", { "glass" }, "Low", "Any", "#E8F6FF", "#5CB8FF", "glass_flats"),
+	sp("frost_puff", "Frost Puff", "Puff", "Uncommon", { "glass" }, "High", "Any", "#FFFFFF", "#BFD9FF", "glass_flats"),
+	sp("prism_star", "Prism Star", "Star", "Rare", { "glass" }, "Low", "Day", "#C77DFF", "#5CFFF0", "glass_flats"),
+	sp("crystal_fin", "Crystal Fin", "Fin", "Epic", { "glass" }, "Any", "Night", "#8CCBFF", "#FFFFFF", "glass_flats"),
+	sp("glass_emperor", "Glass Emperor", "Shell", "Legendary", { "glass" }, "Low", "Any", "#BFEFFF", "#FFC53D", "glass_flats"),
 }
 
 local ById: { [string]: Species } = {}

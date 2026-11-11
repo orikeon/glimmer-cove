@@ -77,6 +77,16 @@ local Decor: { Row } = {
 	reward("moon_lantern", "Moon Lantern", "Lantern", "#23406B", "#BFD9FF", "Pearl Moon premium"),
 	reward("moon_bench", "Moon Bench", "Bench", "#BFD9FF", "#FFF4F8", "Pearl Moon premium"),
 	reward("moon_fountain", "Moon Fountain", "Fountain", "#BFD9FF", "#FFF4F8", "Pearl Moon premium"),
+	reward("fair_flag", "Fair Flag", "Flag", "#FFF6E5", "#2FB8A6", "Tide Fair"),
+	reward("fair_arch", "Fair Arch", "Arch", "#2FB8A6", "#FFE45C", "Tide Fair"),
+	reward("fair_lantern", "Fair Lantern", "Lantern", "#B9814F", "#FFE45C", "Tide Fair premium"),
+	reward("fair_palm", "Fair Palm", "Palm", "#B9814F", "#2FB8A6", "Tide Fair premium"),
+	reward("fair_fountain", "Fair Fountain", "Fountain", "#2FB8A6", "#FFE45C", "Tide Fair premium"),
+	reward("harvest_flag", "Harvest Flag", "Flag", "#FFF6E5", "#FFC53D", "Star Harvest"),
+	reward("harvest_arch", "Harvest Arch", "Arch", "#FFC53D", "#C77DFF", "Star Harvest"),
+	reward("harvest_lantern", "Harvest Lantern", "Lantern", "#B9814F", "#FFC53D", "Star Harvest premium"),
+	reward("harvest_bench", "Harvest Bench", "Bench", "#FFC53D", "#C77DFF", "Star Harvest premium"),
+	reward("harvest_fountain", "Harvest Fountain", "Fountain", "#FFC53D", "#C77DFF", "Star Harvest premium"),
 }
 
 return Decor

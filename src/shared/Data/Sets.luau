@@ -103,6 +103,25 @@ local Sets: { Set } = {
 		Rule = { Kind = "Rarity", Rarity = "Legendary", Count = 3 },
 		Rewards = { { Kind = "Cosmetic", Id = "title_legend" }, { Kind = "Decor", Id = "fountain_gold" } },
 	},
+	-- Content wave 3 (GDD 14)
+	{
+		Id = "set_sunset_reef",
+		Name = "Reef at Dusk",
+		Members = { "ember_bubblet", "dusk_puff", "flare_fin", "afterglow_star", "sun_shell", "sunset_sovereign" },
+		Rewards = { { Kind = "StarShells", Amount = 50 } },
+	},
+	{
+		Id = "set_glass_flats",
+		Name = "Glass Menagerie",
+		Members = { "glass_pip", "mirror_shell", "frost_puff", "prism_star", "crystal_fin", "glass_emperor" },
+		Rewards = { { Kind = "StarShells", Amount = 60 } },
+	},
+	{
+		Id = "set_coral_five",
+		Name = "Coral Five",
+		Rule = { Kind = "Variant", Variant = "coral", Count = 5 },
+		Rewards = { { Kind = "StarShells", Amount = 40 }, { Kind = "PearlsPerLevel", Amount = 300 } },
+	},
 }
 
 return Sets

@@ -68,6 +68,10 @@ local carnivalColor = Color3.fromHex("#FF8FA3")
 local carnivalColor2 = Color3.fromHex("#5CFFF0")
 local pearlMoonColor = Color3.fromHex("#BFD9FF")
 local pearlMoonColor2 = Color3.fromHex("#FFF4F8")
+local tideFairColor = Color3.fromHex("#2FB8A6")
+local tideFairColor2 = Color3.fromHex("#FFE45C")
+local starHarvestColor = Color3.fromHex("#FFC53D")
+local starHarvestColor2 = Color3.fromHex("#C77DFF")
 
 local Seasons: { Season } = {
 	{
@@ -220,6 +224,83 @@ local Seasons: { Season } = {
 			pearls(150),
 			cosmetic("title_pearl_guardian"),
 			decor("moon_fountain"),
+		},
+	},
+	-- Content wave 3 (GDD 14)
+	{
+		Id = "tide_fair",
+		Name = "Tide Fair",
+		Color = tideFairColor,
+		Color2 = tideFairColor2,
+		Variant = {
+			Id = "fair",
+			Name = "Fairground",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = tideFairColor, Accent = tideFairColor2 },
+		},
+		Mods = { Xp = 1.1 },
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_fair"),
+			pearls(60),
+			decor("fair_flag"),
+			shells(15),
+			cosmetic("title_fairgoer"),
+			pearls(100),
+			shells(25),
+			decor("fair_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_fair"),
+			shells(20),
+			decor("fair_lantern"),
+			pearls(80),
+			cosmetic("trail_fair_gold"),
+			shells(30),
+			decor("fair_palm"),
+			pearls(150),
+			cosmetic("title_ringmaster"),
+			decor("fair_fountain"),
+		},
+	},
+	{
+		Id = "star_harvest",
+		Name = "Star Harvest",
+		Color = starHarvestColor,
+		Color2 = starHarvestColor2,
+		Variant = {
+			Id = "harvest",
+			Name = "Harvest",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = starHarvestColor, Accent = starHarvestColor2 },
+		},
+		Mods = { ArchetypeWeight = { Star = 2 } },
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_harvest"),
+			pearls(60),
+			decor("harvest_flag"),
+			shells(15),
+			cosmetic("title_harvester"),
+			pearls(100),
+			shells(25),
+			decor("harvest_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_harvest"),
+			shells(20),
+			decor("harvest_lantern"),
+			pearls(80),
+			cosmetic("trail_harvest_gold"),
+			shells(30),
+			decor("harvest_bench"),
+			pearls(150),
+			cosmetic("title_star_gatherer"),
+			decor("harvest_fountain"),
 		},
 	},
 }

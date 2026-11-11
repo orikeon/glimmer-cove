@@ -61,6 +61,8 @@ local SAND_WET = hex("#D9B77E")
 local KELP_FLOOR = hex("#6FA37A")
 local CORAL_STONE = hex("#F2B8A8")
 local MANGROVE_FLOOR = hex("#7A9A6A")
+local SUNSET_STONE = hex("#F2A58C")
+local GLASS_SAND = hex("#CFE8F2")
 
 local Zones: { Zone } = {
 	{
@@ -293,6 +295,83 @@ local Zones: { Zone } = {
 		},
 		Areas = {
 			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 14, High = 10 } },
+		},
+	},
+	-- Content wave 3 (GDD 14): reuses the Terraces archetype north of Coral Terraces.
+	{
+		Id = "sunset_reef",
+		Name = "Sunset Reef",
+		Order = 5,
+		UnlockLevel = 16,
+		CatchType = "Bubble",
+		Family = "Wand",
+		Archetype = "Terraces",
+		Rect = { MinX = -320, MaxX = -120, MinZ = -186, MaxZ = -60 },
+		XpMult = 5,
+		PearlMult = 5,
+		Respawn = 6,
+		Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 13 },
+		Pieces = {
+			-- Reef floor slab; touches the north edge of Coral Terraces at Z -60 (same Top, no ramp)
+			{
+				Kind = "Slab",
+				MinX = -320,
+				MaxX = -110,
+				MinZ = -186,
+				MaxZ = -60,
+				Top = 2,
+				Bottom = -10,
+				Material = "Limestone",
+				Color = SUNSET_STONE,
+				Variant = "coral_stone",
+			},
+		},
+		Areas = {
+			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 12 } },
+		},
+	},
+	-- Content wave 3 (GDD 14): reuses the Flats archetype south of Kelp Shallows.
+	{
+		Id = "glass_flats",
+		Name = "Glass Flats",
+		Order = 6,
+		UnlockLevel = 20,
+		CatchType = "Scoop",
+		Family = "Net",
+		Archetype = "Flats",
+		Rect = { MinX = 120, MaxX = 320, MinZ = 112, MaxZ = 290 },
+		XpMult = 7,
+		PearlMult = 7,
+		Respawn = 5,
+		GlowChance = 0.1,
+		Params = { Rocks = 18, Seed = 31 },
+		Pieces = {
+			-- Ramp down from the south edge of Kelp Shallows
+			{
+				Kind = "Ramp",
+				From = Vector3.new(220, 2, 112),
+				To = Vector3.new(220, -2, 124),
+				Width = 200,
+				Material = "Sand",
+				Color = GLASS_SAND,
+				Variant = "sand_wet",
+			},
+			-- Glass flats slab
+			{
+				Kind = "Slab",
+				MinX = 120,
+				MaxX = 320,
+				MinZ = 124,
+				MaxZ = 290,
+				Top = -2,
+				Bottom = -10,
+				Material = "Sand",
+				Color = GLASS_SAND,
+				Variant = "sand_wet",
+			},
+		},
+		Areas = {
+			{ Id = "glass", MinX = 126, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } },
 		},
 	},
 }
