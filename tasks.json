@@ -755,7 +755,7 @@
         "The reward kind Decor is registered with EconomyService",
         "The Decor tab shows 8 slots with level locks, a picker of owned items and a shop list with exact prices or source text"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T40",
