@@ -875,7 +875,7 @@
         "New tools are trade-offs (at least one mod above and one below neutral) and contain no odds field",
         "The new set, quests and decor rows follow the existing row shapes and reference existing ids and Bus events"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T46",
