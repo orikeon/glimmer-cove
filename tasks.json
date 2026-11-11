@@ -698,7 +698,7 @@
         "The Mastery tab shows rank, progress to the next threshold, next reward and the passive bonus for each track in Config.Mastery.Order",
         "The Journal side button shows a badge while a set is claimable"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T37",
