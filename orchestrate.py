@@ -338,8 +338,16 @@ def run_task(task: dict, escalate: bool) -> bool:
     return False
 
 
-def stage_build(max_tasks: int | None, escalate: bool, auto_push: bool = True) -> None:
+def stage_build(max_tasks: int | None, escalate: bool, auto_push: bool = True, allow_dirty: bool = False) -> None:
     ensure_git()
+    if not allow_dirty:
+        # Every round does `git add -A`, so stray files would land in the task diff and the reviewer rejects the task.
+        dirty = [ln for ln in git("status", "--porcelain").splitlines() if ln[3:].strip() != "tasks.json"]
+        if dirty:
+            sys.exit("Uncommitted changes would be swept into the next task's diff:\n  " + "\n  ".join(dirty[:20])
+                     + ("\n  ..." if len(dirty) > 20 else "")
+                     + "\nCommit them first (git add -A && git commit -m \"chore: tooling\" && git push), "
+                       "or `git restore` / `git clean` them, or pass --allow-dirty.")
     done_this_run = 0
     while True:
         tasks = load_tasks()
@@ -809,6 +817,7 @@ def main() -> None:
     ap.add_argument("--brief-only", action="store_true", help="(polish) add ONLY the tasks for --brief, no general polish")
     ap.add_argument("--max-tasks", type=int, default=None)
     ap.add_argument("--no-escalate", action="store_true")
+    ap.add_argument("--allow-dirty", action="store_true", help="(build) skip the clean-working-tree check")
     ap.add_argument("--no-push", action="store_true", help="do not git push after each task")
     ap.add_argument("--max-meshes", type=int, default=8)
     ap.add_argument("--redo", nargs="+", default=None, help="(materials/meshes/sounds) regenerate these even if they already have data")
@@ -853,7 +862,7 @@ def main() -> None:
     if a.command == "polish":
         stage_polish(a.brief, a.brief_only)
     if a.command in ("run", "build"):
-        stage_build(a.max_tasks, escalate=not a.no_escalate, auto_push=not a.no_push)
+        stage_build(a.max_tasks, escalate=not a.no_escalate, auto_push=not a.no_push, allow_dirty=a.allow_dirty)
 
 
 if __name__ == "__main__":
