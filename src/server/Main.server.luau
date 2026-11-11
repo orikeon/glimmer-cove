@@ -20,6 +20,7 @@ local ORDER: { string } = {
 	"CoveService",
 	"LightingService",
 	"UpgradeService",
+	"LighthouseService",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

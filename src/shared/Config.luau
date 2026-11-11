@@ -311,6 +311,15 @@ local Config = {
 	Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 },
 	Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10 },
 	Glow = { XpMult = 2, PearlMult = 2, Duration = 180 },
+	-- Co-op lighthouse (GDD 3.8): Goal = BaseGoal + PerPlayer * players; Rewards go to every contributor of a fill.
+	-- BannerColor/BannerDuration: the "lit" banner; TickInterval: seconds between Tide Haul phase checks.
+	Lighthouse = {
+		BaseGoal = 40, PerPlayer = 15,
+		Rewards = { { Kind = "Stars", Amount = 3 }, { Kind = "PearlsPerLevel", Amount = 20 } },
+		BannerColor = hex("#FFD86B"), BannerDuration = 6, TickInterval = 1,
+	},
+	-- Tide Haul (GDD 3.8): top hauler with at least MinCatches gets TopStars, everyone else with MinCatches gets Stars.
+	Haul = { MinCatches = 3, TopStars = 2, Stars = 1 },
 
 	-- Lighting (GDD 10). Technology is a place property and is never set by script.
 	Lighting = {
