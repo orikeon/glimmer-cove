@@ -14,6 +14,7 @@ local Tools = require(Data:WaitForChild("Tools"))
 local Charms = require(Data:WaitForChild("Charms"))
 local Mastery = require(Data:WaitForChild("Mastery"))
 local Sets = require(Data:WaitForChild("Sets"))
+local Cosmetics = require(Data:WaitForChild("Cosmetics"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -125,6 +126,10 @@ local Config = {
 		-- press during which an equip/ownership change plays ui_confirm.
 		GearSectionHeight = 34, GearChipHeight = 52, GearChipGap = 6, GearNoteHeight = 30,
 		GearButtonWidth = 140, GearSmallButtonWidth = 96, GearConfirmWindow = 3,
+		-- Style tab: colour swatch size and outline thickness, header height, grey "From:" label colour,
+		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
+		GearSwatchSize = 28, GearSwatchStroke = 1, GearHeaderHeight = 34, GearFromColor = hex("#8A97A6"),
+		GearFromButtons = 2, GearStyleNameFrac = 0.55,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
@@ -529,12 +534,18 @@ local Config = {
 		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
 	} :: { [number]: { string } },
 	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
-	LevelRewards = {} :: { [number]: { { [string]: any } } },
-	-- Cosmetic rows (GDD 5.6): { Id, Slot, Name, Color, Color2?, Text?, Price? }. Rows without Price are reward-only.
-	-- NOTE: only rows already used by granted rewards are listed; the cosmetics task fills the full v1 list.
-	Cosmetics = {
-		{ Id = "title_regular", Slot = "Title", Name = "Regular", Color = hex("#FFE9A8"), Text = "Regular" },
-	} :: { { [string]: any } },
+	LevelRewards = {
+		[10] = { { Kind = "Cosmetic", Id = "title_tidewalker" } },
+	} :: { [number]: { { [string]: any } } },
+	-- Cosmetic rows (GDD 5.6): { Id, Slot, Name, Color, Color2?, Price?, Source }. Rows without Price are reward-only.
+	Cosmetics = (Cosmetics :: any) :: { { [string]: any } },
+	-- Look of equipped cosmetics on the character (GDD 5.6).
+	CosmeticLook = { TitleOffset = 2.4, TitleMaxDistance = 80, TrailLifetime = 0.6, TrailHalfHeight = 0.9,
+		TitleWidth = 200, TitleHeight = 36, TrailBackOffset = 0.6, TrailLightEmission = 0.3,
+		TitleStrokeThickness = 2, HeadWait = 10, RootWait = 10 },
+	-- BuyCosmetic/EquipCosmetic: min seconds between calls per player; valid slot names; failure toast.
+	CosmeticRules = { RateInterval = 0.25, Slots = { "Title", "Trail", "Bubble" } :: { string },
+		NoShellsText = "Not enough Star Shells" },
 }
 
 return Config

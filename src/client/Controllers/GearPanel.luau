@@ -1,7 +1,7 @@
 --!strict
 -- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (sidegrades per family), Charms tab (two global slots) and
--- Presets tab. Display only: the server owns ownership, equips and presets; buttons fire BuyGear, EquipGear,
--- SavePreset and ApplyPreset. A later task adds the Style tab via GearPanel.panel.
+-- Presets tab and Style tab (GDD 5.6: titles, trails, bubbles). Display only: the server owns ownership, equips
+-- and presets; buttons fire BuyGear, EquipGear, SavePreset, ApplyPreset, BuyCosmetic and EquipCosmetic.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -19,19 +19,24 @@ local State = require(script.Parent:WaitForChild("State"))
 
 type ToolRow = { Id: string, Family: string, Name: string, Level: number, Price: number, Line: string }
 type CharmRow = { Id: string, Name: string, Level: number, Price: number, Line: string }
+type CosmeticRow = { Id: string, Slot: string, Name: string, Color: Color3, Color2: Color3?, Price: number?, Source: string }
 
 local P = Config.Panel
 local TOOLS_TAB = "Tools"
 local CHARMS_TAB = "Charms"
 local PRESETS_TAB = "Presets"
+local STYLE_TAB = "Style"
+local STYLE_SLOTS: { string } = Config.CosmeticRules.Slots
+local NONE_TEXT = "None"
 local KIND_TOOL = "Tool"
 local KIND_CHARM = "Charm"
 local EMPTY_TEXT = "Empty"
 local CHARM_NOTE = "Every charm has a plus and a minus. Pick what fits your trip."
-local STATE_KEYS: { string } = { "tools", "charms", "presets", "stats", "level", "pearls" }
+local STATE_KEYS: { string } = { "tools", "charms", "presets", "stats", "level", "pearls", "cosmetics", "shells" }
 
 local TOOLS = (Config.Tools :: any) :: { ToolRow }
 local CHARMS = (Config.Charms :: any) :: { CharmRow }
+local COSMETICS = (Config.Cosmetics :: any) :: { CosmeticRow }
 local FAMILIES = Config.Loadout.Families
 local ABILITIES = Config.Abilities :: any
 
@@ -110,6 +115,15 @@ local function charmsState(): ({ [any]: any }, { [any]: any })
 	return tbl(c.Owned), tbl(c.Equipped)
 end
 
+local function cosmeticsState(): ({ [any]: any }, { [any]: any })
+	local c = tbl(State.get("cosmetics"))
+	return tbl(c.Owned), tbl(c.Equipped)
+end
+
+local function shells(): number
+	return num(State.get("shells"))
+end
+
 -- Confirm sound -------------------------------------------------------------------------------------
 
 -- Equipped tools, equipped charm slots and owned ids in a fixed order; a change after a press = confirm.
@@ -128,6 +142,13 @@ local function signature(): string
 	end
 	for _, row in CHARMS do
 		table.insert(parts, if charmOwned[row.Id] == true then row.Id else "")
+	end
+	local styleOwned, styleEquipped = cosmeticsState()
+	for _, slot in STYLE_SLOTS do
+		table.insert(parts, str(styleEquipped[slot]))
+	end
+	for _, row in COSMETICS do
+		table.insert(parts, if styleOwned[row.Id] == true then row.Id else "")
 	end
 	return table.concat(parts, "|")
 end
@@ -497,6 +518,172 @@ local function buildPresets()
 	end
 end
 
+-- Style tab (GDD 5.6) -------------------------------------------------------------------------------
+
+-- Square colour swatch; split into two halves when the row has Color2.
+local function swatch(frame: Frame, color: Color3?, color2: Color3?)
+	local size = P.GearSwatchSize
+	local box = Instance.new("Frame")
+	box.Name = "Swatch"
+	box.AnchorPoint = Vector2.new(0, 0.5)
+	box.Position = UDim2.new(0, P.RowTextPad, 0.5, 0)
+	box.Size = UDim2.fromOffset(size, size)
+	box.BackgroundColor3 = color or P.Disabled
+	box.BackgroundTransparency = if color then 0 else 1
+	box.BorderSizePixel = 0
+	box.ClipsDescendants = true
+	box.Parent = frame
+	if color2 then
+		local half = Instance.new("Frame")
+		half.Name = "Half"
+		half.BackgroundColor3 = color2
+		half.BorderSizePixel = 0
+		half.Position = UDim2.fromScale(1 / 2, 0)
+		half.Size = UDim2.fromScale(1 / 2, 1)
+		half.Parent = box
+	end
+	Ui.stroke(box, P.SubText, P.GearSwatchStroke)
+end
+
+-- Name label right of the swatch, `reserved` UI units kept free on the right. With a non-empty `source`
+-- the name takes the top part and a grey "From: <source>" line sits below it.
+local function styleName(frame: Frame, text: string, reserved: number, source: string?)
+	local left = P.RowTextPad * 2 + P.GearSwatchSize
+	local hasSource = source ~= nil and source ~= ""
+	local nameFrac = if hasSource then P.GearStyleNameFrac else 1
+	Ui.label({
+		Name = "Name",
+		Text = text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(left, 0),
+		Size = UDim2.new(1, -(left + reserved), nameFrac, 0),
+		Parent = frame,
+	})
+	if hasSource then
+		local from = Ui.label({
+			Name = "From",
+			Text = `From: {source}`,
+			TextColor3 = P.GearFromColor,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.new(0, left, nameFrac, 0),
+			Size = UDim2.new(1, -(left + reserved), 1 - nameFrac, 0),
+			Parent = frame,
+		})
+		Ui.hintText(from)
+	end
+end
+
+local function equipButton(frame: Frame, slot: string, id: string, isEquipped: boolean, width: number, height: number)
+	if isEquipped then
+		local button = rightButton(frame, "Equipped", width, height, 1)
+		button.Name = "Equipped"
+		styleDisabled(button)
+		return
+	end
+	local button = rightButton(frame, "Equip", width, height, 1)
+	button.Name = "Equip"
+	button.Activated:Connect(function()
+		fire("EquipCosmetic", slot, id)
+	end)
+end
+
+-- Rows of one slot, owned first (catalogue order kept within each group).
+local function rowsOfSlot(slot: string, owned: { [any]: any }): { CosmeticRow }
+	local rows: { CosmeticRow } = {}
+	local index: { [CosmeticRow]: number } = {}
+	for i, row in COSMETICS do
+		if row.Slot == slot then
+			table.insert(rows, row)
+			index[row] = i
+		end
+	end
+	table.sort(rows, function(a: CosmeticRow, b: CosmeticRow): boolean
+		local ao = owned[a.Id] == true
+		local bo = owned[b.Id] == true
+		if ao ~= bo then
+			return ao
+		end
+		return index[a] < index[b]
+	end)
+	return rows
+end
+
+local function buildStyle()
+	local list = freshList(STYLE_TAB)
+	if list == nil then
+		return
+	end
+	local owned, equipped = cosmeticsState()
+	local balance = shells()
+	local height = Panel.rowHeight()
+	local width = singleWidth()
+	local reserved = rightArea(width, 1)
+	local order = 1
+
+	local header = textLine(list, order, `Star Shells: {Format.number(balance)}`, P.GearHeaderHeight, Ui.colors.Accent)
+	header.Name = "Header"
+
+	for _, slot in STYLE_SLOTS do
+		order += 1
+		textLine(list, order, slot, P.GearSectionHeight, Ui.colors.Accent).Name = slot
+
+		local current = str(equipped[slot])
+		order += 1
+		local none = Panel.row(list, height)
+		none.Name = `{slot}None`
+		none.LayoutOrder = order
+		swatch(none, nil, nil)
+		styleName(none, NONE_TEXT, reserved)
+		equipButton(none, slot, "", current == "", width, height)
+
+		for _, row in rowsOfSlot(slot, owned) do
+			order += 1
+			local frame = Panel.row(list, height)
+			frame.Name = row.Id
+			frame.LayoutOrder = order
+			swatch(frame, row.Color, row.Color2)
+
+			local price = row.Price
+			if owned[row.Id] == true then
+				styleName(frame, row.Name, reserved, row.Source)
+				equipButton(frame, slot, row.Id, current == row.Id, width, height)
+			elseif type(price) == "number" then
+				styleName(frame, row.Name, reserved)
+				local button = rightButton(frame, `Buy {Format.number(price)}`, width, height, 1)
+				button.Name = "Buy"
+				if balance >= price then
+					styleGood(button)
+				else
+					button.BackgroundColor3 = P.Disabled
+				end
+				local id = row.Id
+				button.Activated:Connect(function()
+					if shells() >= price then
+						fire("BuyCosmetic", id)
+					else
+						Sound.play("ui_error")
+					end
+				end)
+			else
+				-- Reward-only: the source text takes the button's place, wider so long sources fit.
+				local fromWidth = rightArea(width, P.GearFromButtons)
+				styleName(frame, row.Name, fromWidth)
+				local from = Ui.label({
+					Name = "From",
+					Text = `From: {row.Source}`,
+					TextColor3 = P.GearFromColor,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -P.RowInset, 0, 0),
+					Size = UDim2.new(0, fromWidth - P.RowInset, 1, 0),
+					Parent = frame,
+				})
+				Ui.hintText(from)
+			end
+		end
+	end
+end
+
 -- Rebuild -------------------------------------------------------------------------------------------
 
 local function rebuildAll()
@@ -504,6 +691,7 @@ local function rebuildAll()
 	buildTools()
 	buildCharms()
 	buildPresets()
+	buildStyle()
 end
 
 -- Several keys often change in one patch: coalesce them into one rebuild.
@@ -519,13 +707,14 @@ local function queueRebuild()
 end
 
 function GearPanel.init()
-	local panel = Panel.create({ Name = "Gear", Title = "Gear", Tabs = { TOOLS_TAB, CHARMS_TAB, PRESETS_TAB } })
+	local panel = Panel.create({ Name = "Gear", Title = "Gear", Tabs = { TOOLS_TAB, CHARMS_TAB, PRESETS_TAB, STYLE_TAB } })
 	GearPanel.panel = panel
 	Panel.sideButton("Gear", "Gear", P.SideOrder.Gear, panel)
 
 	makeContent(panel.Tabs[TOOLS_TAB], TOOLS_TAB)
 	makeContent(panel.Tabs[CHARMS_TAB], CHARMS_TAB)
 	makeContent(panel.Tabs[PRESETS_TAB], PRESETS_TAB)
+	makeContent(panel.Tabs[STYLE_TAB], STYLE_TAB)
 	rebuildAll()
 end
 
