@@ -178,6 +178,13 @@ local Config = {
 		Clam = Vector3.new(5, 4, 5), ClamShell = Vector3.new(5, 1.4, 5), ClamPearl = 1.6, ClamLidTilt = 35,
 		SignPostHeight = 5, SignPostDiameter = 0.5, SignBoard = Vector3.new(6, 2.4, 0.3),
 		FreeText = "Free cove",
+		-- Delivery and clam (GDD 3.5, 3.6). DeliverRadius/ClamPromptDistance in studs; intervals in seconds.
+		-- OfflineRate: share of the pool rate earned while away, for at most OfflineMaxSeconds.
+		-- FullBonus: pearl multiplier for a full bucket. AutoCollectInterval: seconds between automatic clam collections.
+		-- PearlBoostMult: pool production multiplier while profile.boosts.pearlUntil is active.
+		DeliverRadius = 16, DeliverInterval = 0.5, AccrueInterval = 5,
+		OfflineRate = 0.5, OfflineMaxSeconds = 604800, FullBonus = 1.25,
+		AutoCollectInterval = 60, ClamPromptDistance = 10, PearlBoostMult = 2,
 	},
 	Travel = { Cooldown = 10 },
 	Character = { DataWait = 10, SpawnLift = 3, DataPoll = 0.1 }, -- DataPoll: seconds between profile checks on spawn
