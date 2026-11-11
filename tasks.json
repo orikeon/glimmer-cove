@@ -737,7 +737,7 @@
         "An unknown archetype yields a non-empty fallback Model instead of an error",
         "No meshes or asset ids are used for decor (recolouring by data)"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T39",
