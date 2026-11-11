@@ -200,6 +200,11 @@ function DataService.onLeaving(fn: Callback)
 	table.insert(leavingCallbacks, fn)
 end
 
+-- True when the player's profile is never written (failed load or no DataStore).
+function DataService.isTemporary(player: Player): boolean
+	return temporary[player] == true
+end
+
 -- Yields. Returns true when the profile was written.
 function DataService.save(player: Player): boolean
 	local profile = profiles[player]

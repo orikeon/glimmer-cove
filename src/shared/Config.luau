@@ -609,13 +609,13 @@ local Config = {
 	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
 	Store = Store,
 	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
-	-- MaxPurchaseRecords: receipts kept in profile.purchases. SnackSeconds / BellSeconds: product durations.
-	-- PremiumPoolMult: Roblox Premium perk.
+	-- SnackSeconds / BellSeconds: product durations. PremiumPoolMult: Roblox Premium perk.
+	-- Receipts in profile.purchases are kept forever (no record cap): Roblox redelivers unconfirmed receipts
+	-- with no time bound, so dropping one could grant its product twice.
 	Monetization = {
 		OwnershipRetries = 3,
 		OwnershipBackoff = 1,
 		OwnershipBackoffFactor = 2,
-		MaxPurchaseRecords = 50,
 		SnackSeconds = 600,
 		BellSeconds = 180,
 		PouchShells = 60,

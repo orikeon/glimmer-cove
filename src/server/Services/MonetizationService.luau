@@ -239,29 +239,6 @@ end
 
 -- Products ------------------------------------------------------------------------------------------
 
-local function pruneRecords(purchases: { [string]: number }, keep: string)
-	local count = 0
-	for _ in purchases do
-		count += 1
-	end
-	while count > M.MaxPurchaseRecords do
-		local oldestKey: string? = nil
-		local oldestAt = math.huge
-		for id, at in purchases do
-			local t = if type(at) == "number" then at else 0
-			if id ~= keep and t < oldestAt then
-				oldestKey = id
-				oldestAt = t
-			end
-		end
-		if oldestKey == nil then
-			break
-		end
-		purchases[oldestKey] = nil
-		count -= 1
-	end
-end
-
 -- Applies the fixed effect of one product. Returns false for a key this service does not know.
 local function grantProduct(player: Player, profile: Profile, row: Row): boolean
 	local key = row.Key
@@ -307,8 +284,12 @@ local function grantProduct(player: Player, profile: Profile, row: Row): boolean
 	return false
 end
 
+-- Idempotent through profile.purchases: a PurchaseId is granted once and its record is never pruned, because
+-- Roblox redelivers an unconfirmed receipt with no upper time bound (records are ~50 bytes each).
+-- PurchaseGranted is returned only after the record and the effect are saved; until then Roblox redelivers.
 local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDecision
 	local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+	local claimed: string? = nil -- PurchaseId this call holds in inFlight
 	local ok, decision = pcall(function(): Enum.ProductPurchaseDecision
 		if type(info) ~= "table" then
 			return notYet
@@ -325,39 +306,43 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 			return notYet -- Roblox retries when the player is back in a server
 		end
 		local profile = DataService.get(player)
-		if not profile then
-			return notYet
+		if not profile or DataService.isTemporary(player) then
+			return notYet -- never grant what cannot be saved
 		end
 		if type(profile.purchases) ~= "table" then
 			profile.purchases = {}
 		end
 		local purchases = profile.purchases :: { [string]: number }
 		local purchaseId = tostring(info.PurchaseId)
-		if purchases[purchaseId] ~= nil then
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
 		if inFlight[purchaseId] then
 			return notYet
 		end
 		inFlight[purchaseId] = true
-		-- Record before granting: if the grant mutates state and then errors, a Roblox retry finds the
-		-- record and returns PurchaseGranted instead of applying a partial effect a second time.
-		purchases[purchaseId] = os.time()
-		local grantOk, granted = pcall(grantProduct, player, profile, row)
-		inFlight[purchaseId] = nil
-		if grantOk and not granted then
-			-- Unknown key: nothing was applied, so drop the record and let Roblox retry later.
-			purchases[purchaseId] = nil
-			return notYet
+		claimed = purchaseId
+		if purchases[purchaseId] == nil then
+			-- Record before granting: if the grant mutates state and then errors, a Roblox retry finds the
+			-- record and skips the grant instead of applying a partial effect a second time.
+			purchases[purchaseId] = os.time()
+			local grantOk, granted = pcall(grantProduct, player, profile, row)
+			if grantOk and not granted then
+				-- Unknown key: nothing was applied, so drop the record and let Roblox retry later.
+				purchases[purchaseId] = nil
+				return notYet
+			end
+			if not grantOk then
+				-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice.
+				warn(`[MonetizationService] grant failed for {purchaseId}: {tostring(granted)}`)
+			end
 		end
-		pruneRecords(purchases, purchaseId)
-		task.spawn(DataService.save, player)
-		if not grantOk then
-			-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice.
-			warn(`[MonetizationService] grant failed for {purchaseId}: {tostring(granted)}`)
+		-- An already-recorded receipt skips the grant but is saved again: its earlier save may have failed.
+		if DataService.save(player) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+		return notYet
 	end)
+	if claimed then
+		inFlight[claimed] = nil
+	end
 	if not ok then
 		warn(`[MonetizationService] receipt failed: {tostring(decision)}`)
 		return notYet
