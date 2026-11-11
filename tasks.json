@@ -620,7 +620,7 @@
         "Bubble nodes have no ProximityPrompt and their species is visible (rolled at spawn)",
         "Mesa blocks are collidable and built with Geometry.block; coral decoration falls back to primitives"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T33",
