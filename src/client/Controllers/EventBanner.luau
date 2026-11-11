@@ -52,8 +52,9 @@ local function onPhase(tide: WorldClock.TideState)
 		Toasts.banner("The tide is rising", "Floaters are drifting to the shore.")
 	elseif phase == "Falling" then
 		Toasts.banner("Tide going out", `Low tide in {Config.Tide.FallDur} seconds.`)
+	elseif phase == "High" then
+		Toasts.banner("High tide", "The sea is in. Floaters are out along the shore.")
 	end
-	-- High: bell only, no banner.
 end
 
 -- Once per Spring Tide: keyed by its start time.
