@@ -484,7 +484,7 @@
         "The trio bonus requires all daily quests of the day to be claimed and can be claimed once per day",
         "Quests are only assigned from Config.Unlocks.Goals level and roll over without any penalty"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T26",
