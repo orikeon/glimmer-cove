@@ -317,6 +317,36 @@ local Config = {
 	-- Node spawning (GDD 3.3). TickInterval/StepInterval in seconds; MinSpacing (studs) between nodes of an area;
 	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
 	Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 },
+	-- Client node visuals and catch feedback (GDD 3.4, 9). Radii in studs, times in seconds, speeds per second.
+	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.
+	-- FollowSpeed: exponential approach rate of moving visuals; BobHeight: bob amplitude (studs).
+	-- CardTime / CardTimeRare: seconds the catch reveal card stays up (Rare or better uses CardTimeRare).
+	Visuals = { NodeRadius = 220, CullInterval = 0.5, FollowSpeed = 12, BobHeight = 0.25, MaxFollowers = 6, FollowerSpacing = 3,
+		FollowerScale = 0.6, ResidentScale = 0.8, PlotRadius = 260, CardTime = 1.6, CardTimeRare = 2.4,
+		-- Node looks (GDD 3.4). Sizes in studs, times in seconds, Wiggle/Bob angles in radians.
+		-- ShellGap: vertical offset between the two fallback shell halves; Wiggle*: random pause range, tween length, yaw.
+		-- Glow*/Charm*: Glow-tier shell disc/light/sparkle and charmed-Glim sparkle; Pop*: burst and volume on node removal.
+		-- BobRate: radians per second of the bob sine; FaceEpsilon: horizontal studs per frame before the facing updates.
+		Look = {
+			ShellSize = Vector3.new(3.5, 2, 3.5), ShellHalf = Vector3.new(3.5, 1, 3.5), ShellGap = 0.5,
+			ShellBottom = Color3.fromHex("#FFE2C2"), ShellTop = Color3.fromHex("#FFB98A"),
+			WiggleMin = 2, WiggleMax = 4, WiggleTime = 0.15, WiggleYaw = math.rad(10),
+			GlowColor = Color3.fromHex("#FFD86B"), GlowDisc = Vector3.new(4, 0.3, 4), GlowTransparency = 0.4,
+			GlowLightRange = 10, GlowFxInterval = 1.5, GlowFxCount = 3,
+			CharmColor = Color3.fromHex("#FF9EC4"), CharmFxInterval = 0.8, CharmFxCount = 2,
+			BubbleDiameter = 5, BubbleColor = Color3.fromHex("#BFEFFF"), BubbleTransparency = 0.6, BubbleGlimScale = 0.6,
+			PopCount = 10, BobRate = 2.5, FaceEpsilon = 0.005,
+			-- BobPhaseMax: upper bound of the random bob phase (radians) so nearby Glims don't bob in sync.
+			BobPhaseMax = 10,
+		},
+		-- Catch/deliver reveal card (GDD 9, 12.5). UI units. Gap: above the bucket bar; LineFrac: name line share of
+		-- the inner height (the other two lines split the rest); FloatAbove: studs above the root for "+XP";
+		-- LevelBannerTime: seconds the level-up banner stays.
+		Card = {
+			DisplayOrder = 8, Size = Vector2.new(300, 84), Gap = 28, Pad = 8, LineFrac = 0.4,
+			FloatAbove = 4, LevelBannerTime = 5,
+		},
+	},
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
 	CharmSlots = { Charm1 = 1, Charm2 = 2 },
