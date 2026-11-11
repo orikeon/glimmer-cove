@@ -412,7 +412,7 @@
         "The tab refreshes from State.onChanged for upgrades and pearls; the client never changes pearls itself",
         "A side button named Cove with order 2 toggles the panel"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T22",
