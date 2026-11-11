@@ -503,7 +503,7 @@
         "Welcome-back toasts are sent only when there is an offline gain or rested catches",
         "ClaimStreak is rate limited and requires a loaded profile"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T27",
