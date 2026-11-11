@@ -95,6 +95,16 @@ local Config = {
 		JournalCamDistance = 7, JournalCamYaw = 35, JournalCamPitch = 15,
 		JournalGlimScale = 1, -- model scale passed to GlimBuilder.build for the viewport icon
 		JournalUnknownBg = hex("#0B1622"), JournalSelectedStroke = 4,
+		-- Journal panel, Sets tab (GDD 5.5): rows of JournalSetRowHeight with a top line (name on the left, reward text
+		-- in the right JournalSetRewardFrac of the info column), a "Missing:" line and a progress bar (rest of the row);
+		-- Claim button / Claimed label in a fixed JournalSetRightWidth column on the right.
+		JournalSetRowHeight = 92, JournalSetNameFrac = 0.36, JournalSetMissingFrac = 0.3, JournalSetRewardFrac = 0.5,
+		JournalSetRightWidth = 130,
+		-- Journal panel, Mastery tab (GDD 5.4): one block per track: title line (name, rank on the right in
+		-- JournalMasteryRankWidth), progress bar, "Next:" line, passive line. Fractions of the block height (inner).
+		JournalMasteryHeight = 120, JournalMasteryTitleFrac = 0.28, JournalMasteryBarFrac = 0.24,
+		JournalMasteryNextFrac = 0.24, JournalMasteryRankWidth = 140, JournalMasteryLockedBg = hex("#3A4652"),
+		PercentScale = 100, -- multiplier from a fraction (0.01) to a displayed percent (1)
 		-- Goals panel (GDD 6.1-6.3, 6.5, 9): quest rows put the text over a progress bar (GoalsTextFrac = text share
 		-- of the row height) with a fixed claim/reward column on the right. Streak: title, a row of day chips (day
 		-- label over reward text, GoalsChipLabelFrac), claim button row and a note. Footer countdown refreshed every
