@@ -6,6 +6,7 @@ local ORDER: { string } = {
 	"State",
 	"Toasts",
 	"TideController",
+	"Hud",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

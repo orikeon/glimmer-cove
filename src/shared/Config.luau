@@ -49,6 +49,12 @@ local Config = {
 		FillTweenTime = 0.15, GainPopRise = 24, GainPopTime = 0.5, GainCoalesce = 0.1, MaxGainPops = 6,
 		ImmunityBarSize = Vector2.new(120, 6), ImmunityAbove = 44, ImmunityLabelHeight = 12, ImmunityText = "storm-proof",
 		LossShakeOffset = 6, LossShakeTime = 0.3, PopTextSize = 22, PopSize = Vector2.new(90, 28), ShakeStep = 0.03,
+		TideRefresh = 0.25,
+		DisplayOrder = 5, PillPearlFrac = 0.62, PillPad = 12,
+		TideBarHeight = 4, TideRowGap = 2,
+		XpBarHeight = 8, XpBarGap = 2, XpColor = hex("#7FD3FF"),
+		LevelChipSize = Vector2.new(72, 34), HomeChipSize = Vector2.new(84, 44), ChipGap = 8, ChipNarrowAbove = 48,
+		HomeTick = 0.2,
 	},
 
 	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },
