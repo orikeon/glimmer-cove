@@ -206,6 +206,77 @@ local Config = {
 
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
 
+	-- Client Glim models (client/Lib/GlimBuilder, GDD 10). Sizes in studs at scale 1.
+	-- MeshSizes: target size per archetype for the glim_<archetype> mesh upgrade.
+	-- EyeInset: share of the eye diameter sunk into the body; ShineOffset: shine offset per eye size (x, y, -z).
+	-- MeshAccent: diameter of the accent Ball on top of a mesh body. Fallback: colour of the unknown-species Ball.
+	Glim = {
+		EyeSize = 0.45, EyeShine = 0.16,
+		EyeInset = 0.25, ShineOffset = Vector3.new(0.18, 0.22, 0.42),
+		EyeX = 0.55, EyeY = 0.35, MeshAccent = 0.7,
+		FallbackSize = 3, Fallback = hex("#B8C4CC"),
+		MeshSizes = {
+			Blob = Vector3.new(3, 3, 3), Shell = Vector3.new(3.4, 3, 3.4), Puff = Vector3.new(3.2, 3, 3.2),
+			Star = Vector3.new(3.4, 3.4, 1.6), Fin = Vector3.new(2.6, 3, 4),
+		} :: { [string]: Vector3 },
+		-- Primitive archetype geometry (GDD 10), scale-1 studs in model space, front is -Z.
+		-- Body: ellipsoid Ball (eyes sit on its front surface). Parts: Shape "Ball" | "Wedge";
+		-- Kind "Accent" | "Body" picks the colour. Ring: Count Balls on a circle in the XY plane.
+		Shapes = {
+			Blob = {
+				Body = { Size = Vector3.new(3, 2.7, 3), Pos = Vector3.zero },
+				Parts = {
+					{ Name = "Tuft", Shape = "Ball", Kind = "Accent", Size = Vector3.new(0.8, 0.8, 0.8), Pos = Vector3.new(0, 1.5, 0) },
+					{ Name = "Foot", Shape = "Ball", Kind = "Accent", Size = Vector3.new(0.8, 0.8, 0.8), Pos = Vector3.new(-0.7, -1.3, 0) },
+					{ Name = "Foot", Shape = "Ball", Kind = "Accent", Size = Vector3.new(0.8, 0.8, 0.8), Pos = Vector3.new(0.7, -1.3, 0) },
+				},
+			},
+			Shell = {
+				Body = { Size = Vector3.new(2.2, 2.2, 2.2), Pos = Vector3.new(0, -0.3, -0.5) },
+				Parts = {
+					{ Name = "Dome", Shape = "Ball", Kind = "Accent", Size = Vector3.new(3, 2.6, 3), Pos = Vector3.new(0, 0.2, 0.5) },
+					{ Name = "Curl", Shape = "Ball", Kind = "Body", Size = Vector3.new(0.9, 0.9, 0.9), Pos = Vector3.new(0, 0.6, 1.6) },
+				},
+			},
+			Puff = {
+				Body = { Size = Vector3.new(2.4, 2.4, 2.4), Pos = Vector3.zero },
+				Parts = {
+					{ Name = "Puff", Shape = "Ball", Kind = "Accent", Size = Vector3.new(1.5, 1.5, 1.5), Pos = Vector3.new(-1.1, 0.5, 0.2) },
+					{ Name = "Puff", Shape = "Ball", Kind = "Accent", Size = Vector3.new(1.5, 1.5, 1.5), Pos = Vector3.new(1.1, 0.5, 0.2) },
+					{ Name = "Puff", Shape = "Ball", Kind = "Accent", Size = Vector3.new(1.5, 1.5, 1.5), Pos = Vector3.new(0, 1.2, 0.3) },
+				},
+			},
+			Star = {
+				Body = { Size = Vector3.new(2, 2, 2), Pos = Vector3.zero },
+				Parts = {},
+				Ring = { Name = "Arm", Kind = "Accent", Size = Vector3.new(1.1, 1.1, 1.1), Radius = 1.4, Angles = { 90, 162, 234, 306, 18 } },
+			},
+			Fin = {
+				Body = { Size = Vector3.new(2.4, 2.4, 3.4), Pos = Vector3.zero },
+				-- WedgePart: tall face at +Z, slope descends to -Z (fin and tail sweep backwards).
+				Parts = {
+					{ Name = "Fin", Shape = "Wedge", Kind = "Accent", Size = Vector3.new(0.4, 1.2, 1.6), Pos = Vector3.new(0, 1.65, 0.2) },
+					{ Name = "Tail", Shape = "Wedge", Kind = "Accent", Size = Vector3.new(0.4, 1.4, 1.2), Pos = Vector3.new(0, 0, 2.1) },
+				},
+			},
+		} :: { [string]: {
+			Body: { Size: Vector3, Pos: Vector3 },
+			Parts: { { Name: string, Shape: string, Kind: string, Size: Vector3, Pos: Vector3 } },
+			Ring: { Name: string, Kind: string, Size: Vector3, Radius: number, Angles: { number } }?,
+		} },
+	},
+
+	-- Client effects (client/Lib/Fx). Pools are instance counts; TextRise in studs, TextTime in seconds.
+	Fx = {
+		EmitterPool = 12, RingPool = 6, TextPool = 8, TextRise = 3, TextTime = 0.8,
+		BurstLifeMin = 0.4, BurstLifeMax = 0.8, BurstSpeedMin = 6, BurstSpeedMax = 12,
+		BurstSpread = Vector2.new(180, 180), BurstSize = 0.5, BurstLight = 0.6, BurstMax = 100,
+		RingHeight = 0.2, RingStartDiameter = 1, RingStartTransparency = 0.4,
+		TextSize = Vector2.new(160, 40), TextStroke = 2,
+		-- Idle pooled parts are parked at this Y; the Cylinder axis (X) is rolled by RingRoll degrees to stand vertical.
+		HiddenY = -10000, RingRoll = 90,
+	},
+
 	-- World clock (GDD 3.1). Seconds; levels are the Y of the water surface.
 	Tide = {
 		Cycle = 600, LowDur = 270, RiseDur = 30, HighDur = 270, FallDur = 30, SpringEvery = 3,
