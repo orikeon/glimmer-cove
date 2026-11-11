@@ -428,7 +428,7 @@
         "Header values come from the pool state key and are formatted with Format.number",
         "The tab rebuilds from State.onChanged and disconnects nothing it still needs (no duplicate connections on rebuild)"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T23",
