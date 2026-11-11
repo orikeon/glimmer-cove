@@ -2,6 +2,7 @@
 -- Client-only cove visuals (GDD 3.5, 3.6, 8, 12.7):
 --  * residents floating around each CovePlot pool (from the plot attribute Residents), built only near the camera;
 --  * a pending-pearls billboard on every clam, and the clam prompt enabled locally for the plot owner only;
+--  * the pool SplashPrompt enabled locally only on other players' owned plots (GDD 3.9);
 --  * carried Glims following every player in bubbles (from the Player attribute Bucket).
 -- One Heartbeat connection animates residents and followers. Every visual lives in Workspace.CoveVisuals.
 local CollectionService = game:GetService("CollectionService")
@@ -27,6 +28,7 @@ local FL = V.Follower
 local TAG = "CovePlot"
 local FOLDER_NAME = "CoveVisuals"
 local SEPARATOR = ","
+local SPLASH_PROMPT = "SplashPrompt"
 
 local localPlayer = Players.LocalPlayer
 
@@ -219,7 +221,21 @@ local function ownerId(e: PlotEntry): number
 	return if type(owner) == "number" then owner else 0
 end
 
+-- Splash prompt (GDD 3.9): only on another player's owned pool.
+local function applySplash(e: PlotEntry)
+	local pool = e.pool
+	if pool == nil then
+		return
+	end
+	local prompt = pool:FindFirstChild(SPLASH_PROMPT)
+	if prompt and prompt:IsA("ProximityPrompt") then
+		local owner = ownerId(e)
+		prompt.Enabled = owner ~= 0 and owner ~= localPlayer.UserId
+	end
+end
+
 local function applyPrompt(e: PlotEntry)
+	applySplash(e)
 	local clam = e.clam
 	if clam == nil then
 		return
@@ -282,6 +298,11 @@ local function attachPlot(e: PlotEntry)
 	end
 	if poolInst and poolInst:IsA("BasePart") then
 		e.pool = poolInst
+		table.insert(e.conns, poolInst.ChildAdded:Connect(function(child: Instance)
+			if child.Name == SPLASH_PROMPT and child:IsA("ProximityPrompt") then
+				applySplash(e)
+			end
+		end))
 	else
 		warn(`[CoveVisuals] {model:GetFullName()} has no Pool part`)
 	end

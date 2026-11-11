@@ -79,6 +79,7 @@ local Config = {
 		SideOrder = { Journal = 1, Cove = 2, Gear = 3, Goals = 4, Friends = 5, Store = 6 }, -- side button order (GDD 12.4)
 		ScreenFrac = 0.94, -- share of the screen the panel may fill before Ui.fitPanel caps it at its design size
 		TabGap = 6, ListPadding = 6, ScrollBarThickness = 6, RowInset = 4, RowTextPad = 10,
+		FriendsHeaderLines = 3, -- Friends panel: header text lines above the player list (gifts, splashes+bonus, hint)
 		DarkText = hex("#17304A"), SubText = hex("#B8CCE0"), Disabled = hex("#6E7B88"),
 		-- Cove panel, Upgrades tab: Buy button and level column are fixed widths on the right of each row;
 		-- the name/line column takes the rest. UpgradeNameFrac = height share of the name inside that column.
@@ -137,6 +138,10 @@ local Config = {
 		-- press during which a decor change plays ui_confirm.
 		DecorColumns = 4, DecorChipHeight = 56, DecorChipGap = 6, DecorSectionHeight = 34,
 		DecorLockedBg = hex("#3A4652"), DecorBuyWidth = 170, DecorFromWidth = 220, DecorConfirmWindow = 3,
+		-- Friends panel (GDD 3.9, 3.10, 9): header of three FriendsHeaderLine lines (gifts | splashes, bonus, hint);
+		-- player rows show name over "Lv n  Cove n" (UpgradeNameFrac) with Visit and Gift buttons of
+		-- FriendsButtonWidth on the right; FriendsEmptyHeight = height of the "nobody here" message.
+		FriendsHeaderLine = 30, FriendsButtonWidth = 110, FriendsEmptyHeight = 80,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
