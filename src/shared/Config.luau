@@ -76,6 +76,10 @@ local Config = {
 		-- Cove panel, Upgrades tab: Buy button and level column are fixed widths on the right of each row;
 		-- the name/line column takes the rest. UpgradeNameFrac = height share of the name inside that column.
 		UpgradeNameFrac = 0.55, UpgradeLevelWidth = 96, BuyButtonWidth = 120,
+		-- Cove panel, Pool tab (GDD 3.6): header (rate + clam line, hint line), slot rows with a fixed stats column
+		-- (rate over bond) and button on the right; picker title bar with a Back button.
+		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,PoolStatsWidth = 96, PoolButtonWidth = 110,
+		PoolPickerBarHeight = 48, PoolBackWidth = 96, PoolRateDecimals = 1,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
