@@ -12,6 +12,7 @@ local ORDER: { string } = {
 	"CoveVisuals",
 	"CovePanel",
 	"JournalPanel",
+	"GoalsPanel",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

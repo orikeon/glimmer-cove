@@ -91,6 +91,14 @@ local Config = {
 		JournalCamDistance = 7, JournalCamYaw = 35, JournalCamPitch = 15,
 		JournalGlimScale = 1, -- model scale passed to GlimBuilder.build for the viewport icon
 		JournalUnknownBg = hex("#0B1622"), JournalSelectedStroke = 4,
+		-- Goals panel (GDD 6.1-6.3, 6.5, 9): quest rows put the text over a progress bar (GoalsTextFrac = text share
+		-- of the row height) with a fixed claim/reward column on the right. Streak: title, a row of day chips (day
+		-- label over reward text, GoalsChipLabelFrac), claim button row and a note. Footer countdown refreshed every
+		-- GoalsTick seconds while the panel is open. Weekday rows: fixed day column, name over line.
+		GoalsTextFrac = 0.5, GoalsRightWidth = 150, GoalsBarBack = hex("#0B1622"), GoalsBarFill = hex("#7FD3FF"),
+		GoalsSectionHeight = 34, GoalsChipHeight = 72, GoalsChipGap = 4, GoalsChipLabelFrac = 0.4, GoalsChipStroke = 3,
+		GoalsActionWidth = 200, GoalsNoteHeight = 26, GoalsFooterHeight = 30, GoalsTick = 1, GoalsDayColWidth = 64,
+		GoalsNameFrac = 0.55, GoalsSecondsPerDay = 86400, GoalsSecondsPerHour = 3600,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
