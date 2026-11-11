@@ -539,7 +539,7 @@
         "Countdown labels are refreshed on a timer only while the panel is open",
         "A side button named Goals with order 4 toggles the panel"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T29",
