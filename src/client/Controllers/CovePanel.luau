@@ -1,7 +1,7 @@
 --!strict
--- Cove panel (GDD 9): Pool tab (GDD 3.6) and Upgrades tab (GDD 4.5). Later tasks add the Decor tab via
--- CovePanel.panel. The client only displays state; purchases go through BuyUpgrade, resident changes
--- through SetResident (the server owns the residents list).
+-- Cove panel (GDD 9): Pool tab (GDD 3.6), Upgrades tab (GDD 4.5) and Decor tab (GDD 5.7). The client only
+-- displays state; purchases go through BuyUpgrade / BuyDecor, resident changes through SetResident and decor
+-- placement through SetDecor (the server owns the residents list and decor slots).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -20,6 +20,7 @@ local State = require(script.Parent:WaitForChild("State"))
 local P = Config.Panel
 local UPGRADES_TAB = "Upgrades"
 local POOL_TAB = "Pool"
+local DECOR_TAB = "Decor"
 local EMPTY = ""
 local POOL_STAT = "PoolSlots"
 
@@ -568,6 +569,370 @@ local function buildPoolTab(body: Frame)
 	poolContent = content
 end
 
+-- Decor tab (GDD 5.7) ---------------------------------------------------------------------------
+
+local DECOR_SLOT_COUNT = #Config.DecorSlots.Levels
+
+local decorContent: Frame? = nil
+local decorPicker: number? = nil
+local decorQueued = false
+local decorConfirmUntil = 0
+local lastDecorSig: string? = nil
+local lastDecorView: string? = nil
+
+local decorById: { [string]: { [string]: any } } = {}
+for _, row in Config.Decor do
+	decorById[row.Id :: string] = row
+end
+
+local function decorState(): ({ [any]: any }, { [any]: any })
+	local d = stateTable("decor")
+	local owned = if type(d.Owned) == "table" then d.Owned else {}
+	local slots = if type(d.Slots) == "table" then d.Slots else {}
+	return owned, slots
+end
+
+local function decorSlotCount(): number
+	return math.clamp(math.floor(num(stateTable("stats").DecorSlots)), 0, DECOR_SLOT_COUNT)
+end
+
+local function slotId(slots: { [any]: any }, i: number): string
+	local id = slots[i]
+	return if type(id) == "string" then id else EMPTY
+end
+
+local function decorSignature(): string
+	local owned, slots = decorState()
+	local parts: { string } = {}
+	for _, row in Config.Decor do
+		if owned[row.Id] == true then
+			table.insert(parts, row.Id)
+		end
+	end
+	table.insert(parts, "|")
+	for i = 1, DECOR_SLOT_COUNT do
+		table.insert(parts, slotId(slots, i))
+	end
+	return table.concat(parts, ",")
+end
+
+local function fireDecor(remote: string, ...: any)
+	decorConfirmUntil = os.clock() + P.DecorConfirmWindow
+	Remotes.event(remote):FireServer(...)
+end
+
+local rebuildDecor: () -> ()
+
+local function setDecorPicker(slot: number?)
+	decorPicker = slot
+	rebuildDecor()
+end
+
+local function sectionTitle(parent: GuiObject, order: number, text: string)
+	Ui.label({
+		Name = "Section",
+		Text = text,
+		TextColor3 = Ui.colors.Accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, P.DecorSectionHeight),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+end
+
+local function disableButton(button: TextButton)
+	button.Active = false
+	button.Interactable = false
+	button.AutoButtonColor = false
+	button.BackgroundColor3 = P.DecorLockedBg
+	button.TextColor3 = P.SubText
+end
+
+local function buildDecorGrid(list: ScrollingFrame, available: number)
+	local _owned, slots = decorState()
+	local columns = math.max(1, P.DecorColumns)
+	local gridRows = math.ceil(DECOR_SLOT_COUNT / columns)
+	local gap = P.DecorChipGap
+	local grid = Instance.new("Frame")
+	grid.Name = "SlotGrid"
+	grid.BackgroundTransparency = 1
+	grid.BorderSizePixel = 0
+	grid.Size = UDim2.new(1, 0, 0, gridRows * P.DecorChipHeight + (gridRows - 1) * gap)
+	grid.LayoutOrder = 1
+	grid.Parent = list
+
+	local layout = Instance.new("UIGridLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.CellPadding = UDim2.fromOffset(gap, gap)
+	layout.CellSize = UDim2.new(1 / columns, -gap * (columns - 1) / columns, 0, P.DecorChipHeight)
+	layout.Parent = grid
+
+	for i = 1, DECOR_SLOT_COUNT do
+		local chip = Panel.button(grid, "")
+		chip.Name = `Slot{i}`
+		chip.LayoutOrder = i
+		chip.TextWrapped = true
+		if i <= available then
+			local row = decorById[slotId(slots, i)]
+			chip.Text = `Slot {i}: {if row then row.Name else "Empty"}`
+			if row == nil then
+				chip.BackgroundColor3 = P.Disabled
+			end
+			chip.Activated:Connect(function()
+				setDecorPicker(i)
+			end)
+		else
+			chip.Text = `Level {Config.DecorSlots.Levels[i]}`
+			disableButton(chip)
+		end
+	end
+end
+
+local function decorInfoColumn(frame: Frame, row: { [string]: any }, reserved: number)
+	local info = Instance.new("Frame")
+	info.Name = "Info"
+	info.BackgroundTransparency = 1
+	info.BorderSizePixel = 0
+	info.Position = UDim2.fromOffset(P.RowTextPad, 0)
+	info.Size = UDim2.new(1, -(P.RowTextPad + reserved), 1, 0)
+	info.ClipsDescendants = true
+	info.Parent = frame
+	Ui.label({
+		Name = "Name",
+		Text = row.Name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
+		Parent = info,
+	})
+	Ui.label({
+		Name = "Archetype",
+		Text = row.Archetype,
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
+		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
+		Parent = info,
+	})
+end
+
+local function buildDecorShop(list: ScrollingFrame, startOrder: number)
+	local owned = decorState()
+	local have = pearls()
+	local haveShells = num(State.get("shells"))
+	local height = Panel.rowHeight()
+	local buyWidth = math.max(P.DecorBuyWidth, P.ButtonMin.X)
+	local order = startOrder
+	sectionTitle(list, order, "Decor shop")
+	local any = false
+	for _, row in Config.Decor do
+		if owned[row.Id] == true then
+			continue
+		end
+		any = true
+		order += 1
+		local frame = Panel.row(list, height)
+		frame.Name = row.Id
+		frame.LayoutOrder = order
+		local pearlPrice = row.Pearls
+		local shellPrice = row.Shells
+		if type(pearlPrice) == "number" or type(shellPrice) == "number" then
+			decorInfoColumn(frame, row, buyWidth + P.RowInset * 2)
+			local isPearls = type(pearlPrice) == "number"
+			local price: number = if isPearls then pearlPrice else shellPrice
+			local text = if isPearls
+				then `Buy {Format.number(price)} pearls`
+				else `Buy {Format.number(price)} Star Shells`
+			local button = Panel.button(frame, text, Vector2.new(buyWidth, height - P.RowInset * 2))
+			button.Name = "Buy"
+			button.AnchorPoint = Vector2.new(1, 0.5)
+			button.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+			local affordable = (if isPearls then have else haveShells) >= price
+			button.BackgroundColor3 = if affordable then Ui.colors.Good else P.Disabled
+			button.TextColor3 = if affordable then P.DarkText else Ui.colors.Text
+			local id = row.Id
+			button.Activated:Connect(function()
+				local balance = if isPearls then pearls() else num(State.get("shells"))
+				if balance >= price then
+					fireDecor("BuyDecor", id)
+				else
+					Sound.play("ui_error")
+				end
+			end)
+		else
+			decorInfoColumn(frame, row, P.DecorFromWidth + P.RowInset)
+			local from = Ui.label({
+				Name = "From",
+				Text = `From: {row.Source or ""}`,
+				TextColor3 = P.Disabled,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -P.RowInset, 0, 0),
+				Size = UDim2.new(0, P.DecorFromWidth, 1, 0),
+				Parent = frame,
+			})
+			Ui.hintText(from)
+		end
+	end
+	if not any then
+		local done = Ui.label({
+			Name = "AllOwned",
+			Text = "You own every decor item",
+			TextColor3 = P.Disabled,
+			Size = UDim2.new(1, 0, 0, height),
+			LayoutOrder = order + 1,
+			Parent = list,
+		})
+		Ui.hintText(done)
+	end
+end
+
+local function buildDecorPicker(content: Frame, slot: number): ScrollingFrame
+	local bar = Instance.new("Frame")
+	bar.Name = "PickerBar"
+	bar.BackgroundTransparency = 1
+	bar.BorderSizePixel = 0
+	bar.Size = UDim2.new(1, 0, 0, P.PoolPickerBarHeight)
+	bar.Parent = content
+
+	local back = Panel.button(bar, "Back", Vector2.new(P.PoolBackWidth, P.PoolPickerBarHeight))
+	back.Name = "Back"
+	back.Activated:Connect(function()
+		setDecorPicker(nil)
+	end)
+	local backWidth = math.max(P.PoolBackWidth, P.ButtonMin.X)
+	Ui.label({
+		Name = "Title",
+		Text = `Slot {slot}: choose decor`,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(backWidth + P.RowTextPad, 0),
+		Size = UDim2.new(1, -(backWidth + P.RowTextPad), 1, 0),
+		Parent = bar,
+	})
+
+	local barHeight = math.max(P.PoolPickerBarHeight, P.ButtonMin.Y)
+	local holder = Instance.new("Frame")
+	holder.Name = "PickerList"
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.Position = UDim2.fromOffset(0, barHeight + P.ListPadding)
+	holder.Size = UDim2.new(1, 0, 1, -(barHeight + P.ListPadding))
+	holder.Parent = content
+	local list = Panel.list(holder)
+
+	local owned, slots = decorState()
+	local current = slotId(slots, slot)
+	local height = Panel.rowHeight()
+	local function choice(order: number, text: string, id: string)
+		local button = Panel.button(list, text, Vector2.new(P.ButtonMin.X, height))
+		button.Name = if id == EMPTY then "Empty" else id
+		button.Size = UDim2.new(1, 0, 0, height)
+		button.LayoutOrder = order
+		if id == current then
+			button.BackgroundColor3 = Ui.colors.Good
+			button.TextColor3 = P.DarkText
+		end
+		button.Activated:Connect(function()
+			local _, nowSlots = decorState()
+			if slotId(nowSlots, slot) ~= id then
+				fireDecor("SetDecor", slot, id)
+			end
+			setDecorPicker(nil)
+		end)
+	end
+	choice(0, "Empty", EMPTY)
+	local order = 0
+	for _, row in Config.Decor do
+		if owned[row.Id] == true then
+			order += 1
+			choice(order, `{row.Name} ({row.Archetype})`, row.Id)
+		end
+	end
+	if order == 0 then
+		local none = Ui.label({
+			Name = "None",
+			Text = "No decor owned yet: see the Decor shop",
+			TextColor3 = P.Disabled,
+			Size = UDim2.new(1, 0, 0, height),
+			LayoutOrder = 1,
+			Parent = list,
+		})
+		Ui.hintText(none)
+	end
+	return list
+end
+
+rebuildDecor = function()
+	local content = decorContent
+	if content == nil then
+		return
+	end
+	local available = decorSlotCount()
+	local current = decorPicker
+	if current ~= nil and current > available then
+		decorPicker = nil
+		current = nil
+	end
+	local view = if available == 0 then "locked" elseif current then `picker{current}` else "slots"
+	local old = content:FindFirstChild("List", true)
+	local canvas = Vector2.zero
+	if old and old:IsA("ScrollingFrame") and view == lastDecorView then
+		canvas = old.CanvasPosition
+	end
+	content:ClearAllChildren()
+	lastDecorView = view
+	if available == 0 then
+		local locked = Ui.label({
+			Name = "Locked",
+			Text = `Reach level {Config.Unlocks.Decor} to decorate your cove`,
+			TextColor3 = P.SubText,
+			Size = UDim2.new(1, 0, 0, Panel.rowHeight()),
+			Parent = content,
+		})
+		Ui.hintText(locked)
+		return
+	end
+	local list: ScrollingFrame
+	if current then
+		list = buildDecorPicker(content, current)
+	else
+		list = Panel.list(content)
+		buildDecorGrid(list, available)
+		buildDecorShop(list, 2)
+	end
+	list.CanvasPosition = canvas
+end
+
+local function queueDecorRebuild()
+	if decorQueued then
+		return
+	end
+	decorQueued = true
+	task.defer(function()
+		decorQueued = false
+		rebuildDecor()
+	end)
+end
+
+local function onDecorChanged()
+	local sig = decorSignature()
+	if lastDecorSig ~= nil and sig ~= lastDecorSig and os.clock() <= decorConfirmUntil then
+		decorConfirmUntil = 0
+		Sound.play("ui_confirm")
+	end
+	lastDecorSig = sig
+	queueDecorRebuild()
+end
+
+local function buildDecorTab(body: Frame)
+	local content = Instance.new("Frame")
+	content.Name = "Content"
+	content.BackgroundTransparency = 1
+	content.BorderSizePixel = 0
+	content.Size = UDim2.fromScale(1, 1)
+	content.Parent = body
+	decorContent = content
+end
+
 function CovePanel.init()
 	local panel = Panel.create({ Name = "Cove", Title = "Your Cove", Tabs = { UPGRADES_TAB } })
 	CovePanel.panel = panel
@@ -579,16 +944,21 @@ function CovePanel.init()
 	end
 
 	buildPoolTab(panel.addTab(POOL_TAB))
+	buildDecorTab(panel.addTab(DECOR_TAB))
 	panel.setTab(POOL_TAB)
-	-- Every open starts on the Pool tab's slot list.
+	-- Every open starts on the Pool tab's slot list (and the Decor tab's slot grid).
 	panel.onOpen(function()
 		panel.setTab(POOL_TAB)
 		if pickerSlot ~= nil then
 			closePicker()
 		end
+		if decorPicker ~= nil then
+			setDecorPicker(nil)
+		end
 	end)
 	updatePoolHeader()
 	rebuildPool()
+	rebuildDecor()
 end
 
 function CovePanel.start()
@@ -609,6 +979,12 @@ function CovePanel.start()
 	State.onChanged("stats", queuePoolRebuild)
 	State.onChanged("glims", queuePoolRebuild)
 	State.onChanged("pool", updatePoolHeader)
+
+	State.onChanged("decor", onDecorChanged)
+	State.onChanged("stats", queueDecorRebuild)
+	State.onChanged("pearls", queueDecorRebuild)
+	State.onChanged("shells", queueDecorRebuild)
+	lastDecorSig = decorSignature()
 end
 
 return CovePanel

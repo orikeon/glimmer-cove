@@ -131,6 +131,12 @@ local Config = {
 		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
 		GearSwatchSize = 28, GearSwatchStroke = 1, GearHeaderHeight = 34, GearFromColor = hex("#8A97A6"),
 		GearFromButtons = 2, GearStyleNameFrac = 0.55,
+		-- Cove panel, Decor tab (GDD 5.7): slot chip grid (DecorColumns per row, chip height, gap, locked chip
+		-- background), section title height; shop rows show name over archetype (UpgradeNameFrac) with a Buy button
+		-- of DecorBuyWidth or a "From:" label of DecorFromWidth on the right. DecorConfirmWindow: seconds after a
+		-- press during which a decor change plays ui_confirm.
+		DecorColumns = 4, DecorChipHeight = 56, DecorChipGap = 6, DecorSectionHeight = 34,
+		DecorLockedBg = hex("#3A4652"), DecorBuyWidth = 170, DecorFromWidth = 220, DecorConfirmWindow = 3,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
@@ -551,6 +557,8 @@ local Config = {
 	Decor = (Decor :: any) :: { { [string]: any } },
 	-- Decor anchor i unlocks at player level Levels[i] (8 anchors per plot).
 	DecorSlots = { Levels = { 5, 5, 5, 5, 6, 8, 10, 12 } :: { number } },
+	-- BuyDecor/SetDecor: min seconds between calls per player; failure toasts.
+	DecorRules = { RateInterval = 0.25, NoPearlsText = "Not enough pearls", NoShellsText = "Not enough Star Shells" },
 	-- Primitive decor archetypes (server/World/DecorBuilder). All sizes in studs; cylinders are
 	-- { height, diameter }; Y is up from the ground point, -Z is the model's facing direction.
 	-- Footprint stays within MaxFootprint x MaxFootprint studs.
