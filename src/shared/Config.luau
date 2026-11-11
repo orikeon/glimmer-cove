@@ -288,6 +288,26 @@ local Config = {
 		AutoCollectInterval = 60, ClamPromptDistance = 10, PearlBoostMult = 2,
 	},
 	Travel = { Cooldown = 10 },
+	-- Social (GDD 3.9). Splash: SplashMinutes of pool production for the owner, SplashXp + SplashStars for the
+	-- visitor, once per owner per UTC day, at most SplashPerDay. SplashHold in seconds, SplashDistance in studs.
+	-- Gift: target gets GiftPearlsPerLevel * level pearls + GiftStarsTarget, sender GiftStarsSender; GiftPerDay max.
+	-- Friends: PoolMult *= 1 + min(FriendBonusMax, FriendBonus * friends in server).
+	-- Texts: {name} = DisplayName, {n} = number.
+	Social = {
+		SplashMinutes = 2, SplashXp = 10, SplashStars = 1, SplashPerDay = 5, SplashHold = 0.3, SplashDistance = 12,
+		GiftPerDay = 3, GiftPearlsPerLevel = 25, GiftStarsTarget = 2, GiftStarsSender = 1,
+		FriendBonus = 0.05, FriendBonusMax = 0.2,
+		FriendCheckAttempts = 3, FriendCheckRetryDelay = 5, -- friendship lookup retries on error (seconds between)
+		SplashAction = "Splash", SplashObject = "Pool",
+		SplashOwnerText = "{name} splashed your pool: +{n} minutes of pearls!",
+		SplashVisitorText = "Splash! +{n} XP",
+		SplashRepeatText = "You already splashed this pool today",
+		SplashLimitText = "No splashes left today",
+		GiftReceivedText = "{name} sent you a Friendship Shell!",
+		GiftSentText = "Friendship Shell sent to {name}",
+		GiftRepeatText = "You already sent {name} a gift today",
+		GiftLimitText = "No gifts left today",
+	},
 	Character = { DataWait = 10, SpawnLift = 3, DataPoll = 0.1 }, -- DataPoll: seconds between profile checks on spawn
 
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
