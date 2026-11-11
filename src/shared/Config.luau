@@ -534,7 +534,7 @@ local Config = {
 			WiggleMin = 2, WiggleMax = 4, WiggleTime = 0.15, WiggleYaw = math.rad(10),
 			GlowColor = Color3.fromHex("#FFD86B"), GlowDisc = Vector3.new(4, 0.3, 4), GlowTransparency = 0.4,
 			GlowLightRange = 10, GlowFxInterval = 1.5, GlowFxCount = 3,
-			CharmColor = Color3.fromHex("#FF9EC4"), CharmFxInterval = 0.8, CharmFxCount = 2,
+			CharmColor = Color3.fromHex("#FF9EC4"), CharmFxInterval = 1, CharmFxCount = 5,
 			BubbleDiameter = 5, BubbleColor = Color3.fromHex("#BFEFFF"), BubbleTransparency = 0.6, BubbleGlimScale = 0.6,
 			PopCount = 10, BobRate = 2.5, FaceEpsilon = 0.005,
 			-- BobPhaseMax: upper bound of the random bob phase (radians) so nearby Glims don't bob in sync.

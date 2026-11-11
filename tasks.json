@@ -938,6 +938,23 @@
       "status": "done"
     },
     {
+      "id": "T47.6",
+      "title": "Charmed Lure nodes: Highlight outline instead of spark bursts",
+      "description": "In src/client/Controllers/NodeVisuals.luau a charmed Lure node (anchor attribute `Charmed` == true, set by src/server/Nodes/Lure.luau) is currently shown with a periodic `Fx.burst(p, CHARM_COLOR, CHARM_FX_COUNT)` in the mover branch of step(). Replace it with a Roblox `Highlight` outline that is visible exactly while the node is charmed.\n- Add an optional field `charm: Highlight?` to the Entry type. In the mover branch of step(), every step read `anchor:GetAttribute('Charmed') == true`. When charmed and `e.charm` is nil, create the Highlight once: Adornee = mover.glim, Parent = mover.glim (so it is destroyed together with the visual, no extra connection to clean up), FillColor and OutlineColor = Config color, FillTransparency / OutlineTransparency / DepthMode from Config. Set `e.charm.Enabled = charmed` on every step (cheap, no allocation).\n- Config.Visuals (the table that already holds CharmColor): add CharmFillTransparency (outline-focused, high value such as 0.85), CharmOutlineTransparency (0) and CharmDepthMode (Enum.HighlightDepthMode.AlwaysOnTop). Reuse CharmColor for the outline. Remove CharmFxInterval and CharmFxCount from Config and the CHARM_FX_INTERVAL / CHARM_FX_COUNT locals together with the burst call, unless something else uses them (grep first); keep `nextFx` if the Glow effect still needs it.\n- Roblox renders only a limited number of Highlights at once (about 31 per client); nodes only exist within Config.Visuals.NodeRadius, so no extra cap is needed, but never create more than one Highlight per node entry.\nNo server change, no gameplay change.",
+      "files": [
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "A charmed Lure node shows a Highlight outline while its Charmed attribute is true and none when it is false or after the charm ends",
+        "The Highlight is created at most once per node entry, parented to the node's visual so it is destroyed with it, and adds no new connection",
+        "The charm Fx.burst call and its now unused constants and Config fields are removed; the Glow effect is unaffected",
+        "Highlight colour, fill and outline transparency and depth mode come from Config.Visuals, with no numeric or colour literals in NodeVisuals",
+        "Nothing on the server or in gameplay values changes"
+      ],
+      "status": "pending"
+    },
+    {
       "id": "T48",
       "title": "Juice pass: pearl fly-in, rare glow, level-up burst, claim badges",
       "description": "Read GDD 9 (Feedback). Small, pooled effects only.\n\n1) `src/shared/Config.luau`: `Juice = { PearlIcons = 6, PearlFlyTime = 0.6, PearlStagger = 0.05, EdgeGlowTime = 0.8, EdgeGlowTransparency = 0.55, LevelBursts = 3 }`.\n\n2) `src/client/Controllers/CatchFx.luau`:\n- On `DeliverResult`: `PearlIcons` small white circles (Frames with full `UICorner`, 18 units, created once and reused) fly from the centre of the bucket bar area to the pill (`Responsive.pillTop()` at top centre) with `Ui.tween` over `PearlFlyTime`, staggered by `PearlStagger`, then hide. Also `Fx.burst` at the pool of the local player's plot (Model tagged `CovePlot` with the matching `PlotIndex`, if streamed in) in colour #4FD0E0, 12 particles.\n- On `CatchResult` with a Rare or better species or `IsNew`: a full-screen edge glow: one Frame covering the screen in a ScreenGui created with `Ui.screen(\"EdgeGlow\", true)`, with a `UIStroke` in the rarity colour of thickness 14 (ApplyStrokeMode Border) and fully transparent background; tween the stroke Transparency from `EdgeGlowTransparency` to 1 over `EdgeGlowTime`. Created once, reused.\n- On `LevelUp`: `Fx.burst` above the local character `LevelBursts` times, 0.15 s apart, in `Ui.colors.Accent`, 14 particles each.\n\n3) New controller `src/client/Controllers/Badges.luau`: creates `Ui.badge` on the Goals side button (found by name `Goals` in `PlayerGui.SideMenu.Buttons`, wait up to 10 s) and shows it while any of these is true: a daily quest with `Progress >= Target and not Claimed`; `quests.Trio.Ready and not quests.Trio.Claimed`; the weekly quest claimable; `streak.CanClaim`; any season tier claimable (`season.Stars >= t * StarsPerTier` and not `Free[t].Claimed`, or the same for Premium when `HasPremium`). Only when `level >= Config.Unlocks.Goals`. Recompute on `State.onChanged` of `quests`, `streak`, `season`, `level`. Also create a badge on the `Cove` side button shown while `pool.Cap > 0 and pool.Pending >= pool.Cap` (clam full). Append \"Badges\" to the client `ORDER` after \"GoalsPanel\".",
