@@ -15,6 +15,7 @@ local Charms = require(Data:WaitForChild("Charms"))
 local Mastery = require(Data:WaitForChild("Mastery"))
 local Sets = require(Data:WaitForChild("Sets"))
 local Cosmetics = require(Data:WaitForChild("Cosmetics"))
+local Decor = require(Data:WaitForChild("Decor"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -546,6 +547,31 @@ local Config = {
 	-- BuyCosmetic/EquipCosmetic: min seconds between calls per player; valid slot names; failure toast.
 	CosmeticRules = { RateInterval = 0.25, Slots = { "Title", "Trail", "Bubble" } :: { string },
 		NoShellsText = "Not enough Star Shells" },
+	-- Cove decor rows (GDD 5.7): { Id, Name, Archetype, Color, Color2, Pearls?, Shells?, Source? }.
+	Decor = (Decor :: any) :: { { [string]: any } },
+	-- Decor anchor i unlocks at player level Levels[i] (8 anchors per plot).
+	DecorSlots = { Levels = { 5, 5, 5, 5, 6, 8, 10, 12 } :: { number } },
+	-- Primitive decor archetypes (server/World/DecorBuilder). All sizes in studs; cylinders are
+	-- { height, diameter }; Y is up from the ground point, -Z is the model's facing direction.
+	-- Footprint stays within MaxFootprint x MaxFootprint studs.
+	DecorShapes = {
+		Material = "SmoothPlastic", GlowMaterial = "Neon", MaxFootprint = 6, FallbackBall = 2,
+		-- Used only when a row's Color/Color2 is not a Color3 (bad data).
+		FallbackColor = hex("#FFFFFF"),
+		Lantern = { PostHeight = 5, PostDiameter = 0.6, Bulb = 1.6, LightRange = 14, LightBrightness = 1.2 },
+		Flag = { PoleHeight = 8, PoleDiameter = 0.4, Cloth = Vector3.new(3, 2, 0.2), Tip = 0.6 },
+		-- LeafOffset: horizontal distance of each leaf centre from the trunk axis (keeps the crown in 6 x 6).
+		Palm = { TrunkHeight = 7, TrunkDiameter = 1.2, Leaf = Vector3.new(4.5, 0.9, 2.2), LeafCount = 4,
+			LeafStep = 90, LeafTilt = 20, LeafOffset = 0.85 },
+		Bench = { Seat = Vector3.new(5, 0.5, 1.6), SeatHeight = 1.5, Leg = Vector3.new(0.5, 1.5, 1.4),
+			Backrest = Vector3.new(5, 1.2, 0.4) },
+		Buoy = { Ball = 2.4, BandHeight = 0.5, BandDiameter = 2.5, TopHeight = 1, TopDiameter = 0.5 },
+		Sandcastle = { Base = Vector3.new(4, 1.5, 4), TowerHeight = 2.5, TowerDiameter = 1.2,
+			KeepHeight = 3.5, KeepDiameter = 1.6, Flag = Vector3.new(1, 0.6, 0.1) },
+		Arch = { PillarHeight = 6, PillarDiameter = 1, PillarGap = 3.5, Beam = Vector3.new(5.5, 1, 1.2), Ball = 1.2 },
+		Fountain = { BasinHeight = 1, BasinDiameter = 5, WaterHeight = 0.3, WaterDiameter = 4.2,
+			WaterTransparency = 0.3, PillarHeight = 2.5, PillarDiameter = 0.8, Ball = 1.2 },
+	},
 }
 
 return Config

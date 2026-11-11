@@ -1,0 +1,68 @@
+--!strict
+-- Cove decor rows (GDD 5.7). Archetype names a primitive builder in server/World/DecorBuilder; Color is the
+-- main colour, Color2 the accent. Pearls / Shells = buyable price; rows without a price are reward-only and
+-- show Source. Pure data.
+
+export type Row = {
+	Id: string,
+	Name: string,
+	Archetype: string,
+	Color: Color3,
+	Color2: Color3,
+	Pearls: number?,
+	Shells: number?,
+	Source: string?,
+}
+
+local function hex(s: string): Color3
+	return Color3.fromHex(s)
+end
+
+local function pearls(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
+	return { Id = id, Name = name, Archetype = archetype, Color = hex(color), Color2 = hex(color2), Pearls = price }
+end
+
+local function shells(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
+	return { Id = id, Name = name, Archetype = archetype, Color = hex(color), Color2 = hex(color2), Shells = price }
+end
+
+local function reward(id: string, name: string, archetype: string, color: string, color2: string, source: string): Row
+	return { Id = id, Name = name, Archetype = archetype, Color = hex(color), Color2 = hex(color2), Source = source }
+end
+
+local Decor: { Row } = {
+	pearls("lantern_warm", "Warm Lantern", "Lantern", "#B9814F", "#FFD86B", 200),
+	pearls("flag_red", "Red Flag", "Flag", "#FFF6E5", "#FF6B5E", 150),
+	pearls("flag_teal", "Teal Flag", "Flag", "#FFF6E5", "#2FB8A6", 150),
+	pearls("palm_small", "Little Palm", "Palm", "#B9814F", "#5DBB63", 300),
+	pearls("bench_drift", "Driftwood Bench", "Bench", "#B9814F", "#8D8478", 250),
+	pearls("buoy_stripe", "Striped Buoy", "Buoy", "#FF6B5E", "#FFF6E5", 200),
+	pearls("sandcastle", "Sandcastle", "Sandcastle", "#F4D9A0", "#FF6B5E", 500),
+	pearls("shell_arch", "Shell Arch", "Arch", "#FFE2C2", "#FFB98A", 800),
+	pearls("fountain_shell", "Shell Fountain", "Fountain", "#FFE2C2", "#4FD0E0", 2500),
+
+	shells("arch_coral", "Coral Arch", "Arch", "#FF8FA3", "#FFB067", 60),
+	shells("fountain_pearl", "Pearl Fountain", "Fountain", "#FFF4F8", "#8CCBFF", 80),
+
+	reward("lantern_blue", "Night Lantern", "Lantern", "#23406B", "#8CCBFF", "Set: Night Shift"),
+	reward("fountain_gold", "Golden Fountain", "Fountain", "#FFC53D", "#FFF1A8", "Set: Legends"),
+	reward("golden_lantern", "Golden Lantern", "Lantern", "#FFC53D", "#FFF1A8", "Keeper pass"),
+	reward("fest_flag", "Festival Flag", "Flag", "#FFF6E5", "#C77DFF", "Festival Decor pass"),
+	reward("fest_lantern", "Festival Lantern", "Lantern", "#C77DFF", "#FF7BD5", "Festival Decor pass"),
+	reward("fest_arch", "Festival Arch", "Arch", "#C77DFF", "#FFD86B", "Festival Decor pass"),
+	reward("fest_palm", "Festival Palm", "Palm", "#B9814F", "#FF7BD5", "Festival Decor pass"),
+	reward("fest_bench", "Festival Bench", "Bench", "#C77DFF", "#FFD86B", "Festival Decor pass"),
+	reward("fest_buoy", "Festival Buoy", "Buoy", "#FF7BD5", "#FFF6E5", "Festival Decor pass"),
+	reward("sunset_flag", "Sunset Flag", "Flag", "#FFF6E5", "#FF9E5E", "Sunset Festival"),
+	reward("sunset_arch", "Sunset Arch", "Arch", "#FF9E5E", "#FFD86B", "Sunset Festival"),
+	reward("sunset_lantern", "Sunset Lantern", "Lantern", "#B9814F", "#FF9E5E", "Sunset Festival premium"),
+	reward("sunset_palm", "Sunset Palm", "Palm", "#B9814F", "#FF9E5E", "Sunset Festival premium"),
+	reward("sunset_fountain", "Sunset Fountain", "Fountain", "#FF9E5E", "#FFD86B", "Sunset Festival premium"),
+	reward("lantern_flag", "Lantern Flag", "Flag", "#FFF6E5", "#7C6BFF", "Lantern Nights"),
+	reward("lantern_arch", "Lantern Arch", "Arch", "#7C6BFF", "#FFE9A8", "Lantern Nights"),
+	reward("lantern_lamp", "Starry Lamp", "Lantern", "#23406B", "#FFE9A8", "Lantern Nights premium"),
+	reward("lantern_bench", "Night Bench", "Bench", "#7C6BFF", "#FFE9A8", "Lantern Nights premium"),
+	reward("lantern_fountain", "Lantern Fountain", "Fountain", "#7C6BFF", "#FFE9A8", "Lantern Nights premium"),
+}
+
+return Decor
