@@ -42,8 +42,9 @@ local GLOW_LIGHT_RANGE: number = L.GlowLightRange
 local GLOW_FX_INTERVAL: number = L.GlowFxInterval
 local GLOW_FX_COUNT: number = L.GlowFxCount
 local CHARM_COLOR: Color3 = L.CharmColor
-local CHARM_FX_INTERVAL: number = L.CharmFxInterval
-local CHARM_FX_COUNT: number = L.CharmFxCount
+local CHARM_FILL_TRANSPARENCY: number = L.CharmFillTransparency
+local CHARM_OUTLINE_TRANSPARENCY: number = L.CharmOutlineTransparency
+local CHARM_DEPTH_MODE: Enum.HighlightDepthMode = L.CharmDepthMode
 local BUBBLE_DIAMETER: number = L.BubbleDiameter
 local BUBBLE_COLOR: Color3 = L.BubbleColor
 local BUBBLE_TRANSPARENCY: number = L.BubbleTransparency
@@ -78,6 +79,9 @@ type Entry = {
 	-- wiggleBack: os.clock() time at which step() tweens the shell back to rest; 0 = no wiggle in progress.
 	wiggleBack: number,
 	nextFx: number,
+	-- charm: outline shown while the anchor's Charmed attribute is true; parented to mover.glim, so it is
+	-- destroyed with the visual (unbuild clears the reference).
+	charm: Highlight?,
 }
 
 local NodeVisuals = {}
@@ -238,6 +242,7 @@ local function unbuild(e: Entry)
 	e.shellParts = nil
 	e.shellBase = nil
 	e.wiggleBack = 0
+	e.charm = nil
 	if visual then
 		visual:Destroy()
 	end
@@ -343,11 +348,23 @@ local function step(dt: number)
 			if bubble then
 				bubble.CFrame = CFrame.new(p)
 			end
-			if now >= e.nextFx then
-				e.nextFx = now + CHARM_FX_INTERVAL
-				if anchor:GetAttribute("Charmed") == true then
-					Fx.burst(p, CHARM_COLOR, CHARM_FX_COUNT)
-				end
+			local charmed = anchor:GetAttribute("Charmed") == true
+			local charm = e.charm
+			if charm == nil and charmed then
+				local h = Instance.new("Highlight")
+				h.Name = "Charm"
+				h.FillColor = CHARM_COLOR
+				h.OutlineColor = CHARM_COLOR
+				h.FillTransparency = CHARM_FILL_TRANSPARENCY
+				h.OutlineTransparency = CHARM_OUTLINE_TRANSPARENCY
+				h.DepthMode = CHARM_DEPTH_MODE
+				h.Adornee = mover.glim
+				h.Parent = mover.glim
+				e.charm = h
+				charm = h
+			end
+			if charm then
+				charm.Enabled = charmed
 			end
 		elseif e.shellParts then
 			if e.wiggleBack > 0 then
@@ -387,6 +404,7 @@ local function track(inst: Instance)
 		nextWiggle = 0,
 		wiggleBack = 0,
 		nextFx = 0,
+		charm = nil,
 	}
 	tracked[inst] = e
 	applyHold(e)

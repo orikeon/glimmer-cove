@@ -526,7 +526,7 @@ local Config = {
 		FollowerScale = 0.6, ResidentScale = 0.8, PlotRadius = 260, CardTime = 1.6, CardTimeRare = 2.4,
 		-- Node looks (GDD 3.4). Sizes in studs, times in seconds, Wiggle/Bob angles in radians.
 		-- ShellGap: vertical offset between the two fallback shell halves; Wiggle*: random pause range, tween length, yaw.
-		-- Glow*/Charm*: Glow-tier shell disc/light/sparkle and charmed-Glim sparkle; Pop*: burst and volume on node removal.
+		-- Glow*: Glow-tier shell disc/light/sparkle; Charm*: charmed-Glim outline; Pop*: burst and volume on node removal.
 		-- BobRate: radians per second of the bob sine; FaceEpsilon: horizontal studs per frame before the facing updates.
 		Look = {
 			ShellSize = Vector3.new(3.5, 2, 3.5), ShellHalf = Vector3.new(3.5, 1, 3.5), ShellGap = 0.5,
@@ -534,7 +534,9 @@ local Config = {
 			WiggleMin = 2, WiggleMax = 4, WiggleTime = 0.15, WiggleYaw = math.rad(10),
 			GlowColor = Color3.fromHex("#FFD86B"), GlowDisc = Vector3.new(4, 0.3, 4), GlowTransparency = 0.4,
 			GlowLightRange = 10, GlowFxInterval = 1.5, GlowFxCount = 3,
-			CharmColor = Color3.fromHex("#FF9EC4"), CharmFxInterval = 1, CharmFxCount = 5,
+			-- Charm*: Highlight outline on a charmed Lure Glim (fill mostly see-through, solid outline, drawn on top).
+			CharmColor = Color3.fromHex("#FF9EC4"), CharmFillTransparency = 0.85, CharmOutlineTransparency = 0,
+			CharmDepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
 			BubbleDiameter = 5, BubbleColor = Color3.fromHex("#BFEFFF"), BubbleTransparency = 0.6, BubbleGlimScale = 0.6,
 			PopCount = 10, BobRate = 2.5, FaceEpsilon = 0.005,
 			-- BobPhaseMax: upper bound of the random bob phase (radians) so nearby Glims don't bob in sync.
