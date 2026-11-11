@@ -143,6 +143,11 @@ local Config = {
 		-- player rows show name over "Lv n  Cove n" (UpgradeNameFrac) with Visit and Gift buttons of
 		-- FriendsButtonWidth on the right; FriendsEmptyHeight = height of the "nobody here" message.
 		FriendsHeaderLine = 30, FriendsButtonWidth = 110, FriendsEmptyHeight = 80,
+		-- Store panel (GDD 13, 15): cards stack StoreLine-high text lines (name, price, contents, premium rewards)
+		-- above a StoreButtonWidth button; status line and footer heights; the Watch button of the rewarded video row
+		-- is StoreAdButtonWidth wide. Status refreshed every StoreTick seconds while open.
+		StoreLine = 28, StoreButtonWidth = 180, StoreStatusHeight = 30, StoreFooterHeight = 30,
+		StoreAdButtonWidth = 120, StoreTick = 1, StoreSecondsPerMinute = 60,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },

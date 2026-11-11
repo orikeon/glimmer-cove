@@ -1,0 +1,414 @@
+--!strict
+-- Store panel (GDD 13, 15 rules 4, 6, 9): one card per Config.Store row stating the Robux price and every
+-- Contents line before its button. Passes tab: game passes; Boosts tab: developer products, a boost status
+-- line and the optional, player-initiated rewarded video row. The client grants nothing: buttons only open
+-- Roblox purchase prompts (or fire WatchAd); every effect is applied by the server. Id 0 = "Coming soon" and
+-- MarketplaceService is never called. No badges, no timers on offers, no limited-time wording.
+local AdService = game:GetService("AdService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Format = require(Shared:WaitForChild("Format"))
+local WorldMods = require(Shared:WaitForChild("WorldMods"))
+
+local Lib = script.Parent.Parent:WaitForChild("Lib")
+local Ui = require(Lib:WaitForChild("Ui"))
+local Panel = require(Lib:WaitForChild("Panel"))
+
+local State = require(script.Parent:WaitForChild("State"))
+
+type Row = { Key: string, Id: number, Price: number, Name: string, Line: string, Contents: { string } }
+
+local P = Config.Panel
+local M = Config.Monetization
+local PASSES = (Config.Store.Passes :: any) :: { Row }
+local PRODUCTS = (Config.Store.Products :: any) :: { Row }
+
+local TAB_PASSES = "Passes"
+local TAB_BOOSTS = "Boosts"
+local KEY_SEASON = "season_premium"
+local FOOTER_TEXT = "Everything here is optional. Purchases never change which Glims appear."
+local PREMIUM_HEADER = "This season's premium rewards:"
+local BULLET = "- "
+local STATUS_SEP = "    "
+
+local localPlayer = Players.LocalPlayer
+
+local StorePanel = {}
+
+StorePanel.panel = (nil :: any) :: Panel.PanelObj
+
+local areas: { [string]: Frame } = {}
+local statusLabel: TextLabel? = nil
+local adAvailable = false
+local adCheck = 0 -- generation of the latest availability check; stale results are ignored
+local tickToken = 0
+local rebuildQueued = false
+local started = false
+
+-- Safe readers --------------------------------------------------------------------------------------
+
+local function num(v: any): number
+	return if type(v) == "number" and v == v then v else 0
+end
+
+local function tbl(v: any): { [any]: any }
+	return if type(v) == "table" then v else {}
+end
+
+local function validId(id: any): boolean
+	return type(id) == "number" and id == id and id > 0 and id % 1 == 0
+end
+
+-- Status ---------------------------------------------------------------------------------------------
+
+local function statusText(): string
+	local parts: { string } = {}
+	local left = num(tbl(State.get("boosts")).PearlUntil) - os.time()
+	if left > 0 then
+		table.insert(parts, `Tide Snack active: {Format.time(left)}`)
+	end
+	if WorldMods.glowActive() then
+		table.insert(parts, "Glow Hour active")
+	end
+	return table.concat(parts, STATUS_SEP)
+end
+
+local function updateStatus()
+	local label = statusLabel
+	if label == nil or label.Parent == nil then
+		return
+	end
+	local text = statusText()
+	label.Text = text
+	label.Visible = text ~= ""
+end
+
+-- Widgets --------------------------------------------------------------------------------------------
+
+local function styleDisabled(button: TextButton)
+	button.Active = false
+	button.AutoButtonColor = false
+	button.BackgroundColor3 = P.Disabled
+	button.TextColor3 = Ui.colors.Text
+end
+
+local function textLine(parent: GuiObject, name: string, text: string, y: number, color: Color3?): TextLabel
+	local label = Ui.label({
+		Name = name,
+		Text = text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(P.RowTextPad, y),
+		Size = UDim2.new(1, -P.RowTextPad * 2, 0, P.StoreLine),
+		Parent = parent,
+	})
+	if color then
+		label.TextColor3 = color
+	end
+	return label
+end
+
+local function promptPass(id: number)
+	if not validId(id) then
+		return
+	end
+	local ok, err = pcall(function()
+		MarketplaceService:PromptGamePassPurchase(localPlayer, id)
+	end)
+	if not ok then
+		warn(`[StorePanel] pass prompt failed: {tostring(err)}`)
+	end
+end
+
+local function promptProduct(id: number)
+	if not validId(id) then
+		return
+	end
+	local ok, err = pcall(function()
+		MarketplaceService:PromptProductPurchase(localPlayer, id)
+	end)
+	if not ok then
+		warn(`[StorePanel] product prompt failed: {tostring(err)}`)
+	end
+end
+
+-- Builds one card: name, price, every Contents line, optional extra lines, then the button.
+-- ownedText ~= nil shows a disabled owned button; Id 0 shows a disabled "Coming soon"; else Buy -> onBuy.
+local function card(list: ScrollingFrame, order: number, row: Row, extra: { string }, ownedText: string?, onBuy: (id: number) -> ())
+	local lines: { { text: string, color: Color3? } } = {
+		{ text = row.Name, color = Ui.colors.Accent },
+		{ text = `{tostring(row.Price)} Robux`, color = Ui.colors.Good },
+	}
+	local headerCount = #lines -- name and price stay full-size; everything after is hint text
+	for _, text in row.Contents do
+		table.insert(lines, { text = BULLET .. text })
+	end
+	for _, text in extra do
+		table.insert(lines, { text = text, color = P.SubText })
+	end
+
+	local buttonHeight = P.ButtonMin.Y
+	local height = P.RowInset * 2 + P.StoreLine * #lines + P.RowInset + buttonHeight
+	local frame = Panel.row(list, height)
+	frame.Name = `Card_{row.Key}`
+	frame.LayoutOrder = order
+
+	for i, line in lines do
+		local label = textLine(frame, `Line{i}`, line.text, P.RowInset + P.StoreLine * (i - 1), line.color)
+		if i > headerCount then
+			Ui.hintText(label)
+		end
+	end
+
+	local text = if ownedText then ownedText elseif row.Id == 0 then "Coming soon" else "Buy"
+	local button = Panel.button(frame, text, Vector2.new(P.StoreButtonWidth, buttonHeight))
+	button.Name = "Action"
+	button.AnchorPoint = Vector2.new(1, 1)
+	button.Position = UDim2.new(1, -P.RowInset, 1, -P.RowInset)
+	if ownedText == nil and validId(row.Id) then
+		button.BackgroundColor3 = Ui.colors.Good
+		button.TextColor3 = P.DarkText
+		local id = row.Id
+		button.Activated:Connect(function()
+			onBuy(id)
+		end)
+	else
+		styleDisabled(button)
+	end
+end
+
+local function adText(): string
+	local minutes = M.SnackSeconds // P.StoreSecondsPerMinute
+	-- Same constant CoveService applies while boosts.pearlUntil is active, so the text cannot drift.
+	local mult = Config.Cove.PearlBoostMult
+	return `Watch a short video: Tide Snack (pool pearls x{mult} for {minutes} minutes)`
+end
+
+local rebuild: () -> ()
+
+local function adRow(list: ScrollingFrame, order: number)
+	local height = Panel.rowHeight()
+	local frame = Panel.row(list, height)
+	frame.Name = "RewardedVideo"
+	frame.LayoutOrder = order
+	local buttonWidth = math.max(P.StoreAdButtonWidth, P.ButtonMin.X)
+	local label = Ui.label({
+		Name = "Text",
+		Text = adText(),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(P.RowTextPad, 0),
+		Size = UDim2.new(1, -(P.RowTextPad + buttonWidth + P.RowInset * 2), 1, 0),
+		Parent = frame,
+	})
+	Ui.hintText(label)
+	local button = Panel.button(frame, "Watch", Vector2.new(buttonWidth, height - P.RowInset * 2))
+	button.Name = "Watch"
+	button.AnchorPoint = Vector2.new(1, 0.5)
+	button.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	button.Activated:Connect(function()
+		if not adAvailable then
+			return
+		end
+		adAvailable = false
+		adCheck += 1
+		rebuild()
+		Remotes.event("WatchAd"):FireServer()
+	end)
+end
+
+-- Tabs -----------------------------------------------------------------------------------------------
+
+local function freshList(tabName: string): ScrollingFrame?
+	local area = areas[tabName]
+	if area == nil then
+		return nil
+	end
+	local old = area:FindFirstChild("List")
+	local canvas = if old and old:IsA("ScrollingFrame") then old.CanvasPosition else Vector2.zero
+	area:ClearAllChildren()
+	local list = Panel.list(area)
+	task.defer(function()
+		if list.Parent then
+			list.CanvasPosition = canvas
+		end
+	end)
+	return list
+end
+
+local function buildPasses()
+	local list = freshList(TAB_PASSES)
+	if list == nil then
+		return
+	end
+	local owned = tbl(State.get("passes"))
+	for i, row in PASSES do
+		card(list, i, row, {}, if owned[row.Key] == true then "Owned" else nil, promptPass)
+	end
+end
+
+local function buildBoosts()
+	local list = freshList(TAB_BOOSTS)
+	if list == nil then
+		return
+	end
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+
+	local status = Ui.label({
+		Name = "Status",
+		Text = "",
+		TextColor3 = Ui.colors.Accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, P.StoreStatusHeight),
+		LayoutOrder = nextOrder(),
+		Parent = list,
+	})
+	statusLabel = status
+	updateStatus()
+
+	if adAvailable and tbl(State.get("store")).AdsEnabled == true then
+		adRow(list, nextOrder())
+	end
+
+	local season = tbl(State.get("season"))
+	for _, row in PRODUCTS do
+		if row.Key == KEY_SEASON then
+			local extra: { string } = {}
+			local premium = season.Premium
+			if type(premium) == "table" and #premium > 0 then
+				table.insert(extra, PREMIUM_HEADER)
+				for _, entry in ipairs(premium) do
+					local text = tbl(entry).Text
+					if type(text) == "string" and text ~= "" then
+						table.insert(extra, BULLET .. text)
+					end
+				end
+			end
+			card(list, nextOrder(), row, extra, if season.HasPremium == true then "Owned this season" else nil, promptProduct)
+		else
+			card(list, nextOrder(), row, {}, nil, promptProduct)
+		end
+	end
+end
+
+rebuild = function()
+	buildPasses()
+	buildBoosts()
+end
+
+local function queueRebuild()
+	if rebuildQueued then
+		return
+	end
+	rebuildQueued = true
+	task.defer(function()
+		rebuildQueued = false
+		if StorePanel.panel.isOpen() then
+			rebuild()
+		end
+	end)
+end
+
+local function buildTab(body: Frame): Frame
+	local area = Instance.new("Frame")
+	area.Name = "Content"
+	area.BackgroundTransparency = 1
+	area.BorderSizePixel = 0
+	area.Size = UDim2.new(1, 0, 1, -(P.StoreFooterHeight + P.ListPadding))
+	area.Parent = body
+
+	local footer = Ui.label({
+		Name = "Footer",
+		Text = FOOTER_TEXT,
+		TextColor3 = P.SubText,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, P.StoreFooterHeight),
+		Parent = body,
+	})
+	Ui.hintText(footer)
+	return area
+end
+
+-- Open: ad check and status tick ---------------------------------------------------------------------
+
+local function checkAd()
+	adCheck += 1
+	local gen = adCheck
+	adAvailable = false
+	if tbl(State.get("store")).AdsEnabled ~= true then
+		return
+	end
+	task.spawn(function()
+		local ok, result = pcall(function(): any
+			return (AdService :: any):GetAdAvailabilityNowAsync((Enum :: any).AdFormat.RewardedVideo)
+		end)
+		if gen ~= adCheck or not StorePanel.panel.isOpen() then
+			return
+		end
+		if not ok then
+			warn(`[StorePanel] ad availability check failed: {tostring(result)}`)
+			return
+		end
+		-- GetAdAvailabilityNowAsync returns the AdAvailabilityResult enum item itself.
+		if result == (Enum :: any).AdAvailabilityResult.IsAvailable then
+			adAvailable = true
+			buildBoosts()
+		end
+	end)
+end
+
+local function startTick()
+	tickToken += 1
+	local token = tickToken
+	task.spawn(function()
+		while token == tickToken and StorePanel.panel.isOpen() do
+			updateStatus()
+			task.wait(P.StoreTick)
+		end
+	end)
+end
+
+local function onOpen()
+	checkAd()
+	rebuild()
+	startTick()
+end
+
+-- Lifecycle ------------------------------------------------------------------------------------------
+
+function StorePanel.init()
+	local panel = Panel.create({ Name = "Store", Title = "Cove Store", Tabs = { TAB_PASSES, TAB_BOOSTS } })
+	StorePanel.panel = panel
+	-- Never add a badge to this button (GDD 13).
+	Panel.sideButton("Store", "Store", P.SideOrder.Store, panel)
+	areas[TAB_PASSES] = buildTab(panel.Tabs[TAB_PASSES])
+	areas[TAB_BOOSTS] = buildTab(panel.Tabs[TAB_BOOSTS])
+	panel.onOpen(onOpen)
+	rebuild()
+end
+
+function StorePanel.start()
+	if started then
+		return
+	end
+	started = true
+	State.onChanged("passes", queueRebuild)
+	State.onChanged("season", queueRebuild)
+	State.onChanged("boosts", queueRebuild)
+	State.onChanged("store", function(value: any)
+		if tbl(value).AdsEnabled ~= true then
+			adAvailable = false
+		end
+		queueRebuild()
+	end)
+end
+
+return StorePanel
