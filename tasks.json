@@ -355,7 +355,7 @@
         "Fx reuses pooled instances (sizes from Config.Fx) and never creates a new emitter, ring or billboard per call after the pool is filled",
         "No asset id is hardcoded"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T19",
