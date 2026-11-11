@@ -346,6 +346,20 @@ local Config = {
 			DisplayOrder = 8, Size = Vector2.new(300, 84), Gap = 28, Pad = 8, LineFrac = 0.4,
 			FloatAbove = 4, LevelBannerTime = 5,
 		},
+		-- Cove plot visuals (client/Controllers/CoveVisuals, GDD 3.6, 8). ChildWait: seconds to wait for Pool/Clam;
+		-- Slots: resident spots on the circle (Config.Cove.ResidentRadius), SlotAngle degrees apart; Lift: studs above
+		-- the pool top. ClamGui*: pending-pearls billboard (pixels / studs). BurstCount: particles when a resident appears.
+		Plot = {
+			ChildWait = 10, Slots = 12, SlotAngle = 30, Lift = 0.8, BurstCount = 6,
+			ClamGuiSize = Vector2.new(120, 36), ClamGuiOffset = Vector3.new(0, 4, 0), ClamGuiMaxDistance = 60,
+			ClamText = Color3.fromHex("#FFFFFF"), ClamStroke = 2, PendingSuffix = " pearls",
+		},
+		-- Carried-Glim followers (GDD 3.5, 5.6). BubbleColor: default when no Bubble cosmetic applies.
+		-- Lift: studs above the root's ground level; RootWait: seconds to wait for HumanoidRootPart/Humanoid.
+		Follower = {
+			BubbleDiameter = 2.6, BubbleTransparency = 0.6, BubbleColor = Color3.fromHex("#BFEFFF"),
+			Lift = 1.5, BurstCount = 6, RootWait = 10,
+		},
 	},
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).

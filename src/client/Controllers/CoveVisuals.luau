@@ -1,0 +1,676 @@
+--!strict
+-- Client-only cove visuals (GDD 3.5, 3.6, 8, 12.7):
+--  * residents floating around each CovePlot pool (from the plot attribute Residents), built only near the camera;
+--  * a pending-pearls billboard on every clam, and the clam prompt enabled locally for the plot owner only;
+--  * carried Glims following every player in bubbles (from the Player attribute Bucket).
+-- One Heartbeat connection animates residents and followers. Every visual lives in Workspace.CoveVisuals.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Format = require(Shared:WaitForChild("Format"))
+local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+
+local Lib = script.Parent.Parent:WaitForChild("Lib")
+local Fx = require(Lib:WaitForChild("Fx"))
+local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+
+local V = Config.Visuals
+local L = V.Look
+local P = V.Plot
+local FL = V.Follower
+
+local TAG = "CovePlot"
+local FOLDER_NAME = "CoveVisuals"
+local SEPARATOR = ","
+
+local localPlayer = Players.LocalPlayer
+
+type Slot = {
+	key: string,
+	model: Model?,
+	pos: Vector3,
+	facing: Vector3,
+	phase: number,
+}
+
+type PlotEntry = {
+	model: Model,
+	pool: BasePart?,
+	clam: BasePart?,
+	gui: BillboardGui?,
+	label: TextLabel?,
+	conns: { RBXScriptConnection },
+	slots: { [number]: Slot },
+	built: boolean,
+	alive: boolean,
+}
+
+type Follower = {
+	key: string,
+	holder: Model,
+	bubble: Part,
+	glim: Model?,
+	pos: Vector3,
+	facing: Vector3,
+	phase: number,
+	alive: boolean,
+}
+
+type PlayerEntry = {
+	player: Player,
+	conns: { RBXScriptConnection },
+	root: BasePart?,
+	humanoid: Humanoid?,
+	list: { Follower },
+	charGen: number,
+	alive: boolean,
+}
+
+local CoveVisuals = {}
+
+local plots: { [Model]: PlotEntry } = {}
+local people: { [Player]: PlayerEntry } = {}
+local folder: Folder? = nil
+local heartbeat: RBXScriptConnection? = nil
+local started = false
+local rng = Random.new()
+
+local function getFolder(): Folder
+	local f = folder
+	if f and f.Parent then
+		return f
+	end
+	local created = Instance.new("Folder")
+	created.Name = FOLDER_NAME
+	created.Parent = Workspace
+	folder = created
+	return created
+end
+
+local function trim(s: string): string
+	return (string.match(s, "^%s*(.-)%s*$")) or ""
+end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function bob(now: number, phase: number): Vector3
+	return Vector3.new(0, math.sin((now + phase) * L.BobRate) * V.BobHeight, 0)
+end
+
+local function accentOf(key: string): Color3
+	local speciesId, variantId = GlimInfo.split(key)
+	local _, accent = GlimBuilder.colors(speciesId, variantId)
+	return accent
+end
+
+-- World Y of the top face of a (possibly rotated) part.
+local function topY(part: BasePart): number
+	local cf = part.CFrame
+	local s = part.Size / 2
+	local half = math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z
+	return part.Position.Y + half
+end
+
+-- Residents ---------------------------------------------------------------------------------
+
+-- Slot keys 1..P.Slots; empty entries stay "" so slot positions are preserved.
+local function residentKeys(model: Model): { string }
+	local out: { string } = {}
+	local raw = model:GetAttribute("Residents")
+	if type(raw) ~= "string" then
+		return out
+	end
+	local parts = string.split(raw, SEPARATOR)
+	for i = 1, math.min(#parts, P.Slots) do
+		out[i] = trim(parts[i])
+	end
+	return out
+end
+
+local function removeSlot(e: PlotEntry, i: number)
+	local slot = e.slots[i]
+	if slot == nil then
+		return
+	end
+	e.slots[i] = nil
+	local m = slot.model
+	slot.model = nil
+	if m then
+		m:Destroy()
+	end
+end
+
+local function addSlot(e: PlotEntry, i: number, key: string, pool: BasePart, burst: boolean)
+	local a = math.rad((i - 1) * P.SlotAngle)
+	local out = Vector3.new(math.cos(a), 0, math.sin(a))
+	local c = pool.Position
+	local pos = Vector3.new(c.X, topY(pool) + P.Lift, c.Z) + out * Config.Cove.ResidentRadius
+	local slot: Slot = { key = key, model = nil, pos = pos, facing = out, phase = rng:NextNumber(0, L.BobPhaseMax) }
+	e.slots[i] = slot
+	if burst then
+		Fx.burst(pos, accentOf(key), P.BurstCount)
+	end
+	local speciesId, variantId = GlimInfo.split(key)
+	task.spawn(function()
+		local ok, result = pcall(GlimBuilder.build, speciesId, variantId, V.ResidentScale)
+		if not ok then
+			warn(`[CoveVisuals] resident build failed for {key}: {tostring(result)}`)
+			return
+		end
+		if e.slots[i] ~= slot or not e.built or not e.alive then
+			result:Destroy()
+			return
+		end
+		result:PivotTo(CFrame.lookAt(pos, pos + out))
+		result.Parent = getFolder()
+		slot.model = result
+	end)
+end
+
+-- Brings the built slots in line with the Residents attribute; only changed slots are rebuilt.
+local function syncResidents(e: PlotEntry, burst: boolean)
+	local pool = e.pool
+	if not e.built or pool == nil then
+		return
+	end
+	local keys = residentKeys(e.model)
+	for i = 1, P.Slots do
+		local key = keys[i] or ""
+		local slot = e.slots[i]
+		if slot and slot.key == key then
+			continue
+		end
+		removeSlot(e, i)
+		if key ~= "" then
+			addSlot(e, i, key, pool, burst)
+		end
+	end
+end
+
+local function buildResidents(e: PlotEntry)
+	if e.built then
+		return
+	end
+	e.built = true
+	syncResidents(e, false)
+end
+
+local function unbuildResidents(e: PlotEntry)
+	if not e.built then
+		return
+	end
+	e.built = false
+	for i = 1, P.Slots do
+		removeSlot(e, i)
+	end
+end
+
+-- Clam billboard and owner-only prompt ---------------------------------------------------
+
+local function ownerId(e: PlotEntry): number
+	local owner = e.model:GetAttribute("OwnerUserId")
+	return if type(owner) == "number" then owner else 0
+end
+
+local function applyPrompt(e: PlotEntry)
+	local clam = e.clam
+	if clam == nil then
+		return
+	end
+	local owner = ownerId(e)
+	local mine = owner ~= 0 and owner == localPlayer.UserId
+	for _, child in clam:GetChildren() do
+		if child:IsA("ProximityPrompt") then
+			child.Enabled = mine
+		end
+	end
+end
+
+local function applyClam(e: PlotEntry)
+	local gui = e.gui
+	local label = e.label
+	if gui == nil or label == nil then
+		return
+	end
+	local pending = e.model:GetAttribute("Pending")
+	local n = if type(pending) == "number" then pending else 0
+	label.Text = Format.number(n) .. P.PendingSuffix
+	gui.Enabled = ownerId(e) ~= 0
+end
+
+local function makeClamGui(clam: BasePart): (BillboardGui, TextLabel)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "ClamCounter"
+	gui.Size = UDim2.fromOffset(P.ClamGuiSize.X, P.ClamGuiSize.Y)
+	gui.StudsOffset = P.ClamGuiOffset
+	gui.MaxDistance = P.ClamGuiMaxDistance
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	gui.Adornee = clam
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Config.Ui.Font
+	label.TextScaled = true
+	label.TextColor3 = P.ClamText
+	label.Text = ""
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = P.ClamStroke
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Parent = label
+	label.Parent = gui
+	gui.Parent = getFolder()
+	return gui, label
+end
+
+-- Plot tracking ----------------------------------------------------------------------------
+
+local function attachPlot(e: PlotEntry)
+	local model = e.model
+	local poolInst = model:WaitForChild("Pool", P.ChildWait)
+	local clamInst = model:WaitForChild("Clam", P.ChildWait)
+	if not e.alive then
+		return
+	end
+	if poolInst and poolInst:IsA("BasePart") then
+		e.pool = poolInst
+	else
+		warn(`[CoveVisuals] {model:GetFullName()} has no Pool part`)
+	end
+	if clamInst and clamInst:IsA("BasePart") then
+		e.clam = clamInst
+		local gui, label = makeClamGui(clamInst)
+		e.gui = gui
+		e.label = label
+		table.insert(e.conns, clamInst.ChildAdded:Connect(function(child: Instance)
+			if child:IsA("ProximityPrompt") then
+				applyPrompt(e)
+			end
+		end))
+	else
+		warn(`[CoveVisuals] {model:GetFullName()} has no Clam part`)
+	end
+
+	table.insert(e.conns, model:GetAttributeChangedSignal("Residents"):Connect(function()
+		syncResidents(e, true)
+	end))
+	table.insert(e.conns, model:GetAttributeChangedSignal("Pending"):Connect(function()
+		applyClam(e)
+	end))
+	table.insert(e.conns, model:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+		applyClam(e)
+		applyPrompt(e)
+	end))
+	applyClam(e)
+	applyPrompt(e)
+end
+
+local function trackPlot(inst: Instance)
+	if not inst:IsA("Model") or plots[inst] ~= nil then
+		return
+	end
+	local e: PlotEntry = {
+		model = inst,
+		pool = nil,
+		clam = nil,
+		gui = nil,
+		label = nil,
+		conns = {},
+		slots = {},
+		built = false,
+		alive = true,
+	}
+	plots[inst] = e
+	task.spawn(attachPlot, e)
+end
+
+local function untrackPlot(inst: Instance)
+	if not inst:IsA("Model") then
+		return
+	end
+	local e = plots[inst]
+	if e == nil then
+		return
+	end
+	plots[inst] = nil
+	e.alive = false
+	for _, c in e.conns do
+		c:Disconnect()
+	end
+	table.clear(e.conns)
+	unbuildResidents(e)
+	local gui = e.gui
+	e.gui = nil
+	e.label = nil
+	if gui then
+		gui:Destroy()
+	end
+end
+
+local function cullPlots()
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
+	local origin = camera.CFrame.Position
+	for _, e in plots do
+		local pool = e.pool
+		local near = pool ~= nil and pool.Parent ~= nil and (pool.Position - origin).Magnitude <= V.PlotRadius
+		if near then
+			buildResidents(e)
+		else
+			unbuildResidents(e)
+		end
+	end
+end
+
+-- Followers --------------------------------------------------------------------------------
+
+local function bucketKeys(player: Player): { string }
+	local out: { string } = {}
+	local raw = player:GetAttribute("Bucket")
+	if type(raw) ~= "string" then
+		return out
+	end
+	for _, part in string.split(raw, SEPARATOR) do
+		if #out >= V.MaxFollowers then
+			break
+		end
+		local key = trim(part)
+		if key ~= "" then
+			table.insert(out, key)
+		end
+	end
+	return out
+end
+
+-- Colour of the player's Bubble cosmetic row (GDD 5.6); FL.BubbleColor when Cosmetics or the id is unknown.
+local function bubbleColor(player: Player): Color3
+	local id = player:GetAttribute("Bubble")
+	local rows = (Config :: any).Cosmetics
+	if type(id) == "string" and id ~= "" and type(rows) == "table" then
+		for _, row in rows do
+			if type(row) == "table" and row.Id == id and typeof(row.Color) == "Color3" then
+				return row.Color
+			end
+		end
+	end
+	return FL.BubbleColor
+end
+
+local function destroyFollower(f: Follower)
+	f.alive = false
+	f.glim = nil
+	f.holder:Destroy()
+end
+
+local function clearFollowers(pe: PlayerEntry)
+	for _, f in pe.list do
+		destroyFollower(f)
+	end
+	table.clear(pe.list)
+end
+
+-- Ground level under the character root plus the follower lift.
+local function followY(root: BasePart, humanoid: Humanoid?): number
+	local hip = if humanoid then humanoid.HipHeight else 0
+	return root.Position.Y - root.Size.Y / 2 - hip + FL.Lift
+end
+
+local function makeFollower(pe: PlayerEntry, key: string, pos: Vector3): Follower
+	local holder = Instance.new("Model")
+	holder.Name = "Follower"
+	local d = FL.BubbleDiameter
+	local bubble = Instance.new("Part")
+	bubble.Name = "Bubble"
+	bubble.Shape = Enum.PartType.Ball
+	bubble.Size = Vector3.new(d, d, d)
+	bubble.Color = bubbleColor(pe.player)
+	bubble.Material = Enum.Material.Glass
+	bubble.Transparency = FL.BubbleTransparency
+	bubble.Anchored = true
+	bubble.CanCollide = false
+	bubble.CanTouch = false
+	bubble.CanQuery = false
+	bubble.CastShadow = false
+	bubble.CFrame = CFrame.new(pos)
+	bubble.Parent = holder
+	holder.PrimaryPart = bubble
+	holder.Parent = getFolder()
+
+	local f: Follower = {
+		key = key,
+		holder = holder,
+		bubble = bubble,
+		glim = nil,
+		pos = pos,
+		facing = Vector3.new(0, 0, -1),
+		phase = rng:NextNumber(0, L.BobPhaseMax),
+		alive = true,
+	}
+	Fx.burst(pos, accentOf(key), FL.BurstCount)
+
+	local speciesId, variantId = GlimInfo.split(key)
+	task.spawn(function()
+		local ok, result = pcall(GlimBuilder.build, speciesId, variantId, V.FollowerScale)
+		if not ok then
+			warn(`[CoveVisuals] follower build failed for {key}: {tostring(result)}`)
+			return
+		end
+		if not f.alive then
+			result:Destroy()
+			return
+		end
+		result:PivotTo(CFrame.lookAt(f.pos, f.pos + f.facing))
+		result.Parent = holder
+		f.glim = result
+	end)
+	return f
+end
+
+-- Rebuilds the follower list from the Bucket attribute; unchanged leading/same-index entries are kept.
+local function syncFollowers(pe: PlayerEntry)
+	local root = pe.root
+	if root == nil or not pe.alive then
+		clearFollowers(pe)
+		return
+	end
+	local keys = bucketKeys(pe.player)
+	local old = pe.list
+	local list: { Follower } = {}
+	local kept: { [Follower]: boolean } = {}
+	local y = followY(root, pe.humanoid)
+	for i, key in keys do
+		local f = old[i]
+		if f and f.key == key then
+			list[i] = f
+			kept[f] = true
+		else
+			local prev = list[i - 1]
+			local spawnAt = if prev then prev.pos else Vector3.new(root.Position.X, y, root.Position.Z)
+			list[i] = makeFollower(pe, key, spawnAt)
+		end
+	end
+	for _, f in old do
+		if not kept[f] then
+			destroyFollower(f)
+		end
+	end
+	pe.list = list
+end
+
+local function recolor(pe: PlayerEntry)
+	local color = bubbleColor(pe.player)
+	for _, f in pe.list do
+		f.bubble.Color = color
+	end
+end
+
+local function onCharacter(pe: PlayerEntry, character: Model)
+	pe.charGen += 1
+	local gen = pe.charGen
+	pe.root = nil
+	pe.humanoid = nil
+	clearFollowers(pe)
+	task.spawn(function()
+		local root = character:WaitForChild("HumanoidRootPart", FL.RootWait)
+		local humanoid = character:WaitForChild("Humanoid", FL.RootWait)
+		if pe.charGen ~= gen or not pe.alive then
+			return
+		end
+		if root == nil or not root:IsA("BasePart") then
+			return
+		end
+		pe.root = root
+		pe.humanoid = if humanoid and humanoid:IsA("Humanoid") then humanoid else nil
+		syncFollowers(pe)
+	end)
+end
+
+local function trackPlayer(player: Player)
+	if people[player] ~= nil then
+		return
+	end
+	local pe: PlayerEntry = {
+		player = player,
+		conns = {},
+		root = nil,
+		humanoid = nil,
+		list = {},
+		charGen = 0,
+		alive = true,
+	}
+	people[player] = pe
+	table.insert(pe.conns, player:GetAttributeChangedSignal("Bucket"):Connect(function()
+		syncFollowers(pe)
+	end))
+	table.insert(pe.conns, player:GetAttributeChangedSignal("Bubble"):Connect(function()
+		recolor(pe)
+	end))
+	table.insert(pe.conns, player.CharacterAdded:Connect(function(character: Model)
+		onCharacter(pe, character)
+	end))
+	table.insert(pe.conns, player.CharacterRemoving:Connect(function()
+		pe.charGen += 1
+		pe.root = nil
+		pe.humanoid = nil
+		clearFollowers(pe)
+	end))
+	local character = player.Character
+	if character then
+		onCharacter(pe, character)
+	end
+end
+
+local function untrackPlayer(player: Player)
+	local pe = people[player]
+	if pe == nil then
+		return
+	end
+	people[player] = nil
+	pe.alive = false
+	pe.charGen += 1
+	for _, c in pe.conns do
+		c:Disconnect()
+	end
+	table.clear(pe.conns)
+	pe.root = nil
+	pe.humanoid = nil
+	clearFollowers(pe)
+end
+
+-- Animation (single Heartbeat) ---------------------------------------------------------------
+
+local function stepFollowers(pe: PlayerEntry, now: number, alpha: number)
+	local root = pe.root
+	if root == nil or root.Parent == nil or #pe.list == 0 then
+		return
+	end
+	local y = followY(root, pe.humanoid)
+	local rootPos = root.Position
+	local leader = Vector3.new(rootPos.X, y, rootPos.Z)
+	local back = flat(-root.CFrame.LookVector)
+	if back.Magnitude <= L.FaceEpsilon then
+		back = Vector3.zAxis
+	else
+		back = back.Unit
+	end
+	for _, f in pe.list do
+		local away = flat(f.pos - leader)
+		local dir = if away.Magnitude > L.FaceEpsilon then away.Unit else back
+		local target = leader + dir * V.FollowerSpacing
+		target = Vector3.new(target.X, y, target.Z)
+		local newPos = f.pos:Lerp(target, alpha)
+		local toLeader = flat(leader - newPos)
+		if toLeader.Magnitude > L.FaceEpsilon then
+			f.facing = toLeader.Unit
+		end
+		f.pos = newPos
+		local p = newPos + bob(now, f.phase)
+		f.bubble.CFrame = CFrame.new(p)
+		local glim = f.glim
+		if glim then
+			glim:PivotTo(CFrame.lookAt(p, p + f.facing))
+		end
+		leader = newPos
+	end
+end
+
+local function step(dt: number)
+	local now = os.clock()
+	local alpha = 1 - math.exp(-V.FollowSpeed * dt)
+	for _, e in plots do
+		if not e.built then
+			continue
+		end
+		for _, slot in e.slots do
+			local m = slot.model
+			if m then
+				local p = slot.pos + bob(now, slot.phase)
+				m:PivotTo(CFrame.lookAt(p, p + slot.facing))
+			end
+		end
+	end
+	for _, pe in people do
+		stepFollowers(pe, now, alpha)
+	end
+end
+
+function CoveVisuals.start()
+	if started then
+		return
+	end
+	started = true
+	getFolder()
+
+	CollectionService:GetInstanceAddedSignal(TAG):Connect(trackPlot)
+	CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrackPlot)
+	for _, inst in CollectionService:GetTagged(TAG) do
+		trackPlot(inst)
+	end
+
+	Players.PlayerAdded:Connect(trackPlayer)
+	Players.PlayerRemoving:Connect(untrackPlayer)
+	for _, player in Players:GetPlayers() do
+		trackPlayer(player)
+	end
+
+	heartbeat = RunService.Heartbeat:Connect(step)
+
+	task.spawn(function()
+		while heartbeat ~= nil do
+			cullPlots()
+			task.wait(V.CullInterval)
+		end
+	end)
+end
+
+return CoveVisuals

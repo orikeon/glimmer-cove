@@ -9,6 +9,7 @@ local ORDER: { string } = {
 	"Hud",
 	"NodeVisuals",
 	"CatchFx",
+	"CoveVisuals",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

@@ -11,3 +11,9 @@ Rules:
 - Write complete, working code. No TODO stubs, no placeholders.
 - If reviewer feedback is included in the message, fix every point.
 - Finish with 2-3 lines: what you built, which files changed.
+- Before writing code, open src/shared/Config.luau and read the sections your task touches.
+- Every tuning value (times, distances, radii, counts, prices, colours, sizes, cooldowns, rates, limits) must come from Config.
+  If the constant does not exist yet, ADD it to Config.luau in the right section. Editing Config.luau is always allowed
+  and is NOT "touching unrelated files". Numbers in the task text are spec values: put them in Config, never inline.
+- Only 0, 1, -1, 2 for loop/index math and UI constants like UDim2 scale 0/1 may stay as literals.
+- Before finishing, grep your diff for numeric literals and move any remaining ones into Config.
