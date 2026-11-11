@@ -659,7 +659,7 @@
         "The Presets tab is locked until stats.PresetSlots > 0",
         "A side button named Gear with order 3 toggles the panel and GearPanel.panel is exposed"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T35",
