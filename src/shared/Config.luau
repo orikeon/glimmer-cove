@@ -107,6 +107,12 @@ local Config = {
 		SeasonCell = Vector2.new(120, 96), SeasonCellGap = 6, SeasonCellInset = 4, SeasonCellTierFrac = 0.2,
 		SeasonCellTextFrac = 0.3, SeasonTrackTitleHeight = 30, SeasonTrackTitleWidth = 110, SeasonLockedBg = hex("#3A4652"),
 		SeasonNoteHeight = 40,
+		-- Gear panel (GDD 5.2, 5.3, 5.8, 9): family section titles, charm slot chip row, footer note; rows have a name
+		-- over line column (UpgradeNameFrac) and right-aligned buttons: one GearButtonWidth button, or up to two
+		-- GearSmallButtonWidth buttons (charm slots, preset Save/Apply). GearConfirmWindow: seconds after a button
+		-- press during which an equip/ownership change plays ui_confirm.
+		GearSectionHeight = 34, GearChipHeight = 52, GearChipGap = 6, GearNoteHeight = 30,
+		GearButtonWidth = 140, GearSmallButtonWidth = 96, GearConfirmWindow = 3,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
