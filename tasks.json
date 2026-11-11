@@ -774,7 +774,7 @@
         "Friendship checks are wrapped in pcall, run off the main thread, and feed a StatService source capped at Config.Social.FriendBonusMax",
         "Only DisplayName appears in player-facing texts"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T41",
