@@ -464,7 +464,7 @@
         "Tide Haul is evaluated exactly once when the phase leaves Low and counts are reset afterwards",
         "Per-player tables are cleaned on PlayerRemoving"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T25",
