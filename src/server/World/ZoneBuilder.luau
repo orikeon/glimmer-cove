@@ -113,14 +113,9 @@ ZoneBuilder.register("Kelp", function(zone: ZoneRow, folder: Folder)
 end)
 
 -- Terraces: a grid of collidable mesas centred in zone.Rect, standing on the first area's floor.
--- height = level * Step, level in 1..Levels along the diagonal index d = ix + iz.
--- NOTE (for the planner): the spec formula level = (d % Levels) + 1 wraps from Levels back to 1
--- between neighbours, a (Levels - 1) * Step drop (15 studs with Levels 4, Step 5) that breaks
--- GDD 8 "neighbours differ by one step so every mesa is reachable by normal jumps". The closest
--- correct pattern is used instead: a ping-pong over the same range, period 2 * (Levels - 1),
--- level = 1 + min(d % period, period - d % period) -> 1,2,3,4,3,2,1,... It matches the spec
--- formula for d < Levels, keeps heights Step..Levels*Step, and every neighbour differs by
--- exactly one Step. Please confirm or amend the GDD formula.
+-- height = level * Step, level = ((ix + iz) % Levels) + 1 (GDD 8): diagonal staircases rising one
+-- Step per neighbour. The wrap from Levels back to 1 is an intended cliff; every mesa above
+-- level 1 still has a neighbour one Step lower, so all are reachable by normal jumps.
 -- Coral clusters sit on mesa tops where (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery == 0.
 ZoneBuilder.register("Terraces", function(zone: ZoneRow, folder: Folder)
 	local area = zone.Areas[1]
@@ -150,15 +145,10 @@ ZoneBuilder.register("Terraces", function(zone: ZoneRow, folder: Folder)
 	local startZ = (rect.MinZ + rect.MaxZ) / 2 - rows * cell / 2 + cell / 2
 	local style = Geometry.style(slab.Material, slab.Color, slab.Variant)
 	local floorY = area.Y
-	local period = 2 * (levels - 1)
 
 	for ix = 0, cols - 1 do
 		for iz = 0, rows - 1 do
-			local level = 1
-			if period > 0 then
-				local t = (ix + iz) % period
-				level = 1 + math.min(t, period - t)
-			end
+			local level = ((ix + iz) % levels) + 1
 			local h = level * step
 			local x = startX + ix * cell
 			local z = startZ + iz * cell
