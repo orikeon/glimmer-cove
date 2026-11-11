@@ -521,7 +521,7 @@
         "Claim maps use string keys; the season state key exposes reward texts built with RewardText.describe",
         "No reward contents are hardcoded in the service"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T28",
