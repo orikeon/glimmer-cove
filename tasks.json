@@ -600,7 +600,7 @@
         "Updraft sets the local character's AssemblyLinearVelocity on the client before firing UseAbility",
         "AbilityFx is rendered with pooled Fx and spatial sounds for every player"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T32",
