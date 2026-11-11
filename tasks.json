@@ -899,7 +899,7 @@
         "Schedule.Seasons has 6 rows and every Cosmetic and Decor id used by the new seasons exists (the title id is title_star_gatherer)",
         "New tools and charms are trade-offs without odds fields; new sets reference existing species or use an existing Rule kind"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T47",
