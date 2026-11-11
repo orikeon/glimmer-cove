@@ -46,7 +46,8 @@ export type Zone = {
 	PearlMult: number,
 	Respawn: number,
 	GlowChance: number?,
-	Params: { [string]: number },
+	-- Numbers, plus optional Color3 overrides (Kelp: Color / Color2 for the stalks).
+	Params: { [string]: any },
 	Pieces: { Piece },
 	Areas: { Area },
 }
@@ -59,6 +60,7 @@ local SAND_DRY = hex("#F4D9A0")
 local SAND_WET = hex("#D9B77E")
 local KELP_FLOOR = hex("#6FA37A")
 local CORAL_STONE = hex("#F2B8A8")
+local MANGROVE_FLOOR = hex("#7A9A6A")
 
 local Zones: { Zone } = {
 	{
@@ -258,6 +260,39 @@ local Zones: { Zone } = {
 		},
 		Areas = {
 			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
+		},
+	},
+	-- Content wave 2 (GDD 14): reuses the Kelp archetype north of Kelp Shallows.
+	{
+		Id = "mangrove_maze",
+		Name = "Mangrove Maze",
+		Order = 4,
+		UnlockLevel = 12,
+		CatchType = "Lure",
+		Family = "Bell",
+		Archetype = "Kelp",
+		Rect = { MinX = 120, MaxX = 320, MinZ = -186, MaxZ = -60 },
+		XpMult = 3.4,
+		PearlMult = 3.4,
+		Respawn = 8,
+		Params = { Stalks = 60, Rocks = 16, Seed = 23, Color = hex("#5E8C4A"), Color2 = hex("#3D6B3A") },
+		Pieces = {
+			-- Mangrove floor slab; touches the north edge of Kelp Shallows at Z -60 (same Top, no ramp)
+			{
+				Kind = "Slab",
+				MinX = 110,
+				MaxX = 320,
+				MinZ = -186,
+				MaxZ = -60,
+				Top = 2,
+				Bottom = -10,
+				Material = "Ground",
+				Color = MANGROVE_FLOOR,
+				Variant = "kelp_floor",
+			},
+		},
+		Areas = {
+			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 14, High = 10 } },
 		},
 	},
 }

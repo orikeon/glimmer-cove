@@ -47,6 +47,8 @@ local Quests: Quests = {
 		{ Id = "d_lit", Text = "Help light the lighthouse %d time", Event = "LighthouseLit", Target = 1, MinLevel = 2 },
 		{ Id = "d_gift", Text = "Send %d Friendship Shell", Event = "Gift", Target = 1, MinLevel = 3 },
 		{ Id = "d_rare_big", Text = "Catch %d Rare or better Glims", Event = "CatchRare", Target = 5, MinLevel = 6 },
+		{ Id = "d_mangrove", Text = "Catch %d Glims in Mangrove Maze", Event = "CatchZone:mangrove_maze", Target = 12, MinLevel = 12 },
+		{ Id = "d_ability_big", Text = "Use your ability %d times", Event = "Ability", Target = 12, MinLevel = 12 },
 	},
 	Weekly = {
 		{ Id = "w_deliver", Text = "Bring home %d Glims", Event = "Deliver", Target = 150 },

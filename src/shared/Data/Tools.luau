@@ -45,6 +45,14 @@ local Tools: { Tool } = {
 	{ Id = "wand_breeze", Family = "Wand", Name = "Breeze Wand", Level = 10, Price = 1500,
 		Line = "Quicker Updraft, lower jump.",
 		Mods = { CooldownMult = 0.6, PowerMult = 0.85 } },
+	-- Content wave 2 (GDD 14)
+	-- NOTE: XpMult 0.9 / PearlMult 1.1 added per review so each row has one mod below and one above neutral.
+	{ Id = "bell_echo", Family = "Bell", Name = "Echo Bell", Level = 13, Price = 2500,
+		Line = "Bigger, longer Chime, much slower recharge, 10% less XP.",
+		Mods = { RadiusMult = 1.2, DurationMult = 1.2, CooldownMult = 1.5, XpMult = 0.9 } },
+	{ Id = "bell_quick", Family = "Bell", Name = "Quick Bell", Level = 13, Price = 2500,
+		Line = "Fast recharge, smaller Chime, 10% more release pearls.",
+		Mods = { CooldownMult = 0.6, RadiusMult = 0.75, PearlMult = 1.1 } },
 }
 
 return Tools

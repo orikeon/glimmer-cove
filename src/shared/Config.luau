@@ -570,6 +570,7 @@ local Config = {
 		[8] = { "Wide Bell", "Long Bell", "Decor slot 6" },
 		[9] = { "Loadout presets (2)" },
 		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
+		[13] = { "Echo Bell and Quick Bell" },
 	} :: { [number]: { string } },
 	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
 	LevelRewards = {

@@ -66,6 +66,14 @@ local Sets: { Set } = {
 		Rewards = { { Kind = "StarShells", Amount = 25 }, { Kind = "PearlsPerLevel", Amount = 200 } },
 	},
 	{
+		Id = "set_mangrove",
+		Name = "Maze Dwellers",
+		Members = {
+			"root_hopper", "mud_puff", "knot_crab", "mangrove_dart", "blossom_star", "firefly_puff", "old_rootback", "maze_spirit",
+		},
+		Rewards = { { Kind = "StarShells", Amount = 40 }, { Kind = "PearlsPerLevel", Amount = 300 } },
+	},
+	{
 		Id = "set_moonlit_shores",
 		Name = "Moonlit Shores",
 		Members = { "lunar_scuttle", "night_glider", "twilight_dancer", "abyss_star" },

@@ -40,6 +40,10 @@ local Decor: { Row } = {
 	pearls("sandcastle", "Sandcastle", "Sandcastle", "#F4D9A0", "#FF6B5E", 500),
 	pearls("shell_arch", "Shell Arch", "Arch", "#FFE2C2", "#FFB98A", 800),
 	pearls("fountain_shell", "Shell Fountain", "Fountain", "#FFE2C2", "#4FD0E0", 2500),
+	pearls("mangrove_bench", "Root Bench", "Bench", "#5E4A32", "#7ED36F", 1500),
+	pearls("firefly_lantern", "Firefly Lantern", "Lantern", "#5E4A32", "#E8FF6B", 1800),
+	pearls("root_arch", "Root Arch", "Arch", "#5E4A32", "#7ED36F", 3000),
+	pearls("moss_buoy", "Moss Buoy", "Buoy", "#6FA37A", "#FFF6E5", 1200),
 
 	shells("arch_coral", "Coral Arch", "Arch", "#FF8FA3", "#FFB067", 60),
 	shells("fountain_pearl", "Pearl Fountain", "Fountain", "#FFF4F8", "#8CCBFF", 80),

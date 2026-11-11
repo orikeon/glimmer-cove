@@ -184,6 +184,15 @@ local Species: { Species } = {
 	sp("pebble_shell", "Pebble Shell", "Shell", "Common", { "terraces" }, "Any", "Any", "#F2B8A8", "#FF8FA3", "coral_terraces"),
 	sp("sun_jelly", "Sun Jelly", "Blob", "Uncommon", { "terraces" }, "Any", "Day", "#FFE45C", "#FFB067", "coral_terraces"),
 	sp("twilight_dancer", "Twilight Dancer", "Star", "Epic", { "terraces" }, "High", "Night", "#7C6BFF", "#FF9EC4", "coral_terraces"),
+	-- Content wave 2: Mangrove Maze (GDD 14)
+	sp("root_hopper", "Root Hopper", "Blob", "Common", { "maze" }, "Any", "Any", "#9C8B5E", "#7ED36F", "mangrove_maze"),
+	sp("mud_puff", "Mud Puff", "Puff", "Common", { "maze" }, "Low", "Any", "#B79A6B", "#8C6B4A", "mangrove_maze"),
+	sp("knot_crab", "Knot Crab", "Shell", "Uncommon", { "maze" }, "Any", "Any", "#C96F4A", "#FFB38A", "mangrove_maze"),
+	sp("mangrove_dart", "Mangrove Dart", "Fin", "Uncommon", { "maze" }, "High", "Any", "#6FA37A", "#FFE45C", "mangrove_maze"),
+	sp("blossom_star", "Blossom Star", "Star", "Rare", { "maze" }, "Any", "Day", "#FF9EC4", "#FFF4F8", "mangrove_maze"),
+	sp("firefly_puff", "Firefly Puff", "Puff", "Rare", { "maze" }, "Any", "Night", "#2B3A1F", "#E8FF6B", "mangrove_maze"),
+	sp("old_rootback", "Old Rootback", "Shell", "Epic", { "maze" }, "Low", "Any", "#5E4A32", "#9BFF6B", "mangrove_maze"),
+	sp("maze_spirit", "Maze Spirit", "Star", "Legendary", { "maze" }, "Any", "Night", "#1F5C45", "#B6FFDF", "mangrove_maze"),
 }
 
 local ById: { [string]: Species } = {}
