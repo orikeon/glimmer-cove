@@ -66,6 +66,18 @@ local Config = {
 		Padding = 16, TitleHeight = 40, RowHeight = 36, RowGap = 6, RowsTop = 56, ActionHeight = 56, CloseButtonSize = 36,
 	},
 
+	-- Shared panel helper (client/Lib/Panel) and the panels built on it. Sizes in UI units.
+	Panel = { Size = Vector2.new(640, 440), SizeTouch = Vector2.new(900, 560), RowHeight = 56, RowHeightTouch = 72,
+		TabHeight = 44, TabHeightTouch = 60, CloseSize = 48, Pad = 12, ButtonMin = Vector2.new(96, 48),
+		SideOrder = { Journal = 1, Cove = 2, Gear = 3, Goals = 4, Friends = 5, Store = 6 }, -- side button order (GDD 12.4)
+		ScreenFrac = 0.94, -- share of the screen the panel may fill before Ui.fitPanel caps it at its design size
+		TabGap = 6, ListPadding = 6, ScrollBarThickness = 6, RowInset = 4, RowTextPad = 10,
+		DarkText = hex("#17304A"), SubText = hex("#B8CCE0"), Disabled = hex("#6E7B88"),
+		-- Cove panel, Upgrades tab: Buy button and level column are fixed widths on the right of each row;
+		-- the name/line column takes the rest. UpgradeNameFrac = height share of the name inside that column.
+		UpgradeNameFrac = 0.55, UpgradeLevelWidth = 96, BuyButtonWidth = 120,
+	},
+
 	ToolButton = { Size = 120, Margin = 24 },
 
 	-- Responsive layout: all phone/tablet layout numbers live here (consumed by client/Lib/Responsive).
