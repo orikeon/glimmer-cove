@@ -586,7 +586,8 @@ thumbstick and jump zones kept free). Minimum touch target 60 x 48 UI units. One
 - Bottom right: ability button (name, cooldown countdown, key hint on desktop).
 - Toasts (stack of 4, 2.5 s) and big banners under the pill.
 
-**Panels** (shared `Panel` helper: title, close button, tabs, scrolling list, 500 x 400 design size)
+**Panels** (shared `Panel` helper: title, close button, tabs, scrolling list, design size
+640 x 440, 900 x 560 on touch: `Config.Panel.Size` / `SizeTouch`)
 - **Journal**: tabs Glims (grid per zone, silhouettes for unknown, viewport icons, bond stars, variant
   dots), Sets (progress and Claim), Mastery (four bars and next reward).
 - **Cove**: tabs Pool (slots, pick resident, rate and clam cap), Upgrades (five rows), Decor (slots and
