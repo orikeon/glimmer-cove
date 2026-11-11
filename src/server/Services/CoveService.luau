@@ -443,10 +443,14 @@ function CoveService.init()
 	end)
 	StateService.provide("pool", function(player: Player, profile: Profile): any
 		local rate = CoveService.rate(player)
+		local pending = num(profile.pendingPearls, 0)
+		local cap = capOf(player, rate)
 		return {
-			Pending = math.floor(num(profile.pendingPearls, 0)),
+			Pending = math.floor(pending),
 			Rate = rate,
-			Cap = capOf(player, rate),
+			Cap = cap,
+			-- Computed from the unfloored values: Cap can be fractional, so the floored Pending may never reach it.
+			Full = cap > 0 and pending >= cap,
 		}
 	end)
 	StatService.addSource("traits", traitsSource)

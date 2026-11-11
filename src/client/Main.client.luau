@@ -13,6 +13,7 @@ local ORDER: { string } = {
 	"CovePanel",
 	"JournalPanel",
 	"GoalsPanel",
+	"Badges",
 	"EventBanner",
 	"AbilityController",
 	"GearPanel",

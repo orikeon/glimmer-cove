@@ -564,6 +564,18 @@ local Config = {
 			Lift = 1.5, BurstCount = 6, RootWait = 10,
 		},
 	},
+	-- Juice pass (GDD 9 Feedback, client/Controllers/CatchFx + Badges). Pearl*: pooled UI icons flying from the bucket
+	-- bar to the pill (size in UI units, times in seconds). EdgeGlow*: full-screen rarity stroke on Rare+/NEW catches
+	-- (Thickness in pixels, faded from EdgeGlowTransparency to 1). PoolBurst*: particles at the home pool on delivery
+	-- (Lift: studs above the pool top). LevelBurst*: bursts above the character on level up. BadgeWait: seconds to
+	-- wait for a side button before giving up.
+	Juice = {
+		PearlIcons = 6, PearlFlyTime = 0.6, PearlStagger = 0.05, PearlSize = 18, PearlColor = Color3.fromHex("#FFFFFF"),
+		EdgeGlowTime = 0.8, EdgeGlowTransparency = 0.55, EdgeGlowThickness = 14, EdgeGlowDisplayOrder = 9,
+		PoolBurstColor = Color3.fromHex("#4FD0E0"), PoolBurstCount = 12, PoolBurstLift = 1,
+		LevelBursts = 3, LevelBurstGap = 0.15, LevelBurstCount = 14,
+		BadgeWait = 10,
+	},
 	Unlocks = { Goals = 2, Charm1 = 3, Decor = 5, Charm2 = 6, Presets = 9 },
 	-- Charm slots granted once the named Unlocks level is reached (highest reached wins).
 	CharmSlots = { Charm1 = 1, Charm2 = 2 },

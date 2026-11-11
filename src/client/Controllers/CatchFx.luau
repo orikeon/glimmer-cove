@@ -1,6 +1,7 @@
 --!strict
 -- Catch, delivery and level-up feedback (GDD 9 Feedback, 12.5): reveal card above the HUD bars,
 -- floating XP text, banner and sounds. Everything is presentation only; values come from the server.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -33,7 +34,16 @@ local RARE_ORDER = Config.Glims.Rarity.Rare.Order
 local FLOAT_ABOVE: number = C.FloatAbove
 local LEVEL_BANNER_TIME: number = C.LevelBannerTime
 
+local J = Config.Juice
+local PLOT_TAG = "CovePlot"
+
+type PearlSlot = { frame: Frame, tween: Tween?, gen: number }
+
 local CatchFx = {}
+
+local pearls: { PearlSlot } = {}
+local glowStroke: UIStroke? = nil
+local glowTween: Tween? = nil
 
 local gui: ScreenGui? = nil
 local card: Frame
@@ -95,6 +105,42 @@ local function build(screen: ScreenGui)
 	line2 = line("Detail", PAD + h1, hRest)
 	line3 = line("Reward", PAD + h1 + hRest, hRest)
 	Responsive.track(card)
+
+	-- Pearl icons: created once here, reused round-trip on every delivery.
+	for i = 1, J.PearlIcons do
+		local pearl = Ui.frame({
+			Name = "Pearl" .. i,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(J.PearlSize, J.PearlSize),
+			BackgroundColor3 = J.PearlColor,
+			BackgroundTransparency = 0,
+			Visible = false,
+			Parent = screen,
+		})
+		Ui.corner(pearl, J.PearlSize // 2)
+		table.insert(pearls, { frame = pearl, tween = nil, gen = 0 })
+	end
+end
+
+-- Full-screen edge glow in its own fullscreen ScreenGui (no UIScale, no insets). Created once.
+local function buildGlow()
+	local screen = Ui.screen("EdgeGlow", true)
+	screen.DisplayOrder = J.EdgeGlowDisplayOrder
+	local thickness = J.EdgeGlowThickness
+	-- NOTE: a Border-mode UIStroke is drawn outside the frame, so a frame covering exactly the screen would put
+	-- the whole stroke off-screen. The frame is inset by the stroke thickness so the stroke lands on the edges.
+	local frame = Ui.frame({
+		Name = "Glow",
+		Position = UDim2.fromOffset(thickness, thickness),
+		Size = UDim2.new(1, -2 * thickness, 1, -2 * thickness),
+		BackgroundTransparency = 1,
+		Active = false,
+		Parent = screen,
+	})
+	local s = Ui.stroke(frame, Ui.colors.Accent, thickness)
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Transparency = 1
+	glowStroke = s
 end
 
 local function showCard(color: Color3, title: string, detail: string, reward: string, duration: number)
@@ -120,6 +166,69 @@ local function characterTop(): Vector3?
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 	if root and root:IsA("BasePart") then
 		return root.Position + Vector3.new(0, FLOAT_ABOVE, 0)
+	end
+	return nil
+end
+
+local function edgeGlow(color: Color3)
+	local s = glowStroke
+	if s == nil then
+		return
+	end
+	if glowTween then
+		glowTween:Cancel()
+	end
+	s.Color = color
+	s.Transparency = J.EdgeGlowTransparency
+	glowTween = Ui.tween(s, J.EdgeGlowTime, { Transparency = 1 })
+end
+
+local function flyPearls()
+	if gui == nil then
+		return
+	end
+	local from = UDim2.new(0.5, 0, 1, -(Responsive.barBottom() + H.BarSize.Y / 2))
+	local to = UDim2.new(0.5, 0, 0, Responsive.pillTop() + Responsive.pillSize().Y / 2)
+	for i, slot in pearls do
+		if slot.tween then
+			slot.tween:Cancel()
+			slot.tween = nil
+		end
+		slot.gen += 1
+		local gen = slot.gen
+		slot.frame.Visible = false
+		task.delay((i - 1) * J.PearlStagger, function()
+			if slot.gen ~= gen then
+				return
+			end
+			slot.frame.Position = from
+			slot.frame.Visible = true
+			local tween = Ui.tween(slot.frame, J.PearlFlyTime, { Position = to }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			slot.tween = tween
+			tween.Completed:Once(function()
+				if slot.gen == gen then
+					slot.tween = nil
+					slot.frame.Visible = false
+				end
+			end)
+		end)
+	end
+end
+
+-- Top of the local player's home pool, if that plot is streamed in.
+local function homePoolTop(): Vector3?
+	local plot = Players.LocalPlayer:GetAttribute("PlotIndex")
+	if type(plot) ~= "number" then
+		return nil
+	end
+	for _, inst in CollectionService:GetTagged(PLOT_TAG) do
+		if inst:IsA("Model") and inst:GetAttribute("PlotIndex") == plot then
+			local pool = inst:FindFirstChild("Pool")
+			if pool and pool:IsA("BasePart") then
+				return pool.Position + Vector3.new(0, pool.Size.Y / 2 + J.PoolBurstLift, 0)
+			end
+			return nil
+		end
 	end
 	return nil
 end
@@ -150,6 +259,7 @@ local function onCatch(payload: any)
 	Sound.play("catch_pop")
 	if isNew or rare then
 		Sound.play("rare_reveal")
+		edgeGlow(color)
 	end
 	local top = characterTop()
 	if top then
@@ -173,6 +283,11 @@ local function onDeliver(payload: any)
 		V.CardTime
 	)
 	Sound.play("deliver_chime")
+	flyPearls()
+	local poolTop = homePoolTop()
+	if poolTop then
+		Fx.burst(poolTop, J.PoolBurstColor, J.PoolBurstCount)
+	end
 end
 
 local function onLevelUp(payload: any)
@@ -190,6 +305,14 @@ local function onLevelUp(payload: any)
 	end
 	Toasts.banner("Level " .. level .. "!", table.concat(unlocks, " | "), Ui.colors.Accent, LEVEL_BANNER_TIME)
 	Sound.play("level_up")
+	for i = 1, J.LevelBursts do
+		task.delay((i - 1) * J.LevelBurstGap, function()
+			local top = characterTop()
+			if top then
+				Fx.burst(top, Ui.colors.Accent, J.LevelBurstCount)
+			end
+		end)
+	end
 end
 
 function CatchFx.init()
@@ -200,6 +323,7 @@ function CatchFx.init()
 	screen.DisplayOrder = DISPLAY_ORDER
 	gui = screen
 	build(screen)
+	buildGlow()
 	layout()
 	Responsive.onChanged(layout)
 end
