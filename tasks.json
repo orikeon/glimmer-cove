@@ -918,7 +918,7 @@
         "TutorialDone is fired once at the end, is validated and rate limited on the server, and sets profile.tutorial",
         "Players whose tutorial flag is true never see the tutorial"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T48",
