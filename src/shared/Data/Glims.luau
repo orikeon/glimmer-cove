@@ -113,14 +113,15 @@ local function sp(
 	tide: string,
 	time: string,
 	color: string,
-	accent: string
+	accent: string,
+	zone: string?
 ): Species
 	return {
 		Id = id,
 		Name = name,
 		Archetype = archetype,
 		Rarity = rarity,
-		Zone = "shell_flats",
+		Zone = zone or "shell_flats",
 		Areas = areas,
 		Tide = tide,
 		Time = time,
@@ -150,6 +151,17 @@ local Species: { Species } = {
 	sp("abyss_puff", "Abyss Puff", "Puff", "Epic", { "shelf" }, "Low", "Any", "#3B2A6B", "#FF7BD5"),
 	sp("grand_clam", "Grand Clam", "Shell", "Legendary", { "shelf" }, "Low", "Any", "#7B4FD6", "#FFC53D"),
 	sp("moonwhale", "Moonwhale", "Fin", "Legendary", { "shelf" }, "Low", "Night", "#1E2A6B", "#E8F6FF"),
+	-- Kelp Shallows (GDD 7.1)
+	sp("hopper", "Kelp Hopper", "Blob", "Common", { "grove" }, "Any", "Any", "#7ED36F", "#2B7A55", "kelp_shallows"),
+	sp("leafling", "Leafling", "Puff", "Common", { "grove" }, "Any", "Any", "#B6E86F", "#5DBB63", "kelp_shallows"),
+	sp("knotty", "Knotty", "Shell", "Uncommon", { "grove" }, "Any", "Any", "#8C6B4A", "#7ED36F", "kelp_shallows"),
+	sp("reedfin", "Reedfin", "Fin", "Uncommon", { "grove" }, "High", "Any", "#3FA66B", "#FFE45C", "kelp_shallows"),
+	sp("kelp_sprite", "Kelp Sprite", "Star", "Rare", { "grove" }, "High", "Day", "#5CFFB8", "#FFFFFF", "kelp_shallows"),
+	sp("emerald_glider", "Emerald Glider", "Fin", "Rare", { "grove" }, "High", "Any", "#1FA67A", "#B6FFDF", "kelp_shallows"),
+	sp("tangle_king", "Tangle King", "Puff", "Epic", { "grove" }, "High", "Any", "#2B7A55", "#FFC53D", "kelp_shallows"),
+	sp("glowmoss", "Glowmoss", "Blob", "Uncommon", { "grove" }, "Any", "Night", "#9BFF6B", "#1F4A3A", "kelp_shallows"),
+	sp("lantern_fin", "Lantern Fin", "Fin", "Epic", { "grove" }, "Any", "Night", "#23406B", "#FFD86B", "kelp_shallows"),
+	sp("kelp_elder", "Kelp Elder", "Shell", "Legendary", { "grove" }, "High", "Any", "#1F5C45", "#B6FFDF", "kelp_shallows"),
 }
 
 local ById: { [string]: Species } = {}

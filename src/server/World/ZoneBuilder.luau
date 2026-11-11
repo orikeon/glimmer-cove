@@ -80,4 +80,36 @@ ZoneBuilder.register("Flats", function(zone: ZoneRow, folder: Folder)
 	end
 end)
 
+-- Kelp: seeded kelp stalks and rocks at random points inside the first area's bounds.
+-- Params.Color / Params.Color2 are optional Color3 overrides for the stalk colours.
+ZoneBuilder.register("Kelp", function(zone: ZoneRow, folder: Folder)
+	local area = zone.Areas[1]
+	if not area then
+		return
+	end
+	local params = zone.Params :: { [string]: any }
+	local seed = if type(params.Seed) == "number" then params.Seed else 0
+	local stalks = if type(params.Stalks) == "number" then params.Stalks else 0
+	local rocks = if type(params.Rocks) == "number" then params.Rocks else 0
+	local color: Color3? = if typeof(params.Color) == "Color3" then params.Color else nil
+	local color2: Color3? = if typeof(params.Color2) == "Color3" then params.Color2 else nil
+	local rng = Random.new(seed)
+	local W = Config.World
+
+	local function point(): Vector3
+		return Vector3.new(rng:NextNumber(area.MinX, area.MaxX), area.Y, rng:NextNumber(area.MinZ, area.MaxZ))
+	end
+
+	for _ = 1, stalks do
+		local position = point()
+		local scale = rng:NextNumber(W.KelpStalkScale.Min, W.KelpStalkScale.Max)
+		Props.kelp(position, scale, folder, color, color2)
+	end
+	for _ = 1, rocks do
+		local position = point()
+		local scale = rng:NextNumber(W.KelpRockScale.Min, W.KelpRockScale.Max)
+		Props.rock(position, scale, folder)
+	end
+end)
+
 return ZoneBuilder

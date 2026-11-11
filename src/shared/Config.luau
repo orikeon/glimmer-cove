@@ -176,6 +176,9 @@ local Config = {
 		Spawn = Vector3.new(0, 6.5, 30),
 		SpawnSize = Vector3.new(12, 1, 12),
 		FlatsRockScale = { Min = 0.5, Max = 1.1 },
+		-- Kelp decorator scale ranges (stalks and rocks inside the zone's first area).
+		KelpStalkScale = { Min = 0.8, Max = 1.3 },
+		KelpRockScale = { Min = 0.5, Max = 1 },
 		Lighthouse = {
 			Position = Vector3.new(-84, 6, 20),
 			Size = Vector3.new(16, 46, 16),
@@ -403,6 +406,10 @@ local Config = {
 	-- RestedMult: XP multiplier while profile.rested > 0. MasteryXpPerRank: XP bonus per mastery rank of the zone family.
 	Catch = { MaxDistance = 14, MinInterval = 0.25, FullToastInterval = 3, BuddyRadius = 30, RestedMult = 1.5,
 		MasteryXpPerRank = 0.01, PromptDistance = 10 },
+	-- Shy Lure nodes (GDD 3.4, Kelp Shallows). FleeRadius: horizontal studs a player must be within; FleeDelay: seconds
+	-- they must stay before the node darts; SafeDistance: min studs from every player for the new point;
+	-- PromptDistance: prompt MaxActivationDistance (studs).
+	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9 },
 	-- Node spawning (GDD 3.3). TickInterval/StepInterval in seconds; MinSpacing (studs) between nodes of an area;
 	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
 	Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 },

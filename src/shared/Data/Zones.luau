@@ -57,6 +57,7 @@ end
 
 local SAND_DRY = hex("#F4D9A0")
 local SAND_WET = hex("#D9B77E")
+local KELP_FLOOR = hex("#6FA37A")
 
 local Zones: { Zone } = {
 	{
@@ -146,6 +147,61 @@ local Zones: { Zone } = {
 				XpMult = 2,
 				PearlMult = 2,
 			},
+		},
+	},
+	{
+		Id = "kelp_shallows",
+		Name = "Kelp Shallows",
+		Order = 2,
+		UnlockLevel = 4,
+		CatchType = "Lure",
+		Family = "Bell",
+		Archetype = "Kelp",
+		Rect = { MinX = 120, MaxX = 320, MinZ = -60, MaxZ = 112 },
+		XpMult = 1.6,
+		PearlMult = 1.6,
+		Respawn = 8,
+		Params = { Stalks = 45, Rocks = 12, Seed = 11 },
+		Pieces = {
+			-- Kelp floor slab
+			{
+				Kind = "Slab",
+				MinX = 120,
+				MaxX = 320,
+				MinZ = -60,
+				MaxZ = 112,
+				Top = 2,
+				Bottom = -10,
+				Material = "Ground",
+				Color = KELP_FLOOR,
+				Variant = "kelp_floor",
+			},
+			-- Filler beside the island (no trench)
+			{
+				Kind = "Slab",
+				MinX = 110,
+				MaxX = 120,
+				MinZ = -60,
+				MaxZ = 62,
+				Top = 2,
+				Bottom = -10,
+				Material = "Ground",
+				Color = KELP_FLOOR,
+				Variant = "kelp_floor",
+			},
+			-- Ramp from the island east edge
+			{
+				Kind = "Ramp",
+				From = Vector3.new(110, 6, 0),
+				To = Vector3.new(120, 2, 0),
+				Width = 80,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
+		},
+		Areas = {
+			{ Id = "grove", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 6, High = 16 } },
 		},
 	},
 }
