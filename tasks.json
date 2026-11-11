@@ -641,7 +641,7 @@
         "Reward kinds Tool and Charm are registered with EconomyService",
         "State keys tools, charms and presets are provided and synced after changes"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T34",
