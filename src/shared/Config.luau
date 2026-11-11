@@ -310,7 +310,8 @@ local Config = {
 		LevelHigh = 4.5, LevelLow = -6, LevelSpring = -12, WarnTide = 30, WarnSpring = 120,
 	},
 	Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 },
-	Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10 },
+	-- Seasons (GDD 6.4). RolloverInterval: seconds between season rollover checks for every loaded player.
+	Season = { Epoch = 1767571200, Length = 1209600, StarsPerTier = 30, Tiers = 10, RolloverInterval = 30 },
 	Glow = { XpMult = 2, PearlMult = 2, Duration = 180 },
 	-- Co-op lighthouse (GDD 3.8): Goal = BaseGoal + PerPlayer * players; Rewards go to every contributor of a fill.
 	-- BannerColor/BannerDuration: the "lit" banner; TickInterval: seconds between Tide Haul phase checks.

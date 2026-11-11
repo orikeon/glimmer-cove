@@ -11,7 +11,6 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local WorldMods = require(Shared:WaitForChild("WorldMods"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
-local ProfileTemplate = require(ServerRoot:WaitForChild("ProfileTemplate"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -188,34 +187,7 @@ local function onPlayerRemoving(player: Player)
 	task.defer(updateGoal)
 end
 
--- NOTE: SeasonService (GDD 12.3, later task) owns Tide Stars and will register the real "Stars" kind,
--- replacing this interim handler (and should then remove it from here). Until then stars are banked
--- in profile.season.stars so lighthouse and Tide Haul payouts are not lost; season rollover/tier
--- claims are SeasonService's job. No StateSync here: the "season" state key does not exist yet.
-local function grantStars(player: Player, reward: EconomyService.Reward, _source: string)
-	local amount = reward.Amount
-	if not finite(amount) then
-		return
-	end
-	local n = math.floor(amount :: number)
-	if n <= 0 then
-		return
-	end
-	local profile = DataService.get(player)
-	if not profile then
-		return
-	end
-	local season = profile.season
-	if type(season) ~= "table" then
-		season = ProfileTemplate.new().season
-		profile.season = season
-	end
-	local stars = season.stars
-	season.stars = (if finite(stars) then stars else 0) + n
-end
-
 function LighthouseService.init()
-	EconomyService.registerKind("Stars", grantStars)
 	progress = 0
 	workspace:SetAttribute(ATTR_PROGRESS, 0)
 	workspace:SetAttribute(ATTR_GLOW, 0)
