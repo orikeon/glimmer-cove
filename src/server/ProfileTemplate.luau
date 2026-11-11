@@ -36,7 +36,7 @@ function ProfileTemplate.new(): Profile
 		social = { day = 0, gifts = {}, splashes = {} }, -- userId strings -> true for today
 		boosts = { pearlUntil = 0 },
 		stats = { catches = 0, delivered = 0, lit = 0 },
-		purchases = {}, -- [purchaseId] = unix time, last 50
+		purchases = {}, -- [purchaseId] = unix time, every processed receipt (never pruned)
 		tutorial = false,
 	}
 end
