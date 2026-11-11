@@ -298,7 +298,7 @@
         "New discoveries are auto-placed into an empty slot; the traits stat source applies the four trait effects",
         "Plot attributes Residents and Pending and the state keys pool, residents, counts are kept up to date"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T16",
