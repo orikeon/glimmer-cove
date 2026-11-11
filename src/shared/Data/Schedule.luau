@@ -64,6 +64,10 @@ local sunsetColor = Color3.fromHex("#FF9E5E")
 local sunsetColor2 = Color3.fromHex("#FFD86B")
 local lanternColor = Color3.fromHex("#7C6BFF")
 local lanternColor2 = Color3.fromHex("#FFE9A8")
+local carnivalColor = Color3.fromHex("#FF8FA3")
+local carnivalColor2 = Color3.fromHex("#5CFFF0")
+local pearlMoonColor = Color3.fromHex("#BFD9FF")
+local pearlMoonColor2 = Color3.fromHex("#FFF4F8")
 
 local Seasons: { Season } = {
 	{
@@ -140,6 +144,82 @@ local Seasons: { Season } = {
 			pearls(150),
 			cosmetic("title_night_guide"),
 			decor("lantern_fountain"),
+		},
+	},
+	{
+		Id = "coral_carnival",
+		Name = "Coral Carnival",
+		Color = carnivalColor,
+		Color2 = carnivalColor2,
+		Variant = {
+			Id = "carnival",
+			Name = "Carnival",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = carnivalColor, Accent = carnivalColor2 },
+		},
+		Mods = { ArchetypeWeight = { Puff = 2 } },
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_carnival"),
+			pearls(60),
+			decor("carnival_flag"),
+			shells(15),
+			cosmetic("title_carnival"),
+			pearls(100),
+			shells(25),
+			decor("carnival_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_carnival"),
+			shells(20),
+			decor("carnival_lantern"),
+			pearls(80),
+			cosmetic("trail_carnival_gold"),
+			shells(30),
+			decor("carnival_palm"),
+			pearls(150),
+			cosmetic("title_carnival_star"),
+			decor("carnival_fountain"),
+		},
+	},
+	{
+		Id = "pearl_moon",
+		Name = "Pearl Moon",
+		Color = pearlMoonColor,
+		Color2 = pearlMoonColor2,
+		Variant = {
+			Id = "moonpearl",
+			Name = "Moonpearl",
+			Chance = 1 / 30,
+			PearlMult = 2,
+			Look = { Body = pearlMoonColor, Accent = pearlMoonColor2 },
+		},
+		Mods = { VariantChance = { pearly = 1.5 } },
+		Free = {
+			pearls(40),
+			shells(10),
+			cosmetic("trail_moonpearl"),
+			pearls(60),
+			decor("moon_flag"),
+			shells(15),
+			cosmetic("title_moonwatcher"),
+			pearls(100),
+			shells(25),
+			decor("moon_arch"),
+		},
+		Premium = {
+			cosmetic("bubble_moonpearl"),
+			shells(20),
+			decor("moon_lantern"),
+			pearls(80),
+			cosmetic("trail_moonpearl_gold"),
+			shells(30),
+			decor("moon_bench"),
+			pearls(150),
+			cosmetic("title_pearl_guardian"),
+			decor("moon_fountain"),
 		},
 	},
 }

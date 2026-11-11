@@ -42,6 +42,10 @@ local Charms: { Charm } = {
 		Mods = { LighthouseMult = 2, PearlMult = 0.9 } },
 	{ Id = "charm_buddy", Name = "Buddy", Level = 7, Price = 500, Line = "+25% XP near players, -8% alone",
 		Mods = { BuddyXpMult = 1.25, SoloXpMult = 0.92 } },
+	{ Id = "charm_moonwalker", Name = "Moonwalker", Level = 8, Price = 800, Line = "+25% XP at night, -1 speed",
+		Mods = { NightXpMult = 1.25, SpeedAdd = -1 } },
+	{ Id = "charm_hoarder", Name = "Hoarder", Level = 8, Price = 800, Line = "+5 bucket, -15% XP",
+		Mods = { BucketAdd = 5, XpMult = 0.85 } },
 }
 
 return Charms

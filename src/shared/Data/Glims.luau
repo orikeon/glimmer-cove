@@ -173,6 +173,17 @@ local Species: { Species } = {
 	sp("neon_polyp", "Neon Polyp", "Star", "Rare", { "terraces" }, "Any", "Night", "#FF5CF0", "#5CFFF0", "coral_terraces"),
 	sp("aurora_jelly", "Aurora Jelly", "Blob", "Epic", { "terraces" }, "Any", "Night", "#5CFFB8", "#C77DFF", "coral_terraces"),
 	sp("coral_crown", "Coral Crown", "Star", "Legendary", { "terraces" }, "Any", "Any", "#FF6B5E", "#FFC53D", "coral_terraces"),
+	-- Content wave 1: Moonlit Shores (GDD 14)
+	sp("sand_dollar", "Sand Dollar", "Star", "Common", { "shore", "flats" }, "Low", "Any", "#F2E3C0", "#D9B77E"),
+	sp("tide_tot", "Tide Tot", "Blob", "Uncommon", { "shore" }, "High", "Any", "#8CCBFF", "#FFFFFF"),
+	sp("lunar_scuttle", "Lunar Scuttle", "Shell", "Rare", { "flats" }, "Low", "Night", "#C9D6FF", "#7C6BFF"),
+	sp("abyss_star", "Abyss Star", "Star", "Epic", { "shelf" }, "Low", "Any", "#2B1F5C", "#5CFFF0"),
+	sp("twig_star", "Twig Star", "Star", "Common", { "grove" }, "Any", "Any", "#A8D86F", "#5DBB63", "kelp_shallows"),
+	sp("dew_puff", "Dew Puff", "Puff", "Uncommon", { "grove" }, "Low", "Any", "#CFF5D0", "#7ED36F", "kelp_shallows"),
+	sp("night_glider", "Night Glider", "Fin", "Rare", { "grove" }, "Any", "Night", "#1F3A5C", "#9BFF6B", "kelp_shallows"),
+	sp("pebble_shell", "Pebble Shell", "Shell", "Common", { "terraces" }, "Any", "Any", "#F2B8A8", "#FF8FA3", "coral_terraces"),
+	sp("sun_jelly", "Sun Jelly", "Blob", "Uncommon", { "terraces" }, "Any", "Day", "#FFE45C", "#FFB067", "coral_terraces"),
+	sp("twilight_dancer", "Twilight Dancer", "Star", "Epic", { "terraces" }, "High", "Night", "#7C6BFF", "#FF9EC4", "coral_terraces"),
 }
 
 local ById: { [string]: Species } = {}

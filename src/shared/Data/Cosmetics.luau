@@ -44,6 +44,10 @@ local Cosmetics: { Row } = {
 	title("title_festival_star", "Festival Star", "#FFD86B", "Sunset Festival premium"),
 	title("title_lamplighter", "Lamplighter", "#7C6BFF", "Lantern Nights"),
 	title("title_night_guide", "Night Guide", "#FFE9A8", "Lantern Nights premium"),
+	title("title_carnival", "Carnival Captain", "#FF8FA3", "Coral Carnival"),
+	title("title_carnival_star", "Parade Star", "#5CFFF0", "Coral Carnival premium"),
+	title("title_moonwatcher", "Moonwatcher", "#BFD9FF", "Pearl Moon"),
+	title("title_pearl_guardian", "Pearl Guardian", "#FFF4F8", "Pearl Moon premium"),
 
 	trail("trail_sea", "Sea Breeze", "#3EC6D8", "#FFFFFF", 40, ""),
 	trail("trail_coral", "Coral Ribbon", "#FF8FA3", "#FFB067", 40, ""),
@@ -60,6 +64,10 @@ local Cosmetics: { Row } = {
 	trail("trail_sunset_gold", "Golden Hour", "#FFC53D", "#FF9E5E", nil, "Sunset Festival premium"),
 	trail("trail_lantern", "Lantern Light", "#7C6BFF", "#FFE9A8", nil, "Lantern Nights"),
 	trail("trail_lantern_gold", "Midnight Gold", "#FFE9A8", "#7C6BFF", nil, "Lantern Nights premium"),
+	trail("trail_carnival", "Carnival Ribbon", "#FF8FA3", "#5CFFF0", nil, "Coral Carnival"),
+	trail("trail_carnival_gold", "Carnival Gold", "#FFC53D", "#FF8FA3", nil, "Coral Carnival premium"),
+	trail("trail_moonpearl", "Moonpearl Glow", "#BFD9FF", "#FFF4F8", nil, "Pearl Moon"),
+	trail("trail_moonpearl_gold", "Moonpearl Gold", "#FFC53D", "#BFD9FF", nil, "Pearl Moon premium"),
 
 	bubble("bubble_mint", "Mint", "#9BFFD0", 30, ""),
 	bubble("bubble_rose", "Rose", "#FF9EC4", 30, ""),
@@ -67,6 +75,8 @@ local Cosmetics: { Row } = {
 	bubble("bubble_moon", "Moon", "#BFD9FF", nil, "Set: Moonlit Five"),
 	bubble("bubble_sunset", "Sunset", "#FF9E5E", nil, "Sunset Festival premium"),
 	bubble("bubble_lantern", "Lantern", "#7C6BFF", nil, "Lantern Nights premium"),
+	bubble("bubble_carnival", "Carnival", "#FF8FA3", nil, "Coral Carnival premium"),
+	bubble("bubble_moonpearl", "Moonpearl", "#BFD9FF", nil, "Pearl Moon premium"),
 	bubble("bubble_premium", "Premium", "#E8F6FF", nil, "Roblox Premium"),
 }
 

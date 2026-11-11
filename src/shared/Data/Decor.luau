@@ -63,6 +63,16 @@ local Decor: { Row } = {
 	reward("lantern_lamp", "Starry Lamp", "Lantern", "#23406B", "#FFE9A8", "Lantern Nights premium"),
 	reward("lantern_bench", "Night Bench", "Bench", "#7C6BFF", "#FFE9A8", "Lantern Nights premium"),
 	reward("lantern_fountain", "Lantern Fountain", "Fountain", "#7C6BFF", "#FFE9A8", "Lantern Nights premium"),
+	reward("carnival_flag", "Carnival Flag", "Flag", "#FFF6E5", "#FF8FA3", "Coral Carnival"),
+	reward("carnival_arch", "Carnival Arch", "Arch", "#FF8FA3", "#5CFFF0", "Coral Carnival"),
+	reward("carnival_lantern", "Carnival Lantern", "Lantern", "#B9814F", "#5CFFF0", "Coral Carnival premium"),
+	reward("carnival_palm", "Carnival Palm", "Palm", "#B9814F", "#FF8FA3", "Coral Carnival premium"),
+	reward("carnival_fountain", "Carnival Fountain", "Fountain", "#FF8FA3", "#5CFFF0", "Coral Carnival premium"),
+	reward("moon_flag", "Moon Flag", "Flag", "#FFF6E5", "#BFD9FF", "Pearl Moon"),
+	reward("moon_arch", "Moon Arch", "Arch", "#BFD9FF", "#FFF4F8", "Pearl Moon"),
+	reward("moon_lantern", "Moon Lantern", "Lantern", "#23406B", "#BFD9FF", "Pearl Moon premium"),
+	reward("moon_bench", "Moon Bench", "Bench", "#BFD9FF", "#FFF4F8", "Pearl Moon premium"),
+	reward("moon_fountain", "Moon Fountain", "Fountain", "#BFD9FF", "#FFF4F8", "Pearl Moon premium"),
 }
 
 return Decor

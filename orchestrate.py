@@ -18,6 +18,8 @@ Usage:
     python orchestrate.py meshes           # Studio's generate_mesh for every mesh with source "studio" in assets.json, IDs + Meshes.luau written
     --limit N --dry-run --redo NAME... --adopt   (meshes options; --adopt converts planned `generate` meshes to `studio`)
     python orchestrate.py status           # show task table
+    python orchestrate.py liveops [--days 14] [--brief "focus"]   # fetch Roblox analytics, planner writes LIVEOPS.md + new tasks
+    python orchestrate.py ask "is it intended that X?" [--image shot.png ...]   # read-only advisor: GDD + DECISIONS.md + code -> verdict
 
 Options:
     --brief "text"     optional hint for Opus (default: Opus invents everything)
@@ -44,7 +46,7 @@ ASSETS_MD = ROOT / "ASSETS.md"
 ASSETS_LUAU = ROOT / "src" / "shared" / "Assets.luau"
 LOCAL = ROOT / "assets_local"
 
-MODELS = {"planner": "opus", "coder": "sonnet", "reviewer": "haiku", "importer": "haiku", "materializer": "sonnet", "meshmaker": "sonnet", "sounder": "sonnet"}
+MODELS = {"planner": "opus", "coder": "sonnet", "reviewer": "haiku", "importer": "haiku", "materializer": "sonnet", "meshmaker": "sonnet", "sounder": "sonnet", "advisor": "opus"}
 for _r in list(MODELS):  # override per role: MODEL_PLANNER="hoplite:claude-fable-5-2", MODEL_CODER=opus ...
     MODELS[_r] = os.environ.get("MODEL_" + _r.upper(), MODELS[_r])
 MAX_ROUNDS = 3          # coder <-> reviewer rounds per task
@@ -56,6 +58,7 @@ TOOLS = {
     "planner": "Read,Write,Edit,Glob,Grep",
     "coder": "Read,Write,Edit,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*)",
     "reviewer": "Read,Glob,Grep",
+    "advisor": "Read,Glob,Grep",
     "importer": ",".join(f"mcp__{STUDIO_MCP}__{t}" for t in ("upload_image", "list_roblox_studios", "set_active_studio")),
     "materializer": ",".join(f"mcp__{STUDIO_MCP}__{t}" for t in (
         "generate_material", "execute_luau", "inspect_instance", "screen_capture", "list_roblox_studios", "set_active_studio")),
@@ -750,6 +753,47 @@ def stage_import(limit: int | None, variant: str, dry_run: bool, base_url: str |
 
 
 # --------------------------------------------------------------------------- main
+def stage_liveops(days: int, brief: str) -> None:
+    """Pull real Roblox analytics, then let the planner write LIVEOPS.md and append tasks (MODE: LIVEOPS)."""
+    ensure_git()
+    fetch = ROOT / "tools" / "fetch_analytics.py"
+    r = subprocess.run([sys.executable, str(fetch), "--days", str(days)], cwd=ROOT)
+    snaps = sorted((ROOT / "analytics").glob("*/summary.md"))
+    if r.returncode != 0 or not snaps:
+        sys.exit("analytics fetch failed. Check: source env.sh (ROBLOX_API_KEY, ROBLOX_UNIVERSE_ID of THIS game), "
+                 "then python tools/fetch_analytics.py --check")
+    latest = snaps[-1].relative_to(ROOT).as_posix()
+    prev = snaps[-2].relative_to(ROOT).as_posix() if len(snaps) > 1 else "none"
+    prompt = (
+        "MODE: LIVEOPS\n"
+        f"Latest snapshot: {latest}\nPrevious snapshot: {prev}\n"
+        f"Window: last {days} days.\n"
+        "Follow the LIVEOPS rules in your instructions: write LIVEOPS.md and append tasks to tasks.json."
+    )
+    if brief:
+        prompt += f"\nFOCUS FROM THE HUMAN: {brief}\n"
+    claude("planner", prompt, max_turns=40)
+    git("add", "-A")
+    git("commit", "-q", "-m", "docs: liveops report and tasks", check=False)
+    print("\nDone. Read LIVEOPS.md, review the new pending tasks, then run build as usual.")
+
+
+def stage_ask(question: str, images: list[str]) -> None:
+    """Read-only advisor: answers whether observed behaviour is intended, from GDD + DECISIONS.md + code."""
+    if not question.strip():
+        sys.exit('usage: python orchestrate.py ask "your question" [--image path.png ...]')
+    model = MODELS["advisor"]
+    if model.startswith("hoplite:"):
+        print("[advisor] Hoplite roles are file-producing; using local opus instead.")
+        model = "opus"
+    prompt = f"QUESTION FROM THE PLAYTESTER:\n{question.strip()}\n"
+    shots = [str(Path(i).resolve()) for i in images]
+    if shots:
+        prompt += "\nSCREENSHOTS (open with Read):\n" + "\n".join(f"- {s}" for s in shots) + "\n"
+    answer = claude("advisor", prompt, max_turns=25, model=model)
+    print("\n" + answer.strip() + "\n")
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252; tasks contain symbols like the lightning bolt
         try:
@@ -757,7 +801,10 @@ def main() -> None:
         except Exception:
             pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["run", "plan", "build", "polish", "status", "assets", "import", "materials", "meshes", "sounds"])
+    ap.add_argument("command", choices=["run", "plan", "build", "polish", "status", "assets", "import", "materials", "meshes", "sounds", "ask", "liveops"])
+    ap.add_argument("question", nargs="*", help="(ask) the question, quoted")
+    ap.add_argument("--image", action="append", default=[], help="(ask) screenshot path, repeatable")
+    ap.add_argument("--days", type=int, default=14, help="(liveops) analytics window in days")
     ap.add_argument("--brief", default="")
     ap.add_argument("--brief-only", action="store_true", help="(polish) add ONLY the tasks for --brief, no general polish")
     ap.add_argument("--max-tasks", type=int, default=None)
@@ -777,6 +824,12 @@ def main() -> None:
 
     if a.command == "status":
         print_status()
+        return
+    if a.command == "liveops":
+        stage_liveops(a.days, a.brief)
+        return
+    if a.command == "ask":
+        stage_ask(" ".join(a.question), a.image)
         return
     if a.command == "assets":
         stage_assets(a.max_meshes)

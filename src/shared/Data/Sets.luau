@@ -66,6 +66,18 @@ local Sets: { Set } = {
 		Rewards = { { Kind = "StarShells", Amount = 25 }, { Kind = "PearlsPerLevel", Amount = 200 } },
 	},
 	{
+		Id = "set_moonlit_shores",
+		Name = "Moonlit Shores",
+		Members = { "lunar_scuttle", "night_glider", "twilight_dancer", "abyss_star" },
+		Rewards = { { Kind = "StarShells", Amount = 30 }, { Kind = "PearlsPerLevel", Amount = 200 } },
+	},
+	{
+		Id = "set_sandy_stars",
+		Name = "Sandy Stars",
+		Members = { "sand_dollar", "coin_star", "sunny_star", "moon_star", "twig_star" },
+		Rewards = { { Kind = "StarShells", Amount = 20 } },
+	},
+	{
 		Id = "set_pearly_five",
 		Name = "Pearly Five",
 		Rule = { Kind = "Variant", Variant = "pearly", Count = 5 },
