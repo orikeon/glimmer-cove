@@ -719,7 +719,7 @@
         "The reward kind Cosmetic is registered with EconomyService and Config.LevelRewards[10] grants title_tidewalker",
         "The Style tab shows owned, purchasable and reward-only cosmetics with their source text"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T38",
