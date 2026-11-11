@@ -392,7 +392,7 @@
         "Follower bubble colour falls back to #BFEFFF when Config.Cosmetics is nil or the id is unknown",
         "A single Heartbeat connection animates residents and followers; replicated children are obtained with WaitForChild"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T21",
