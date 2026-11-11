@@ -109,6 +109,11 @@ local Config = {
 
 	ToolButton = { Size = 120, Margin = 24 },
 
+	-- Ability button (GDD 3.7). DesktopSize/DesktopMargin in UI units; Refresh: seconds between state checks.
+	-- CornerScale: UICorner scale (0.5 = round); ReadyColor/CooldownColor: background when usable / cooling down.
+	AbilityButton = { DesktopSize = 84, DesktopMargin = 24, Refresh = 0.25, DisplayOrder = 6, CornerScale = 0.5,
+		ReadyColor = hex("#FFD86B"), CooldownColor = hex("#7A8590"), DesktopPrefix = "[Q] " },
+
 	-- Responsive layout: all phone/tablet layout numbers live here (consumed by client/Lib/Responsive).
 	-- Pixel values (Px) are real screen pixels; everything else is in UI units (before UIScale).
 	Responsive = {
@@ -410,6 +415,15 @@ local Config = {
 	-- they must stay before the node darts; SafeDistance: min studs from every player for the new point;
 	-- PromptDistance: prompt MaxActivationDistance (studs).
 	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9 },
+	-- Abilities per tool family (GDD 3.7), scaled by CatchService.toolMods. Seconds, studs, studs/s, walk speed.
+	Abilities = {
+		Net = { Id = "Dash", Name = "Dash", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 },
+		Bell = { Id = "Chime", Name = "Chime", Cooldown = 7, Radius = 26, Duration = 5 },
+		Wand = { Id = "Updraft", Name = "Updraft", Cooldown = 5, Velocity = 85 },
+	},
+	-- UseAbility remote min interval (s); AbilityFx ring radius/duration when the ability has none; ring colours per Id.
+	AbilityRules = { RateInterval = 0.3, FxRadius = 8, FxDuration = 0.6,
+		FxColors = { Dash = hex("#FFFFFF"), Chime = hex("#FFD86B"), Updraft = hex("#8CCBFF") } :: { [string]: Color3 } },
 	-- Node spawning (GDD 3.3). TickInterval/StepInterval in seconds; MinSpacing (studs) between nodes of an area;
 	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
 	Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 },

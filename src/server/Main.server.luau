@@ -20,6 +20,7 @@ local ORDER: { string } = {
 	"CoveService",
 	"LightingService",
 	"UpgradeService",
+	"AbilityService",
 	"LighthouseService",
 	"QuestService",
 	"LoginService",
