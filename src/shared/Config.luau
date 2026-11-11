@@ -16,6 +16,7 @@ local Mastery = require(Data:WaitForChild("Mastery"))
 local Sets = require(Data:WaitForChild("Sets"))
 local Cosmetics = require(Data:WaitForChild("Cosmetics"))
 local Decor = require(Data:WaitForChild("Decor"))
+local Store = require(Data:WaitForChild("Store"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -604,6 +605,30 @@ local Config = {
 		Arch = { PillarHeight = 6, PillarDiameter = 1, PillarGap = 3.5, Beam = Vector3.new(5.5, 1, 1.2), Ball = 1.2 },
 		Fountain = { BasinHeight = 1, BasinDiameter = 5, WaterHeight = 0.3, WaterDiameter = 4.2,
 			WaterTransparency = 0.3, PillarHeight = 2.5, PillarDiameter = 0.8, Ball = 1.2 },
+	},
+	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
+	Store = Store,
+	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
+	-- MaxPurchaseRecords: receipts kept in profile.purchases. SnackSeconds / BellSeconds: product durations.
+	-- PremiumPoolMult: Roblox Premium perk.
+	Monetization = {
+		OwnershipRetries = 3,
+		OwnershipBackoff = 1,
+		OwnershipBackoffFactor = 2,
+		MaxPurchaseRecords = 50,
+		SnackSeconds = 600,
+		BellSeconds = 180,
+		PouchShells = 60,
+		BigBucketAdd = 3,
+		KeeperClamMult = 2,
+		LoadoutProPresets = 3,
+		PremiumPoolMult = 1.1,
+		PremiumBubble = "bubble_premium",
+		RewardedAds = { Enabled = false, Cooldown = 600, ProductKey = "tide_snack" },
+		NoAdText = "No video available right now",
+		-- "{name}" is replaced with the buyer's DisplayName.
+		BellBanner = { Title = "{name} rang the Glow Bell!", Text = "Glow Hour for everyone: double XP and pearls",
+			Color = hex("#FFD86B"), Duration = 6 },
 	},
 }
 

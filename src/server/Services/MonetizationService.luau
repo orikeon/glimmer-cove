@@ -1,0 +1,449 @@
+--!strict
+-- Monetization (GDD 13, 15): game passes, developer products, the Roblox Premium perk and the optional
+-- rewarded ad. Rows live in Config.Store; an Id of 0 disables a row and MarketplaceService / AdService are
+-- never called with it. Every effect is fixed and deterministic: no odds, nothing random (GDD 15 rule 3).
+-- Pass and Premium perks reach gameplay only through the "passes" StatService source and EconomyService grants.
+local AdService = game:GetService("AdService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local ServerRoot = script.Parent.Parent
+local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
+local StateService = require(script.Parent:WaitForChild("StateService"))
+local StatService = require(script.Parent:WaitForChild("StatService"))
+local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
+local CoveService = require(script.Parent:WaitForChild("CoveService"))
+local LighthouseService = require(script.Parent:WaitForChild("LighthouseService"))
+local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
+
+type Profile = { [string]: any }
+type Row = { Key: string, Id: number, Price: number, Name: string, Line: string, Contents: { string }, Grants: { EconomyService.Reward }? }
+
+local M = Config.Monetization
+local ADS = M.RewardedAds
+local PASSES = (Config.Store.Passes :: any) :: { Row }
+local PRODUCTS = (Config.Store.Products :: any) :: { Row }
+
+local SOURCE_PASS = "pass"
+local SOURCE_PREMIUM = "premium"
+local SOURCE_STORE = "store"
+local GLOW_REASON = "bell"
+local AD_RATE_KEY = "ad"
+
+local KEY_KEEPER = "keeper"
+local KEY_BIG_BUCKET = "big_bucket"
+local KEY_LOADOUT_PRO = "loadout_pro"
+local KEY_SNACK = "tide_snack"
+local KEY_BELL = "glow_bell"
+local KEY_POUCH = "star_pouch"
+local KEY_SEASON = "season_premium"
+
+local MonetizationService = {}
+
+local owned: { [Player]: { [string]: boolean } } = {} -- session cache of owned pass keys
+local loadedPlayers: { [Player]: boolean } = {}
+local inFlight: { [string]: boolean } = {} -- PurchaseIds currently being processed
+
+-- Helpers -------------------------------------------------------------------------------------------
+
+local function toast(player: Player, text: string, kind: string)
+	local ok, err = pcall(function()
+		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
+	end)
+	if not ok then
+		warn(`[MonetizationService] toast failed: {tostring(err)}`)
+	end
+end
+
+local function validId(id: any): boolean
+	return type(id) == "number" and id == id and id > 0 and id % 1 == 0
+end
+
+local function rowByKey(rows: { Row }, key: string): Row?
+	for _, row in rows do
+		if row.Key == key then
+			return row
+		end
+	end
+	return nil
+end
+
+-- Only enabled rows (Id ~= 0) can ever match a marketplace id.
+local function rowById(rows: { Row }, id: any): Row?
+	if not validId(id) then
+		return nil
+	end
+	for _, row in rows do
+		if row.Id ~= 0 and row.Id == id then
+			return row
+		end
+	end
+	return nil
+end
+
+local function ownedOf(player: Player): { [string]: boolean }
+	local t = owned[player]
+	if not t then
+		t = {}
+		owned[player] = t
+	end
+	return t
+end
+
+local function isPremium(player: Player): boolean
+	return player.MembershipType == Enum.MembershipType.Premium
+end
+
+local function adProductId(): number
+	local row = rowByKey(PRODUCTS, ADS.ProductKey)
+	return if row and validId(row.Id) then row.Id else 0
+end
+
+local function adsEnabled(): boolean
+	return ADS.Enabled == true and adProductId() ~= 0
+end
+
+-- Stats changed: recompute (syncs "stats"), push pool rate/cap and the pass state.
+local function applyChange(player: Player)
+	if player.Parent ~= Players or not DataService.get(player) then
+		return
+	end
+	StatService.recompute(player)
+	CoveService.refresh(player)
+	StateService.sync(player, "passes")
+end
+
+-- Passes --------------------------------------------------------------------------------------------
+
+local function grantPass(player: Player, row: Row)
+	ownedOf(player)[row.Key] = true
+	if loadedPlayers[player] then
+		EconomyService.grantAll(player, row.Grants or {}, SOURCE_PASS)
+	end
+end
+
+-- Returns true/false when the check succeeded, nil when every attempt failed or the player left. Yields.
+local function checkOwnership(player: Player, row: Row): boolean?
+	for attempt = 1, M.OwnershipRetries do
+		local ok, result = pcall(function(): any
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, row.Id)
+		end)
+		if ok then
+			return result == true
+		end
+		warn(`[MonetizationService] ownership check {row.Key} {attempt}/{M.OwnershipRetries} failed for {player.Name}: {tostring(result)}`)
+		if player.Parent ~= Players then
+			return nil
+		end
+		if attempt < M.OwnershipRetries then
+			task.wait(M.OwnershipBackoff * M.OwnershipBackoffFactor ^ (attempt - 1))
+			if player.Parent ~= Players then
+				return nil
+			end
+		end
+	end
+	return nil
+end
+
+local function checkAllPasses(player: Player)
+	local changed = false
+	for _, row in PASSES do
+		if not validId(row.Id) then
+			continue -- disabled: never call MarketplaceService with id 0
+		end
+		if ownedOf(player)[row.Key] then
+			continue -- already applied (e.g. bought during the check)
+		end
+		local result = checkOwnership(player, row)
+		if player.Parent ~= Players then
+			return
+		end
+		if result == true and not ownedOf(player)[row.Key] then
+			grantPass(player, row)
+			changed = true
+		end
+	end
+	if changed then
+		applyChange(player)
+	end
+end
+
+local function onPassPurchaseFinished(player: Player, passId: number, wasPurchased: boolean)
+	if not wasPurchased or player.Parent ~= Players then
+		return
+	end
+	local row = rowById(PASSES, passId)
+	if not row or ownedOf(player)[row.Key] then
+		return
+	end
+	grantPass(player, row)
+	applyChange(player)
+end
+
+function MonetizationService.hasPass(player: Player, key: string): boolean
+	local t = owned[player]
+	return t ~= nil and t[key] == true
+end
+
+-- Premium -------------------------------------------------------------------------------------------
+
+local function grantPremiumPerk(player: Player)
+	if isPremium(player) and loadedPlayers[player] then
+		EconomyService.grant(player, { Kind = "Cosmetic", Id = M.PremiumBubble }, SOURCE_PREMIUM)
+	end
+end
+
+local function onMembershipChanged(player: Player)
+	if not loadedPlayers[player] then
+		return -- onLoaded handles it
+	end
+	grantPremiumPerk(player)
+	applyChange(player)
+end
+
+-- Load / leave --------------------------------------------------------------------------------------
+
+-- DataService runs onLoaded callbacks in their own thread, so the yielding ownership checks stay off the main thread.
+local function onLoaded(player: Player, _profile: Profile)
+	if player.Parent ~= Players then
+		return
+	end
+	loadedPlayers[player] = true
+	-- Passes bought before the profile finished loading: apply their grants now.
+	local preOwned = false
+	for _, row in PASSES do
+		if ownedOf(player)[row.Key] then
+			EconomyService.grantAll(player, row.Grants or {}, SOURCE_PASS)
+			preOwned = true
+		end
+	end
+	grantPremiumPerk(player)
+	if preOwned or isPremium(player) then
+		applyChange(player)
+	else
+		StateService.sync(player, "passes")
+	end
+	checkAllPasses(player)
+end
+
+local function onPlayerRemoving(player: Player)
+	owned[player] = nil
+	loadedPlayers[player] = nil
+end
+
+-- Products ------------------------------------------------------------------------------------------
+
+local function pruneRecords(purchases: { [string]: number }, keep: string)
+	local count = 0
+	for _ in purchases do
+		count += 1
+	end
+	while count > M.MaxPurchaseRecords do
+		local oldestKey: string? = nil
+		local oldestAt = math.huge
+		for id, at in purchases do
+			local t = if type(at) == "number" then at else 0
+			if id ~= keep and t < oldestAt then
+				oldestKey = id
+				oldestAt = t
+			end
+		end
+		if oldestKey == nil then
+			break
+		end
+		purchases[oldestKey] = nil
+		count -= 1
+	end
+end
+
+-- Applies the fixed effect of one product. Returns false for a key this service does not know.
+local function grantProduct(player: Player, profile: Profile, row: Row): boolean
+	local key = row.Key
+	if key == KEY_SNACK then
+		-- Close the un-boosted stretch at the old rate first, then accrue again to publish the boosted rate.
+		CoveService.accrue(player)
+		local boosts = profile.boosts
+		if type(boosts) ~= "table" then
+			boosts = { pearlUntil = 0 }
+			profile.boosts = boosts
+		end
+		local current = if type(boosts.pearlUntil) == "number" then boosts.pearlUntil else 0
+		boosts.pearlUntil = math.max(os.time(), current) + M.SnackSeconds
+		CoveService.accrue(player)
+		StateService.sync(player, "boosts")
+		return true
+	elseif key == KEY_BELL then
+		LighthouseService.startGlow(M.BellSeconds, GLOW_REASON)
+		local banner = M.BellBanner
+		local name = player.DisplayName
+		local title = banner.Title:gsub("{name}", function()
+			return name
+		end)
+		local ok, err = pcall(function()
+			Remotes.event("Banner"):FireAllClients({
+				Title = title,
+				Text = banner.Text,
+				Color = banner.Color,
+				Duration = banner.Duration,
+			})
+		end)
+		if not ok then
+			warn(`[MonetizationService] banner failed: {tostring(err)}`)
+		end
+		return true
+	elseif key == KEY_POUCH then
+		EconomyService.addShells(player, M.PouchShells, SOURCE_STORE)
+		return true
+	elseif key == KEY_SEASON then
+		SeasonService.setPremium(player)
+		return true
+	end
+	return false
+end
+
+local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDecision
+	local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+	local ok, decision = pcall(function(): Enum.ProductPurchaseDecision
+		if type(info) ~= "table" then
+			return notYet
+		end
+		local row = rowById(PRODUCTS, info.ProductId)
+		if not row then
+			return notYet
+		end
+		if not validId(info.PlayerId) or info.PurchaseId == nil then
+			return notYet
+		end
+		local player = Players:GetPlayerByUserId(info.PlayerId)
+		if not player or player.Parent ~= Players then
+			return notYet -- Roblox retries when the player is back in a server
+		end
+		local profile = DataService.get(player)
+		if not profile then
+			return notYet
+		end
+		if type(profile.purchases) ~= "table" then
+			profile.purchases = {}
+		end
+		local purchases = profile.purchases :: { [string]: number }
+		local purchaseId = tostring(info.PurchaseId)
+		if purchases[purchaseId] ~= nil then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		if inFlight[purchaseId] then
+			return notYet
+		end
+		inFlight[purchaseId] = true
+		-- Record before granting: if the grant mutates state and then errors, a Roblox retry finds the
+		-- record and returns PurchaseGranted instead of applying a partial effect a second time.
+		purchases[purchaseId] = os.time()
+		local grantOk, granted = pcall(grantProduct, player, profile, row)
+		inFlight[purchaseId] = nil
+		if grantOk and not granted then
+			-- Unknown key: nothing was applied, so drop the record and let Roblox retry later.
+			purchases[purchaseId] = nil
+			return notYet
+		end
+		pruneRecords(purchases, purchaseId)
+		task.spawn(DataService.save, player)
+		if not grantOk then
+			-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice.
+			warn(`[MonetizationService] grant failed for {purchaseId}: {tostring(granted)}`)
+		end
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end)
+	if not ok then
+		warn(`[MonetizationService] receipt failed: {tostring(decision)}`)
+		return notYet
+	end
+	return decision :: Enum.ProductPurchaseDecision
+end
+
+-- Rewarded ad ---------------------------------------------------------------------------------------
+
+-- Player-initiated, fixed developer product; the reward itself arrives through ProcessReceipt (GDD 15 rule 9).
+local function onWatchAd(player: Player)
+	if not adsEnabled() then
+		return
+	end
+	if not DataService.get(player) then
+		return
+	end
+	if not RateLimit.check(player, AD_RATE_KEY, ADS.Cooldown) then
+		return
+	end
+	local productId = adProductId()
+	local ok, result = pcall(function(): any
+		local reward = (AdService :: any):CreateAdRewardFromDevProductId(productId)
+		return (AdService :: any):ShowRewardedVideoAdAsync(player, reward)
+	end)
+	if player.Parent ~= Players then
+		return
+	end
+	if not ok or result ~= Enum.ShowAdResult.ShowCompleted then
+		toast(player, M.NoAdText, "info")
+	end
+end
+
+-- State ---------------------------------------------------------------------------------------------
+
+local function providePasses(player: Player, _profile: Profile): any
+	local out: { [string]: boolean } = {}
+	local t = owned[player]
+	if t then
+		for key in t do
+			out[key] = true
+		end
+	end
+	return out
+end
+
+local function provideBoosts(_player: Player, profile: Profile): any
+	local boosts = profile.boosts
+	local pearlUntil = if type(boosts) == "table" and type(boosts.pearlUntil) == "number" then boosts.pearlUntil else 0
+	return { PearlUntil = pearlUntil }
+end
+
+local function provideStore(_player: Player, _profile: Profile): any
+	return { AdsEnabled = adsEnabled() }
+end
+
+-- Lifecycle -----------------------------------------------------------------------------------------
+
+function MonetizationService.init()
+	StateService.provide("passes", providePasses)
+	StateService.provide("boosts", provideBoosts)
+	StateService.provide("store", provideStore)
+	StatService.addSource("passes", function(player: Player, _profile: Profile, d: StatService.Derived)
+		if MonetizationService.hasPass(player, KEY_KEEPER) then
+			d.AutoCollect = true
+			d.ClamCapMinutes *= M.KeeperClamMult
+		end
+		if MonetizationService.hasPass(player, KEY_BIG_BUCKET) then
+			d.BucketCap += M.BigBucketAdd
+		end
+		if MonetizationService.hasPass(player, KEY_LOADOUT_PRO) then
+			d.PresetSlots += M.LoadoutProPresets
+		end
+		if isPremium(player) then
+			d.PoolMult *= M.PremiumPoolMult
+		end
+	end)
+end
+
+function MonetizationService.start()
+	MarketplaceService.ProcessReceipt = processReceipt :: any
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(onPassPurchaseFinished)
+	Players.PlayerMembershipChanged:Connect(onMembershipChanged)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	Remotes.event("WatchAd").OnServerEvent:Connect(onWatchAd)
+	DataService.onLoaded(onLoaded)
+end
+
+return MonetizationService
