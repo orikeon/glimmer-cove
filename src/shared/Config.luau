@@ -346,6 +346,32 @@ local Config = {
 	-- Quest assignment (GDD 6.1): daily RNG seed = dayIndex * SeedMult + userId;
 	-- EnsureInterval: seconds between rollover checks for every loaded player.
 	QuestRules = { SeedMult = 7919, EnsureInterval = 30 },
+	-- Login streak (GDD 6.3). GraceDays: missed days that still continue the streak; Days: rewards for streak
+	-- days 1 to 7; Weeks: extra rewards when the completed-week count reaches the key. SyncInterval: seconds
+	-- between day-rollover checks (re-syncs "streak" at UTC midnight).
+	Streak = {
+		GraceDays = 2,
+		Days = {
+			{ { Kind = "PearlsPerLevel", Amount = 20 } },
+			{ { Kind = "Stars", Amount = 5 } },
+			{ { Kind = "PearlsPerLevel", Amount = 40 } },
+			{ { Kind = "StarShells", Amount = 5 } },
+			{ { Kind = "PearlsPerLevel", Amount = 60 } },
+			{ { Kind = "Stars", Amount = 10 } },
+			{ { Kind = "StarShells", Amount = 20 }, { Kind = "PearlsPerLevel", Amount = 100 } },
+		} :: { { { Kind: string, Amount: number?, Id: string? } } },
+		Weeks = {
+			[1] = { { Kind = "Cosmetic", Id = "title_regular" } },
+			[2] = { { Kind = "StarShells", Amount = 30 } },
+			[4] = { { Kind = "StarShells", Amount = 60 } },
+			[8] = { { Kind = "StarShells", Amount = 120 } },
+		} :: { [number]: { { Kind: string, Amount: number?, Id: string? } } },
+		SyncInterval = 60,
+	},
+	-- Rested XP (GDD 3.6): after MinAwaySeconds offline the next Catches catches get Config.Catch.RestedMult XP.
+	Rested = { MinAwaySeconds = 21600, Catches = 20 },
+	-- Welcome-back toasts: seconds after the profile loads.
+	Welcome = { Delay = 4 },
 
 	-- XP and levels (GDD 4.4): xpToNext(level) = floor(XpBase * level ^ XpPower); NewMult = XP multiplier for a new journal entry.
 	-- MaxLevelUpsPerCall: safety bound on one addXp call; leftover XP carries to the next call.
@@ -418,6 +444,11 @@ local Config = {
 	} :: { [number]: { string } },
 	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
 	LevelRewards = {} :: { [number]: { { [string]: any } } },
+	-- Cosmetic rows (GDD 5.6): { Id, Slot, Name, Color, Color2?, Text?, Price? }. Rows without Price are reward-only.
+	-- NOTE: only rows already used by granted rewards are listed; the cosmetics task fills the full v1 list.
+	Cosmetics = {
+		{ Id = "title_regular", Slot = "Title", Name = "Regular", Color = hex("#FFE9A8"), Text = "Regular" },
+	} :: { { [string]: any } },
 }
 
 return Config

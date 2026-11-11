@@ -1,5 +1,7 @@
 --!strict
 -- Pearls, Star Shells and reward granting (GDD 4.1, 12.3). Server authoritative; balances never go negative.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 
@@ -59,6 +61,35 @@ function EconomyService.spendShells(player: Player, amount: number): boolean
 	return spend(player, "shells", amount)
 end
 
+-- Marks a known cosmetic row as owned in profile.cosmetics.Owned (GDD 5.6, 12.9). Unknown ids are rejected.
+local function grantCosmetic(player: Player, reward: Reward, _source: string)
+	local profile = DataService.get(player)
+	local id = reward.Id
+	if not profile or type(id) ~= "string" then
+		return
+	end
+	local known = false
+	for _, row in Config.Cosmetics do
+		if row.Id == id then
+			known = true
+			break
+		end
+	end
+	if not known then
+		warn(`[EconomyService] unknown cosmetic id "{id}"`)
+		return
+	end
+	local cosmetics = profile.cosmetics
+	if type(cosmetics) ~= "table" then
+		cosmetics = { Owned = {}, Equipped = {} }
+		profile.cosmetics = cosmetics
+	end
+	if type(cosmetics.Owned) ~= "table" then
+		cosmetics.Owned = {}
+	end
+	cosmetics.Owned[id] = true
+end
+
 function EconomyService.registerKind(kind: string, fn: Handler)
 	if handlers[kind] then
 		warn(`[EconomyService] handler for kind "{kind}" replaced`)
@@ -82,6 +113,10 @@ function EconomyService.grant(player: Player, reward: Reward, source: string)
 		EconomyService.addShells(player, amount, source)
 	else
 		local fn = if type(kind) == "string" then handlers[kind] else nil
+		if not fn and kind == "Cosmetic" then
+			-- Default until a cosmetics service registers its own "Cosmetic" handler.
+			fn = grantCosmetic
+		end
 		if not fn then
 			warn(`[EconomyService] no handler for reward kind "{tostring(kind)}" (source {tostring(source)})`)
 			return
