@@ -682,7 +682,7 @@
         "ClaimSet validates the id, completion and double claims on the server and is rate limited",
         "Mastery state sync is throttled; sets and mastery state keys are provided"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T36",
