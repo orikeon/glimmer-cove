@@ -375,7 +375,7 @@
         "CatchResult shows the reveal card with name, rarity, NEW or bond, and XP, and plays catch_pop (plus rare_reveal for new or Rare+)",
         "DeliverResult and LevelUp produce their card, banner and sounds; all sounds go through Sound.play"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T20",
