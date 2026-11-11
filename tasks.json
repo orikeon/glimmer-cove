@@ -317,7 +317,7 @@
         "Remotes are obtained through Remotes.event / Remotes.func (WaitForChild on the client)",
         "\"State\" and \"Toasts\" are the first two entries of the client ORDER"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T17",
