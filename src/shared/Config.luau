@@ -80,6 +80,16 @@ local Config = {
 		-- (rate over bond) and button on the right; picker title bar with a Back button.
 		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,PoolStatsWidth = 96, PoolButtonWidth = 110,
 		PoolPickerBarHeight = 48, PoolBackWidth = 96, PoolRateDecimals = 1,
+		-- Journal panel, Glims tab (GDD 9): header line, zone section titles, grid cells (UI units), detail strip
+		-- (two lines) at the bottom. Cell: icon area on top (JournalIconFrac of the height), then name and count lines.
+		-- Viewport camera looks at the model from the front-right: yaw/pitch in degrees, distance in studs.
+		JournalHeaderHeight = 32, JournalSectionHeight = 30, JournalDetailHeight = 64,
+		JournalCell = Vector2.new(112, 128), JournalCellTouch = Vector2.new(150, 150), JournalCellGap = 6, JournalCellInset = 4,
+		JournalIconFrac = 0.62, JournalNameFrac = 0.2,
+		JournalDetailSplit = 0.5, -- detail strip: fraction of its height taken by line 1 (line 2 gets the rest)
+		JournalCamDistance = 7, JournalCamYaw = 35, JournalCamPitch = 15,
+		JournalGlimScale = 1, -- model scale passed to GlimBuilder.build for the viewport icon
+		JournalUnknownBg = hex("#0B1622"), JournalSelectedStroke = 4,
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
