@@ -221,9 +221,9 @@ local function onClaim(player: Player, kind: any, index: any)
 	if kind ~= KIND_DAILY and kind ~= KIND_WEEKLY and kind ~= KIND_TRIO then
 		return
 	end
-	-- index must be a finite integer for every kind; its range is checked where it is used (daily).
-	-- NOTE: clients must send an integer index (e.g. 1) for "weekly" and "trio" too; its value is ignored there.
-	if typeof(index) ~= "number" or not finite(index) or index % 1 ~= 0 then
+	-- index selects a daily quest: a finite integer >= 1 (upper bound checked against the day's list below).
+	-- "weekly" and "trio" have a single target, so index is not read for them (the UI sends 0).
+	if kind == KIND_DAILY and (typeof(index) ~= "number" or not finite(index) or index % 1 ~= 0 or index < 1) then
 		return
 	end
 	if not RateLimit.check(player, "ClaimQuest") then
