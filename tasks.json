@@ -952,7 +952,7 @@
         "Highlight colour, fill and outline transparency and depth mode come from Config.Visuals, with no numeric or colour literals in NodeVisuals",
         "Nothing on the server or in gameplay values changes"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T48",
