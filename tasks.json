@@ -812,7 +812,7 @@
         "Pass and Premium perks are applied only through a StatService source and EconomyService grants",
         "The rewarded ad path is behind Config.Monetization.RewardedAds.Enabled, rate limited, wrapped in pcall, and grants only the fixed developer product"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T43",
