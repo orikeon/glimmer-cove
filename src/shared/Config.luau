@@ -16,7 +16,7 @@ local Config = {
 	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1,
 		WalkMin = 8, WalkMax = 40, HumanoidWait = 10, BucketCapMin = 1, DecorSlots = 0, PresetSlots = 0 },
 
-	Remote = { DefaultInterval = 0.2, MaxStringLen = 40, GetStateInterval = 0.5 },
+	Remote = { DefaultInterval = 0.2, MaxStringLen = 40, GetStateInterval = 0.5, GetStateRetry = 0.6 },
 
 	Data = { Retries = 3, BackoffBase = 1, AutosaveInterval = 120, CloseWaitSeconds = 20 },
 
@@ -28,6 +28,15 @@ local Config = {
 		PopTime = 0.25, PopScale = 1.15,
 		MaxTextSize = 48, MinTextSize = 8,
 		CornerRadius = 8, StrokeThickness = 2,
+	},
+
+	Toasts = {
+		DisplayOrder = 20, GapBelowBanner = 64,
+		Size = Vector2.new(360, 40), SizeTouch = Vector2.new(420, 48),
+		Spacing = 6, Slide = 16, TweenTime = 0.2, StripeWidth = 6, TextPad = 10,
+		BannerSize = Vector2.new(520, 60), BannerMaxWidthFrac = 0.9,
+		BannerDefaultDuration = 4, BannerMaxDuration = 30, BannerFade = 0.25, BannerTitleFrac = 0.55,
+		MaxTextLen = 200,
 	},
 
 	Hud = {

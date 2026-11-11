@@ -3,6 +3,8 @@
 
 -- Later tasks append controller names here.
 local ORDER: { string } = {
+	"State",
+	"Toasts",
 	"TideController",
 }
 
