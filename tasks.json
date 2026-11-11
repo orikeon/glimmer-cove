@@ -336,7 +336,7 @@
         "The Home chip fires GoHome and enforces Config.Travel.Cooldown locally",
         "Layout is recomputed from Responsive.onChanged and every block calls Responsive.track"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T18",
