@@ -1,7 +1,8 @@
 --!strict
 -- Client visuals for catch nodes (GDD 3.4, 9, 12.7). Anchors tagged GlimNode are invisible server Parts;
 -- this controller builds a local look for each one near the camera and pops it when the node goes away.
--- One Heartbeat connection drives every moving visual and every per-node timer (no per-node connections).
+-- One Heartbeat connection drives every moving visual and every per-node timer (no per-node connections or
+-- delayed tasks); the shell wiggle is two short tweens, both started from that Heartbeat step.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -65,6 +66,8 @@ type Entry = {
 	anchor: BasePart,
 	gen: number,
 	building: boolean,
+	-- failed: the build errored or the Kind is unknown; never retried for this entry (a re-tracked node gets a new one).
+	failed: boolean,
 	visual: Instance?,
 	mover: Mover?,
 	shellParts: { BasePart }?,
@@ -72,6 +75,8 @@ type Entry = {
 	center: Vector3,
 	glow: boolean,
 	nextWiggle: number,
+	-- wiggleBack: os.clock() time at which step() tweens the shell back to rest; 0 = no wiggle in progress.
+	wiggleBack: number,
 	nextFx: number,
 }
 
@@ -232,13 +237,14 @@ local function unbuild(e: Entry)
 	e.mover = nil
 	e.shellParts = nil
 	e.shellBase = nil
+	e.wiggleBack = 0
 	if visual then
 		visual:Destroy()
 	end
 end
 
 local function build(e: Entry)
-	if e.building or e.visual ~= nil then
+	if e.building or e.failed or e.visual ~= nil then
 		return
 	end
 	e.building = true
@@ -254,11 +260,12 @@ local function build(e: Entry)
 			return
 		end
 		e.building = false
-		if not ok then
-			warn(`[NodeVisuals] build failed for {e.anchor:GetFullName()}: {tostring(result)}`)
-			return
-		end
-		if result == nil then
+		if not ok or result == nil then
+			-- Record the failure so cull() does not re-run the builder (and warn) every CullInterval.
+			e.failed = true
+			if not ok then
+				warn(`[NodeVisuals] build failed for {e.anchor:GetFullName()}: {tostring(result)}`)
+			end
 			return
 		end
 		e.visual = result.visual
@@ -275,6 +282,7 @@ local function build(e: Entry)
 		end
 		local now = os.clock()
 		e.nextWiggle = now + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
+		e.wiggleBack = 0
 		e.nextFx = now + rng:NextNumber(0, GLOW_FX_INTERVAL)
 		result.visual.Parent = getFolder()
 		active[e] = true
@@ -282,7 +290,10 @@ local function build(e: Entry)
 	end)
 end
 
-local function wiggle(e: Entry)
+local WIGGLE_INFO = TweenInfo.new(WIGGLE_TIME, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+
+-- First wiggle tween (yaw out). step() starts the second one (settle) once e.wiggleBack is reached.
+local function wiggle(e: Entry, now: number)
 	local parts = e.shellParts
 	local bases = e.shellBase
 	if parts == nil or bases == nil then
@@ -291,21 +302,22 @@ local function wiggle(e: Entry)
 	local c = e.center
 	local sign = if rng:NextNumber() < 0.5 then -1 else 1
 	local turn = CFrame.new(c) * CFrame.Angles(0, sign * WIGGLE_YAW, 0) * CFrame.new(-c)
-	local info = TweenInfo.new(WIGGLE_TIME, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 	for i, p in parts do
-		TweenService:Create(p, info, { CFrame = turn * bases[i] }):Play()
+		TweenService:Create(p, WIGGLE_INFO, { CFrame = turn * bases[i] }):Play()
 	end
-	local gen = e.gen
-	task.delay(WIGGLE_TIME, function()
-		if e.gen ~= gen then
-			return
-		end
-		for i, p in parts do
-			if p.Parent then
-				TweenService:Create(p, info, { CFrame = bases[i] }):Play()
-			end
-		end
-	end)
+	e.wiggleBack = now + WIGGLE_TIME
+end
+
+-- Second wiggle tween (yaw back to the rest pose).
+local function settle(e: Entry)
+	local parts = e.shellParts
+	local bases = e.shellBase
+	if parts == nil or bases == nil then
+		return
+	end
+	for i, p in parts do
+		TweenService:Create(p, WIGGLE_INFO, { CFrame = bases[i] }):Play()
+	end
 end
 
 local function step(dt: number)
@@ -338,9 +350,14 @@ local function step(dt: number)
 				end
 			end
 		elseif e.shellParts then
-			if now >= e.nextWiggle then
+			if e.wiggleBack > 0 then
+				if now >= e.wiggleBack then
+					e.wiggleBack = 0
+					settle(e)
+				end
+			elseif now >= e.nextWiggle then
 				e.nextWiggle = now + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
-				wiggle(e)
+				wiggle(e, now)
 			end
 			if e.glow and now >= e.nextFx then
 				e.nextFx = now + GLOW_FX_INTERVAL
@@ -360,6 +377,7 @@ local function track(inst: Instance)
 		anchor = inst,
 		gen = 0,
 		building = false,
+		failed = false,
 		visual = nil,
 		mover = nil,
 		shellParts = nil,
@@ -367,6 +385,7 @@ local function track(inst: Instance)
 		center = inst.Position,
 		glow = false,
 		nextWiggle = 0,
+		wiggleBack = 0,
 		nextFx = 0,
 	}
 	tracked[inst] = e
