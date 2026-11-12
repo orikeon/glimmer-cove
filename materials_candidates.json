@@ -1,0 +1,62 @@
+{
+  "sand_wet": [
+    {
+      "ColorMap": "122349518071357",
+      "NormalMap": "96207848099668",
+      "RoughnessMap": "119112849372302",
+      "MetalnessMap": "84638627746395",
+      "Index": 0
+    },
+    {
+      "ColorMap": "80593554304417",
+      "NormalMap": "129100114488580",
+      "RoughnessMap": "117553071112709",
+      "MetalnessMap": "93275341760748",
+      "Index": 1
+    },
+    {
+      "ColorMap": "73287552213848",
+      "NormalMap": "93661526472583",
+      "RoughnessMap": "100737911174181",
+      "MetalnessMap": "137736745875817",
+      "Index": 2
+    },
+    {
+      "ColorMap": "126440701672013",
+      "NormalMap": "73438929657445",
+      "RoughnessMap": "81762343517021",
+      "MetalnessMap": "128055265041492",
+      "Index": 3
+    }
+  ],
+  "dock_planks": [
+    {
+      "ColorMap": "89997850413010",
+      "NormalMap": "98150160239864",
+      "RoughnessMap": "132692714486493",
+      "MetalnessMap": "76922939726937",
+      "Index": 0
+    },
+    {
+      "ColorMap": "78755242642777",
+      "NormalMap": "119551602692776",
+      "RoughnessMap": "84744374017500",
+      "MetalnessMap": "109343275326889",
+      "Index": 1
+    },
+    {
+      "ColorMap": "104785576608278",
+      "NormalMap": "135471808668190",
+      "RoughnessMap": "84275946713812",
+      "MetalnessMap": "90581633508561",
+      "Index": 2
+    },
+    {
+      "ColorMap": "132959868245923",
+      "NormalMap": "103941406575856",
+      "RoughnessMap": "122708775738972",
+      "MetalnessMap": "127822654575423",
+      "Index": 3
+    }
+  ]
+}

@@ -87,8 +87,8 @@ local Zones: { Zone } = {
 				To = Vector3.new(0, 2, 62),
 				Width = 220,
 				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
 			},
 			-- Shore slab
 			{
@@ -201,8 +201,8 @@ local Zones: { Zone } = {
 				To = Vector3.new(120, 2, 0),
 				Width = 80,
 				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
 			},
 		},
 		Areas = {
@@ -256,8 +256,8 @@ local Zones: { Zone } = {
 				To = Vector3.new(-120, 2, 0),
 				Width = 80,
 				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
 			},
 		},
 		Areas = {

@@ -514,12 +514,89 @@ def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = N
                       "StudsPerTile": int(float(m.get("StudsPerTile", 10) or 10)),
                       "Pattern": _enum_tail(m.get("MaterialPattern", "Organic"))}
         print(f"[materials] {name}: {m.get('note', '')}")
+        cands = [{k: re.sub(r"\D", "", str(c.get(k, ""))) for k in ("ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap")}
+                 | {"Index": int(c.get("Index", i))}
+                 for i, c in enumerate(m.get("Candidates") or []) if isinstance(c, dict) and re.sub(r"\D", "", str(c.get("ColorMap", "")))]
+        if cands:
+            store = json.loads(CANDIDATES_JSON.read_text(encoding="utf-8")) if CANDIDATES_JSON.exists() else {}
+            store[name] = cands
+            CANDIDATES_JSON.write_text(json.dumps(store, indent=2), encoding="utf-8")
+            print(f"[materials] {name}: {len(cands)} candidate(s) saved. Compare: python orchestrate.py materials --pick {name}")
         done += 1
     for name, why in (data.get("errors") or {}).items():
         print(f"[materials] failed {name}: {why}")
     MATERIALS_JSON.write_text(json.dumps(mats, indent=2), encoding="utf-8")
     write_materials_luau(mats)
     print(f"[materials] {done}/{len(todo)} done. Materials.luau updated. Check one in Studio before running the rest.")
+
+
+CANDIDATES_JSON = ROOT / "materials_candidates.json"
+
+
+def stage_pick(items: list[str]) -> None:
+    """`--pick NAME` writes a Studio snippet that lays the saved candidates side by side; `--pick NAME=N` records candidate N."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from set_id import set_one  # noqa: E402
+
+    store = json.loads(CANDIDATES_JSON.read_text(encoding="utf-8")) if CANDIDATES_JSON.exists() else {}
+    mats = json.loads(MATERIALS_JSON.read_text(encoding="utf-8")) if MATERIALS_JSON.exists() else {}
+    for item in items:
+        name, _, n = item.partition("=")
+        cands = store.get(name)
+        if not cands:
+            print(f"[pick] no saved candidates for {name!r}: run `materials --redo {name}` first (candidates are saved from now on)")
+            continue
+        if n:
+            hit = next((c for c in cands if str(c["Index"]) == n.strip()), None)
+            if not hit:
+                print(f"[pick] {name}: no candidate {n}; have {[c['Index'] for c in cands]}")
+                continue
+            for key, suffix in MAP_KEYS.items():
+                if hit.get(key):
+                    set_one(f"{name}_{suffix}", hit[key])
+            print(f"[pick] {name}: candidate {n} recorded. Re-run tools/bake_materials.luau in Studio and save the place.")
+            continue
+        m = mats.get(name, {})
+        rows = ",\n".join(
+            "\t{ index = %d, color = %s, normal = %s, rough = %s, metal = %s }" % (
+                c["Index"], *[f'"rbxassetid://{c[k]}"' if c.get(k) else "nil" for k in ("ColorMap", "NormalMap", "RoughnessMap", "MetalnessMap")])
+            for c in cands)
+        lua = f"""-- Paste into the Studio Command Bar (edit mode). Lays out every candidate of {name} as a 30x30 slab.
+-- Look at Workspace.MaterialPreview (select it, press F), pick the best, then: python orchestrate.py materials --pick {name}=<index>
+-- Afterwards delete Workspace.MaterialPreview and the preview_* variants in MaterialService.
+local MS = game:GetService("MaterialService")
+local folder = workspace:FindFirstChild("MaterialPreview") or Instance.new("Folder")
+folder.Name = "MaterialPreview"
+folder.Parent = workspace
+local base = Enum.Material.{m.get('Base', 'Ground')}
+local cands = {{
+{rows}
+}}
+for i, c in cands do
+	local v = Instance.new("MaterialVariant")
+	v.Name = "preview_{name}_" .. c.index
+	v.BaseMaterial = base
+	v.StudsPerTile = {m.get('StudsPerTile', 10)}
+	v.MaterialPattern = Enum.MaterialPattern.{m.get('Pattern', 'Organic')}
+	if c.color then v.ColorMap = c.color end
+	if c.normal then v.NormalMap = c.normal end
+	if c.rough then v.RoughnessMap = c.rough end
+	if c.metal then v.MetalnessMap = c.metal end
+	v.Parent = MS
+	local p = Instance.new("Part")
+	p.Name = "{name}_" .. c.index
+	p.Anchored = true
+	p.Size = Vector3.new(30, 1, 30)
+	p.Position = Vector3.new((i - 1) * 34, 30, 0)
+	p.Material = base
+	p.MaterialVariant = v.Name
+	p.Parent = folder
+end
+print("MaterialPreview: " .. #cands .. " slab(s) for {name}")
+"""
+        out = ROOT / "tools" / f"preview_{name}.luau"
+        out.write_text(lua, encoding="utf-8")
+        print(f"[pick] {out.relative_to(ROOT).as_posix()} written: paste it into the Studio Command Bar, compare, then --pick {name}=<index>")
 
 
 MESHES_JSON = ROOT / "meshes.json"
@@ -817,6 +894,7 @@ def main() -> None:
     ap.add_argument("--brief-only", action="store_true", help="(polish) add ONLY the tasks for --brief, no general polish")
     ap.add_argument("--max-tasks", type=int, default=None)
     ap.add_argument("--no-escalate", action="store_true")
+    ap.add_argument("--pick", nargs="+", default=None, help="(materials) NAME = preview snippet for saved candidates, NAME=N = record candidate N")
     ap.add_argument("--allow-dirty", action="store_true", help="(build) skip the clean-working-tree check")
     ap.add_argument("--no-push", action="store_true", help="do not git push after each task")
     ap.add_argument("--max-meshes", type=int, default=8)
@@ -848,6 +926,9 @@ def main() -> None:
         return
     if a.command == "sounds":
         stage_sounds(a.limit, a.dry_run, a.redo)
+        return
+    if a.command == "materials" and a.pick:
+        stage_pick(a.pick)
         return
     if a.command == "materials":
         stage_materials(a.limit, a.dry_run, a.redo, a.rewrite)

@@ -7,8 +7,17 @@ local MaterialService = game:GetService("MaterialService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
-local Materials = require(shared:WaitForChild("Materials")) :: any
-local Assets = require(shared:WaitForChild("Assets")) :: any
+-- require() caches module results for the whole Studio session, so after Rojo syncs new IDs a plain
+-- require still returns the OLD table. Cloning the ModuleScript gives a fresh, uncached copy.
+local function freshRequire(name: string): any
+	local src = shared:WaitForChild(name) :: ModuleScript
+	local copy = src:Clone()
+	copy.Parent = nil
+	return require(copy)
+end
+
+local Materials = freshRequire("Materials")
+local Assets = freshRequire("Assets")
 
 local MAPS = {
 	{ prop = "ColorMap", suffix = "_color" },
@@ -40,6 +49,7 @@ local function bakeOne(name: string, def: any)
 	for _, map in MAPS do
 		(variant :: any)[map.prop] = Assets.get(name .. map.suffix) or ""
 	end
+	print("[bake_materials] " .. name .. " ColorMap = " .. variant.ColorMap)
 end
 
 local baked, skipped, failed = 0, 0, 0

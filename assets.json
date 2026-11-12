@@ -61,7 +61,7 @@
       "kind": "material",
       "source": "studio",
       "base": "Sand",
-      "prompt": "smooth soft pastel beach sand, flat even matte surface of ultra-fine powder with only a barely visible uniform speckle, one uniform pale cream and light vanilla tone across the whole surface, stylized hand-painted look, very low contrast, almost flat with nearly no relief, no ripples, no dunes, no dents, no footprints, no spots, no blotches, no stains, no pebbles, avoid orange, avoid brown, avoid grey, avoid green, avoid dark patches, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "prompt": "smooth clean beach sand, nearly uniform pale warm cream colour, extremely fine subtle grain, very soft low relief, flat even surface, stylized hand-painted look, very low contrast, avoid orange, avoid saturated yellow, avoid dark spots, avoid blue-grey patches, avoid footprints, avoid ripples, avoid pebbles, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "island plaza, cove pads and the shore ring",
       "fallback": "Enum.Material.Sand, Color3 #F4D9A0"
     },
@@ -70,7 +70,7 @@
       "kind": "material",
       "source": "studio",
       "base": "Sand",
-      "prompt": "damp packed tidal sand, smooth with faint shallow ripples and a slight sheen, warm tan and honey palette, stylized hand-painted look, low contrast, avoid grey, avoid green, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "prompt": "smooth clean damp beach sand, nearly uniform soft sandy beige slightly darker than dry cream sand, extremely fine subtle grain, very soft low relief, flat even surface, stylized hand-painted look, very low contrast, avoid dark brown, avoid chocolate, avoid orange, avoid blotches, avoid clouds, avoid dark spots, avoid blue-grey patches, avoid footprints, avoid ripples, avoid pebbles, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "tidal flats ring and ramps",
       "fallback": "Enum.Material.Sand, Color3 #D9B77E"
     },
@@ -78,7 +78,11 @@
       "name": "catch_pop",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["cartoon pop", "bubble pop short", "pop ui collect"],
+      "search": [
+        "cartoon pop",
+        "bubble pop short",
+        "pop ui collect"
+      ],
       "spec": "one-shot, under 0.6 s, soft bright pop when a Glim is caught; played very often, must not be harsh",
       "fallback": "silence"
     },
@@ -86,7 +90,11 @@
       "name": "rare_reveal",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["magic sparkle chime", "rare item reveal", "shimmer sparkle short"],
+      "search": [
+        "magic sparkle chime",
+        "rare item reveal",
+        "shimmer sparkle short"
+      ],
       "spec": "one-shot, 1 to 2 s, rising sparkle chime for a Rare or better catch and for new journal entries",
       "fallback": "silence"
     },
@@ -94,7 +102,11 @@
       "name": "deliver_chime",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["success chime", "coins collect jingle", "reward ding short"],
+      "search": [
+        "success chime",
+        "coins collect jingle",
+        "reward ding short"
+      ],
       "spec": "one-shot, about 1 s, happy two-note chime when a bucket is delivered to the cove",
       "fallback": "silence"
     },
@@ -102,7 +114,11 @@
       "name": "pearl_collect",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["coin collect", "gem pickup", "cash register soft"],
+      "search": [
+        "coin collect",
+        "gem pickup",
+        "cash register soft"
+      ],
       "spec": "one-shot, under 1 s, light coin-like pickup for collecting pearls from the clam",
       "fallback": "silence"
     },
@@ -128,7 +144,7 @@
       "kind": "material",
       "source": "studio",
       "base": "Grass",
-      "prompt": "smooth soft pastel meadow seen from high above, flat velvety matte green surface with only a very faint cloudy tonal variation, one uniform pale mint and light spring green tone across the whole surface, stylized hand-painted look, very low contrast, almost flat with nearly no relief, no visible blades, no strands, no fibres, no fur, no carpet pile, no bumps, no dark shadows, no bright highlights, avoid brown, avoid yellow, avoid dark green, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "prompt": "smooth soft cartoon lawn, nearly uniform fresh spring green, extremely fine short grain with barely visible variation, flat even surface, stylized hand-painted look, very low contrast, avoid individual blades, avoid hairy strands, avoid brown, avoid yellow patches, avoid dark spots, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "top of the hub island",
       "fallback": "Enum.Material.Grass, Color3 #7ED36F"
     },
@@ -136,7 +152,11 @@
       "name": "tide_bell",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["ship bell single", "bell ding soft", "harbor bell"],
+      "search": [
+        "ship bell single",
+        "bell ding soft",
+        "harbor bell"
+      ],
       "spec": "one-shot, 1 to 2 s, single friendly bell that marks every tide change",
       "fallback": "silence"
     },
@@ -144,7 +164,11 @@
       "name": "event_fanfare",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["short fanfare", "victory jingle short", "event start jingle"],
+      "search": [
+        "short fanfare",
+        "victory jingle short",
+        "event start jingle"
+      ],
       "spec": "one-shot, 2 to 3 s, bright fanfare for Glow Hour, Spring Tide and season tier unlocks",
       "fallback": "silence"
     },
@@ -152,7 +176,11 @@
       "name": "level_up",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["level up", "level up jingle short", "achievement unlocked"],
+      "search": [
+        "level up",
+        "level up jingle short",
+        "achievement unlocked"
+      ],
       "spec": "one-shot, 1 to 2 s, rising jingle on level up and mastery rank up",
       "fallback": "silence"
     },
@@ -160,7 +188,11 @@
       "name": "ui_click",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["ui click", "button click soft", "menu tap"],
+      "search": [
+        "ui click",
+        "button click soft",
+        "menu tap"
+      ],
       "spec": "one-shot, under 0.3 s, soft neutral button tap",
       "fallback": "silence"
     },
@@ -168,7 +200,11 @@
       "name": "ui_panel_open",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["ui whoosh short", "menu open", "paper slide ui"],
+      "search": [
+        "ui whoosh short",
+        "menu open",
+        "paper slide ui"
+      ],
       "spec": "one-shot, under 0.5 s, light swish when a panel opens (played by Ui.setOpenPanel)",
       "fallback": "silence"
     },
@@ -176,7 +212,11 @@
       "name": "ui_confirm",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["purchase success", "upgrade sound", "confirm ding"],
+      "search": [
+        "purchase success",
+        "upgrade sound",
+        "confirm ding"
+      ],
       "spec": "one-shot, under 1 s, positive confirm for upgrades, purchases and equips",
       "fallback": "silence"
     },
@@ -184,7 +224,11 @@
       "name": "ui_error",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["error buzz soft", "ui deny", "wrong blip"],
+      "search": [
+        "error buzz soft",
+        "ui deny",
+        "wrong blip"
+      ],
       "spec": "one-shot, under 0.5 s, gentle low blip for not enough pearls or bucket full; never alarming",
       "fallback": "silence"
     },
@@ -192,7 +236,11 @@
       "name": "quest_claim",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["quest complete", "reward claim", "task complete chime"],
+      "search": [
+        "quest complete",
+        "reward claim",
+        "task complete chime"
+      ],
       "spec": "one-shot, about 1 s, warm chime for claiming quests, streak days, sets and season tiers",
       "fallback": "silence"
     },
@@ -276,7 +324,11 @@
       "name": "lure_chime",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["hand bell ring", "small bell chime", "magic bell short"],
+      "search": [
+        "hand bell ring",
+        "small bell chime",
+        "magic bell short"
+      ],
       "spec": "one-shot, about 1 s, small bright hand bell for the Bell ability in Kelp Shallows",
       "fallback": "silence"
     },
@@ -284,7 +336,11 @@
       "name": "ability_whoosh",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["whoosh short", "jump boost whoosh", "wind swoosh"],
+      "search": [
+        "whoosh short",
+        "jump boost whoosh",
+        "wind swoosh"
+      ],
       "spec": "one-shot, under 1 s, airy swoosh for Dash and Updraft",
       "fallback": "silence"
     },
@@ -292,7 +348,11 @@
       "name": "ambience_shore",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["ocean waves loop", "beach ambience loop", "gentle waves seagulls"],
+      "search": [
+        "ocean waves loop",
+        "beach ambience loop",
+        "gentle waves seagulls"
+      ],
       "spec": "loop, 20 to 60 s, calm waves with distant gulls; daytime bed, played quietly",
       "fallback": "silence"
     },
@@ -300,7 +360,11 @@
       "name": "ambience_night",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["night crickets loop", "calm night ambience", "night beach waves loop"],
+      "search": [
+        "night crickets loop",
+        "calm night ambience",
+        "night beach waves loop"
+      ],
       "spec": "loop, 20 to 60 s, soft crickets and slow waves; night bed, played quietly",
       "fallback": "silence"
     },
@@ -308,7 +372,11 @@
       "name": "ambience_underwater",
       "kind": "sound",
       "source": "creator-store",
-      "search": ["underwater ambience loop", "underwater bubbles loop", "deep water hum"],
+      "search": [
+        "underwater ambience loop",
+        "underwater bubbles loop",
+        "deep water hum"
+      ],
       "spec": "loop, 15 to 40 s, muffled underwater hum with light bubbles; fades in while the camera is below the water plane",
       "fallback": "silence"
     }
