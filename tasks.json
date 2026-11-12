@@ -1054,7 +1054,7 @@
         "MonetizationService only calls TelemetryService.storePrompt and storePurchased; no purchase behaviour, price or reward changes",
         "No panel names, funnel names or step numbers are inlined in logic: they come from Config.Telemetry"
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
