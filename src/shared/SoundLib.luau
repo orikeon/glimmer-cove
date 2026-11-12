@@ -16,12 +16,9 @@ local LOOP_FADE_IN = 1.2
 
 -- Single place to tune every sound's volume (name -> Volume, 0..1).
 -- Names missing here fall back to Config.Sound.SfxVolume.
+-- Ambience beds are NOT listed here: their volumes live only in Config.Ambience.Volumes and are passed to
+-- SoundLib.loop by the Ambience controller.
 local VOLUMES: { [string]: number } = {
-	-- Ambience loops (quiet, background)
-	ambience_shore = 0.12,
-	ambience_night = 0.1,
-	ambience_underwater = 0.15,
-
 	-- Gameplay
 	catch_pop = 0.45,
 	rare_reveal = 0.5,

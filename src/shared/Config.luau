@@ -192,6 +192,12 @@ local Config = {
 		PitchMin = 0.95, PitchMax = 1.05, PoolSize = 12, RollOffMin = 12, RollOffMax = 140,
 	},
 
+	-- Ambience beds (GDD 11): one loop audible at a time, cross-faded; zone name toasts.
+	Ambience = {
+		FadeTime = 1.5, Refresh = 0.5, ZoneToastCooldown = 20,
+		Volumes = { ambience_shore = 0.12, ambience_night = 0.1, ambience_underwater = 0.15 } :: { [string]: number },
+	},
+
 	-- World cost tuning. NOTE: StreamingEnabled/TargetRadius/MinRadius live only in default.project.json
 	-- (Workspace properties are not script-writable), so they are deliberately not duplicated here.
 	Perf = {
