@@ -433,12 +433,24 @@ local function cull()
 		return
 	end
 	local origin = camera.CFrame.Position
+	-- Collect in-range nodes, then keep visuals only for the nearest MaxNodeVisuals of them.
+	local near: { { e: Entry, d: number } } = {}
 	for anchor, e in tracked do
-		local near = anchor.Parent ~= nil and (anchor.Position - origin).Magnitude <= V.NodeRadius
-		if near then
-			build(e)
+		local d = if anchor.Parent ~= nil then (anchor.Position - origin).Magnitude else math.huge
+		if d <= V.NodeRadius then
+			table.insert(near, { e = e, d = d })
 		elseif e.visual ~= nil or e.building then
 			unbuild(e)
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.d < b.d
+	end)
+	for i, item in near do
+		if i <= V.MaxNodeVisuals then
+			build(item.e)
+		elseif item.e.visual ~= nil or item.e.building then
+			unbuild(item.e)
 		end
 	end
 end

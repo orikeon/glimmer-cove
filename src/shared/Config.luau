@@ -203,6 +203,9 @@ local Config = {
 	Perf = {
 		ShadowMaxExtent = 12, -- decor whose largest side is at or below this (studs) casts no shadow
 		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
+		MaxWorldParts = 1400, -- server warns when World + Nodes BaseParts exceed this (GDD 8 part budget)
+		BudgetCheckDelay = 15, -- seconds after WorldService.start before the part budget is counted
+		BudgetRecheckDebounce = 10, -- seconds: node spawns after the first count trigger at most one recount per window
 	},
 
 	Loading = {
@@ -528,7 +531,8 @@ local Config = {
 	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.
 	-- FollowSpeed: exponential approach rate of moving visuals; BobHeight: bob amplitude (studs).
 	-- CardTime / CardTimeRare: seconds the catch reveal card stays up (Rare or better uses CardTimeRare).
-	Visuals = { NodeRadius = 220, CullInterval = 0.5, FollowSpeed = 12, BobHeight = 0.25, MaxFollowers = 6, FollowerSpacing = 3,
+	-- MaxNodeVisuals: at most this many node visuals alive at once (the nearest in range win).
+	Visuals = { NodeRadius = 220, CullInterval = 0.5, MaxNodeVisuals = 40, FollowSpeed = 12, BobHeight = 0.25, MaxFollowers = 6, FollowerSpacing = 3,
 		FollowerScale = 0.6, ResidentScale = 0.8, PlotRadius = 260, CardTime = 1.6, CardTimeRare = 2.4,
 		-- Node looks (GDD 3.4). Sizes in studs, times in seconds, Wiggle/Bob angles in radians.
 		-- ShellGap: vertical offset between the two fallback shell halves; Wiggle*: random pause range, tween length, yaw.

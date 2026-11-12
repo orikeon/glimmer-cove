@@ -21,6 +21,8 @@ local ORDER: { string } = {
 	"StorePanel",
 	"Tutorial",
 	"Ambience",
+	"GamepadNav",
+	"LayoutAudit",
 }
 
 type Module = { init: (() -> ())?, start: (() -> ())? }

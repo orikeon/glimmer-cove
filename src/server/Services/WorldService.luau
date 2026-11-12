@@ -3,6 +3,7 @@
 -- start decorates (meshes may yield) inside task.spawn.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -148,6 +149,69 @@ local function countBaseParts(root: Instance): number
 	return n
 end
 
+local NODES_FOLDER = "Nodes"
+
+-- Part budget state: the first count prints; later recounts (triggered by node spawns) stay silent
+-- unless the total crosses the limit, and warn once per crossing so steady respawns do not spam output.
+local budgetPrinted = false
+local budgetOver = false
+local recheckPending = false
+
+local function checkPartBudget()
+	local world = countBaseParts(Geometry.root())
+	local nodesFolder = Workspace:FindFirstChild(NODES_FOLDER)
+	local nodes = if nodesFolder then countBaseParts(nodesFolder) else 0
+	local total = world + nodes
+	local limit = Config.Perf.MaxWorldParts
+	if not budgetPrinted then
+		budgetPrinted = true
+		print(`[WorldService] Part budget: {total} BaseParts (World {world}, Nodes {nodes}), limit {limit}`)
+	end
+	local over = total > limit
+	if over and not budgetOver then
+		warn(`[WorldService] Part budget exceeded: {total} > {limit} (World {world}, Nodes {nodes})`)
+	end
+	budgetOver = over
+end
+
+-- Debounced recount: any number of node spawns inside one window cause a single recount at its end.
+local function scheduleRecheck()
+	if recheckPending then
+		return
+	end
+	recheckPending = true
+	task.delay(Config.Perf.BudgetRecheckDebounce, function()
+		recheckPending = false
+		checkPartBudget()
+	end)
+end
+
+local function watchNodesFolder(folder: Instance)
+	folder.DescendantAdded:Connect(function(d: Instance)
+		if d:IsA("BasePart") then
+			scheduleRecheck()
+		end
+	end)
+end
+
+-- Counts once, then keeps re-checking (debounced) as SpawnService keeps adding node parts.
+local function startPartBudget()
+	checkPartBudget()
+	local nodesFolder = Workspace:FindFirstChild(NODES_FOLDER)
+	if nodesFolder then
+		watchNodesFolder(nodesFolder)
+	else
+		local conn: RBXScriptConnection
+		conn = Workspace.ChildAdded:Connect(function(child: Instance)
+			if child.Name == NODES_FOLDER then
+				conn:Disconnect()
+				watchNodesFolder(child)
+				scheduleRecheck()
+			end
+		end)
+	end
+end
+
 -- Zone rows paired with the folders built for them in init, decorated in start.
 local builtZones: { { zone: any, folder: Folder } } = {}
 
@@ -187,8 +251,10 @@ function WorldService.start()
 		if not ok then
 			warn(`[WorldService] hub decoration failed: {err}`)
 		end
-		print(`[WorldService] World has {countBaseParts(Geometry.root())} BaseParts`)
 	end)
+	-- Part budget (GDD 8): first count after decorators and the first node spawns had time to run,
+	-- then re-checked (debounced) whenever node parts are added later.
+	task.delay(Config.Perf.BudgetCheckDelay, startPartBudget)
 end
 
 return WorldService
