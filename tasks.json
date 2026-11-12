@@ -1034,7 +1034,7 @@
         "ProfileTemplate has the telemetry table and TelemetryService is last in the ORDER list of Main.server.luau",
         "No numeric tuning value or event name literal is inlined in logic: all are read from Config.Telemetry"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T52",
