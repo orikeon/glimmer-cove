@@ -61,7 +61,7 @@
       "kind": "material",
       "source": "studio",
       "base": "Sand",
-      "prompt": "soft warm beach sand, fine even grains with very gentle ripples, pale golden cream palette, stylized hand-painted look, low contrast, avoid grey, avoid green, avoid dark patches, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "prompt": "smooth soft pastel beach sand, flat even matte surface of ultra-fine powder with only a barely visible uniform speckle, one uniform pale cream and light vanilla tone across the whole surface, stylized hand-painted look, very low contrast, almost flat with nearly no relief, no ripples, no dunes, no dents, no footprints, no spots, no blotches, no stains, no pebbles, avoid orange, avoid brown, avoid grey, avoid green, avoid dark patches, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "island plaza, cove pads and the shore ring",
       "fallback": "Enum.Material.Sand, Color3 #F4D9A0"
     },
@@ -128,7 +128,7 @@
       "kind": "material",
       "source": "studio",
       "base": "Grass",
-      "prompt": "short soft cartoon lawn grass, even blades with tiny lighter flecks, fresh spring green palette, stylized hand-painted look, low contrast, avoid brown, avoid yellow patches, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "prompt": "smooth soft pastel meadow seen from high above, flat velvety matte green surface with only a very faint cloudy tonal variation, one uniform pale mint and light spring green tone across the whole surface, stylized hand-painted look, very low contrast, almost flat with nearly no relief, no visible blades, no strands, no fibres, no fur, no carpet pile, no bumps, no dark shadows, no bright highlights, avoid brown, avoid yellow, avoid dark green, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "top of the hub island",
       "fallback": "Enum.Material.Grass, Color3 #7ED36F"
     },
