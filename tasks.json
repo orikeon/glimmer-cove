@@ -1012,7 +1012,7 @@
         "NodeVisuals never keeps more than Config.Visuals.MaxNodeVisuals visuals alive, preferring the nearest nodes",
         "All bound actions are unbound or connections disconnected if the controller is stopped; no per-frame work is added"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T51",
