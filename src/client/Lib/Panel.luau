@@ -3,7 +3,9 @@
 -- scrolling lists, rows and buttons. One panel open at a time via Ui.setOpenPanel.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Responsive = require(script.Parent:WaitForChild("Responsive"))
 local Sound = require(script.Parent:WaitForChild("Sound"))
@@ -36,6 +38,18 @@ export type PanelObj = {
 local Panel = {}
 
 local panels: { PanelObj } = {}
+
+-- One PanelEvent per open (the server validates and reports it). Detached: the remote lookup may yield.
+local function reportOpen(panelName: string)
+	task.spawn(function()
+		local ok, err = pcall(function()
+			Remotes.event("PanelEvent"):FireServer(panelName)
+		end)
+		if not ok then
+			warn(`[Panel] PanelEvent failed: {tostring(err)}`)
+		end
+	end)
+end
 
 local function tabHeight(): number
 	-- Tab buttons fill the row height, so the row is never shorter than ButtonMin.Y.
@@ -266,6 +280,7 @@ function Panel.create(opts: PanelOpts): PanelObj
 		for _, fn in openCallbacks do
 			task.spawn(fn)
 		end
+		reportOpen(name)
 	end
 
 	local function close()

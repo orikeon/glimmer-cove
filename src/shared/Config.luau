@@ -662,7 +662,9 @@ local Config = {
 		LoadoutProPresets = 3,
 		PremiumPoolMult = 1.1,
 		PremiumBubble = "bubble_premium",
-		RewardedAds = { Enabled = false, Cooldown = 600, ProductKey = "tide_snack" },
+		-- PendingWindow (T52 telemetry only): seconds after an ad starts during which a receipt for ProductKey
+		-- from that player counts as the ad reward and is kept out of the Store funnel.
+		RewardedAds = { Enabled = false, Cooldown = 600, ProductKey = "tide_snack", PendingWindow = 300 },
 		NoAdText = "No video available right now",
 		-- "{name}" is replaced with the buyer's DisplayName.
 		BellBanner = { Title = "{name} rang the Glow Bell!", Text = "Glow Hour for everyone: double XP and pearls",
@@ -703,6 +705,7 @@ local Config = {
 			AbilityUsed = "AbilityUsed",
 			Splash = "Splash",
 			Gift = "Gift",
+			PanelOpen = "PanelOpen",
 		},
 		-- Server Bus event names the telemetry listens to.
 		Bus = {
@@ -726,6 +729,32 @@ local Config = {
 			Decor = "Decor",
 			Cosmetic = "Cosmetic",
 			Loadout = "Loadout",
+		},
+		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
+		Tx = {
+			IAP = "IAP",
+		},
+		-- Panel telemetry (T52). The client fires PanelEvent(panelName) on each open; the server drops any name
+		-- that is not a string, is longer than MaxNameLength or is missing from Panels. PanelInterval: seconds
+		-- between two accepted PanelEvents of one player.
+		MaxNameLength = 32,
+		PanelInterval = 0.5,
+		PanelRateKey = "Telemetry:PanelEvent",
+		Panels = {
+			Journal = true,
+			Cove = true,
+			Gear = true,
+			Goals = true,
+			Friends = true,
+			Store = true,
+		} :: { [string]: boolean },
+		-- Store funnel (LogFunnelStepEvent). Panel: the panel whose open starts a new funnel session.
+		StoreFunnel = {
+			Name = "Store",
+			Panel = "Store",
+			Opened = { Step = 1, Name = "Opened" },
+			PromptShown = { Step = 2, Name = "PromptShown" },
+			Purchased = { Step = 3, Name = "Purchased" },
 		},
 	},
 }

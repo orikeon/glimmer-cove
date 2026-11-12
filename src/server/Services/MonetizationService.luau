@@ -44,11 +44,87 @@ local KEY_BELL = "glow_bell"
 local KEY_POUCH = "star_pouch"
 local KEY_SEASON = "season_premium"
 
+-- Profile field of the reported analytics currency (Config.Telemetry.CurrencyByField entry equal to Currency).
+local PEARLS_FIELD: string? = nil
+for field, currency in Config.Telemetry.CurrencyByField :: { [string]: string } do
+	if currency == Config.Telemetry.Currency then
+		PEARLS_FIELD = field
+		break
+	end
+end
+
+-- Store funnel telemetry (T52). Required lazily and pcall-protected so an analytics failure can never stop
+-- purchases from loading or granting; calls are pcall-wrapped and never yield (TelemetryService detaches them).
+type Telemetry = {
+	storePrompt: (Player, string) -> (),
+	storePurchased: (Player, string, number?) -> (),
+}
+local telemetry: Telemetry? = nil
+local telemetryFailed = false
+
+local function getTelemetry(): Telemetry?
+	if telemetry or telemetryFailed then
+		return telemetry
+	end
+	local moduleScript = script.Parent:FindFirstChild("TelemetryService")
+	if not moduleScript or not moduleScript:IsA("ModuleScript") then
+		return nil
+	end
+	local ok, result = pcall(require, moduleScript)
+	if ok and type(result) == "table" and type((result :: any).storePrompt) == "function"
+		and type((result :: any).storePurchased) == "function" then
+		telemetry = result :: any
+	else
+		telemetryFailed = true
+		warn(`[MonetizationService] telemetry unavailable: {tostring(result)}`)
+	end
+	return telemetry
+end
+
+local function reportPrompt(player: Player, sku: string)
+	local service = getTelemetry()
+	if not service then
+		return
+	end
+	local ok, err = pcall(service.storePrompt, player, sku)
+	if not ok then
+		warn(`[MonetizationService] telemetry failed: {tostring(err)}`)
+	end
+end
+
+-- pearls: pearls the grant added (for the IAP economy Source; ignored when 0).
+local function reportPurchased(player: Player, sku: string, pearls: number)
+	local service = getTelemetry()
+	if not service then
+		return
+	end
+	local ok, err = pcall(service.storePurchased, player, sku, pearls)
+	if not ok then
+		warn(`[MonetizationService] telemetry failed: {tostring(err)}`)
+	end
+end
+
 local MonetizationService = {}
 
 local owned: { [Player]: { [string]: boolean } } = {} -- session cache of owned pass keys
 local loadedPlayers: { [Player]: boolean } = {}
 local inFlight: { [string]: boolean } = {} -- PurchaseIds currently being processed
+-- Telemetry only: os.clock() when a rewarded ad was started for the player. A ProductKey receipt that arrives
+-- within ADS.PendingWindow is the ad reward and stays out of the Store funnel; real Store buys of the same
+-- product are still reported.
+local pendingAd: { [Player]: number } = {}
+
+local function adPending(player: Player): boolean
+	local started = pendingAd[player]
+	if started == nil then
+		return false
+	end
+	if os.clock() - started > ADS.PendingWindow then
+		pendingAd[player] = nil
+		return false
+	end
+	return true
+end
 
 -- Helpers -------------------------------------------------------------------------------------------
 
@@ -94,6 +170,13 @@ local function ownedOf(player: Player): { [string]: boolean }
 		owned[player] = t
 	end
 	return t
+end
+
+local function pearlsOf(player: Player): number
+	local field = PEARLS_FIELD
+	local profile = DataService.get(player)
+	local value = if profile and field then profile[field] else nil
+	return if type(value) == "number" then value else 0
 end
 
 local function isPremium(player: Player): boolean
@@ -174,16 +257,39 @@ local function checkAllPasses(player: Player)
 	end
 end
 
+-- NOTE: pass and product prompts are opened by the client (StorePanel), so the server cannot log 'PromptShown'
+-- right before them. It is logged at the first server-side signal of a prompt instead: its Finished event.
 local function onPassPurchaseFinished(player: Player, passId: number, wasPurchased: boolean)
-	if not wasPurchased or player.Parent ~= Players then
+	if player.Parent ~= Players then
 		return
 	end
 	local row = rowById(PASSES, passId)
-	if not row or ownedOf(player)[row.Key] then
+	if row then
+		reportPrompt(player, row.Key)
+	end
+	if not wasPurchased or not row then
 		return
 	end
+	if ownedOf(player)[row.Key] then
+		reportPurchased(player, row.Key, 0)
+		return
+	end
+	local before = pearlsOf(player)
 	grantPass(player, row)
 	applyChange(player)
+	reportPurchased(player, row.Key, pearlsOf(player) - before)
+end
+
+-- Telemetry only: grants happen in processReceipt. See the NOTE above onPassPurchaseFinished.
+local function onProductPromptFinished(userId: number, productId: number, _isPurchased: boolean)
+	if not validId(userId) then
+		return
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	local row = rowById(PRODUCTS, productId)
+	if player and row and not (row.Key == ADS.ProductKey and adPending(player)) then
+		reportPrompt(player, row.Key)
+	end
 end
 
 function MonetizationService.hasPass(player: Player, key: string): boolean
@@ -235,6 +341,7 @@ end
 local function onPlayerRemoving(player: Player)
 	owned[player] = nil
 	loadedPlayers[player] = nil
+	pendingAd[player] = nil
 end
 
 -- Products ------------------------------------------------------------------------------------------
@@ -323,6 +430,7 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 			-- Record before granting: if the grant mutates state and then errors, a Roblox retry finds the
 			-- record and skips the grant instead of applying a partial effect a second time.
 			purchases[purchaseId] = os.time()
+			local pearlsBefore = pearlsOf(player)
 			local grantOk, granted = pcall(grantProduct, player, profile, row)
 			if grantOk and not granted then
 				-- Unknown key: nothing was applied, so drop the record and let Roblox retry later.
@@ -332,6 +440,11 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 			if not grantOk then
 				-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice.
 				warn(`[MonetizationService] grant failed for {purchaseId}: {tostring(granted)}`)
+			elseif row.Key == ADS.ProductKey and adPending(player) then
+				-- Rewarded-ad grant, not a Store purchase: consume the record and keep it out of the Store funnel.
+				pendingAd[player] = nil
+			else
+				reportPurchased(player, row.Key, pearlsOf(player) - pearlsBefore)
 			end
 		end
 		-- An already-recorded receipt skips the grant but is saved again: its earlier save may have failed.
@@ -364,6 +477,9 @@ local function onWatchAd(player: Player)
 		return
 	end
 	local productId = adProductId()
+	-- Set before the ad shows: its receipt can arrive while ShowRewardedVideoAdAsync is still yielding.
+	-- NOTE: a reward receipt redelivered after the window (e.g. on rejoin) is counted as a Store purchase.
+	pendingAd[player] = os.clock()
 	local ok, result = pcall(function(): any
 		local reward = (AdService :: any):CreateAdRewardFromDevProductId(productId)
 		return (AdService :: any):ShowRewardedVideoAdAsync(player, reward)
@@ -372,6 +488,7 @@ local function onWatchAd(player: Player)
 		return
 	end
 	if not ok or result ~= Enum.ShowAdResult.ShowCompleted then
+		pendingAd[player] = nil -- no reward receipt follows
 		toast(player, M.NoAdText, "info")
 	end
 end
@@ -425,6 +542,14 @@ end
 function MonetizationService.start()
 	MarketplaceService.ProcessReceipt = processReceipt :: any
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(onPassPurchaseFinished)
+	-- Deprecated event, used for telemetry only; pcall so its removal can never break start().
+	local connected, connectErr = pcall(function()
+		local market: any = MarketplaceService
+		market.PromptProductPurchaseFinished:Connect(onProductPromptFinished)
+	end)
+	if not connected then
+		warn(`[MonetizationService] product prompt telemetry unavailable: {tostring(connectErr)}`)
+	end
 	Players.PlayerMembershipChanged:Connect(onMembershipChanged)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	Remotes.event("WatchAd").OnServerEvent:Connect(onWatchAd)

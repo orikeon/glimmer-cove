@@ -1,13 +1,16 @@
 --!strict
--- Creator Analytics reporting (T51): onboarding funnel, custom events, economy events.
--- Observes only: never changes gameplay values, never grants anything, adds no remote.
+-- Creator Analytics reporting (T51, T52): onboarding funnel, custom events, economy events, panel opens and
+-- the Store funnel. Observes only: never changes gameplay values, never grants anything.
+-- Its only remote is PanelEvent (client -> server), validated against Config.Telemetry.Panels.
 -- Every AnalyticsService call goes through safeCall (pcall, detached thread, skipped when disabled or left).
 local AnalyticsService = game:GetService("AnalyticsService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
@@ -17,10 +20,13 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local T = Config.Telemetry
 local EVENTS = T.Events
 local BUS = T.Bus
+local FUNNEL = T.StoreFunnel
+local PANELS = T.Panels :: { [string]: boolean }
 
 type Profile = { [string]: any }
 type Fields = { [string]: string }
 type StepRow = { Step: number, Name: string, OnJoin: boolean?, Bus: string?, NeedsLevel: boolean? }
+type FunnelStep = { Step: number, Name: string }
 
 -- Enum reads are pcall-wrapped so a missing enum can never make this module fail to load.
 -- If unavailable the keys are nil and custom fields are simply omitted.
@@ -45,6 +51,7 @@ local TelemetryService = {}
 
 local stepsByBus: { [string]: { StepRow } } = {}
 local joinSteps: { StepRow } = {}
+local funnelSessions: { [Player]: string } = {} -- Store funnel session id per player, replaced on each Opened
 
 local function active(player: Player): boolean
 	return T.Enabled == true and typeof(player) == "Instance" and player.Parent == Players
@@ -103,11 +110,9 @@ local function logStep(player: Player, row: StepRow)
 	end)
 end
 
-local function logCustom(player: Player, name: string, value: number, fields: Fields?)
+-- Unthrottled send; callers apply their own rate limit.
+local function sendCustom(player: Player, name: string, value: number, fields: Fields?)
 	if not active(player) then
-		return
-	end
-	if not RateLimit.check(player, T.RateKeyPrefix .. name, T.MinInterval) then
 		return
 	end
 	safeCall(player, function()
@@ -117,6 +122,17 @@ local function logCustom(player: Player, name: string, value: number, fields: Fi
 			AnalyticsService:LogCustomEvent(player, name, value)
 		end
 	end)
+end
+
+-- Throttled per event name (Config.Telemetry.MinInterval).
+local function logCustom(player: Player, name: string, value: number, fields: Fields?)
+	if not active(player) then
+		return
+	end
+	if not RateLimit.check(player, T.RateKeyPrefix .. name, T.MinInterval) then
+		return
+	end
+	sendCustom(player, name, value, fields)
 end
 
 local function str(value: any): string?
@@ -243,6 +259,101 @@ function TelemetryService.economy(
 	end)
 end
 
+-- Store funnel ---------------------------------------------------------------------------------------
+
+local function newFunnelSession(player: Player): string
+	local id = HttpService:GenerateGUID(false)
+	funnelSessions[player] = id
+	return id
+end
+
+local function logFunnel(player: Player, row: FunnelStep, sessionId: string, sku: string?)
+	local funnelName: string = FUNNEL.Name
+	local step, stepName = row.Step, row.Name
+	local fields: Fields = {}
+	setField(fields, CF1, sku)
+	safeCall(player, function()
+		if next(fields) ~= nil then
+			AnalyticsService:LogFunnelStepEvent(player, funnelName, sessionId, step, stepName, fields)
+		else
+			AnalyticsService:LogFunnelStepEvent(player, funnelName, sessionId, step, stepName)
+		end
+	end)
+end
+
+-- Steps 2 and 3: reuse the open session, or start one when the Store panel was never opened (e.g. a prompt
+-- shown from elsewhere).
+local function logStoreStep(player: Player, row: FunnelStep, sku: any)
+	if not active(player) then
+		return
+	end
+	local skuName = str(sku)
+	if skuName and #skuName > T.MaxNameLength then
+		skuName = nil
+	end
+	local sessionId = funnelSessions[player] or newFunnelSession(player)
+	logFunnel(player, row, sessionId, skuName)
+end
+
+-- The profile field whose analytics currency is Config.Telemetry.Currency (e.g. "pearls"); nil if none.
+local function reportedField(): string?
+	for field, currency in T.CurrencyByField :: { [string]: string } do
+		if currency == T.Currency then
+			return field
+		end
+	end
+	return nil
+end
+
+-- Step 2 'PromptShown'. Called by MonetizationService before a pass or product prompt. Never yields.
+function TelemetryService.storePrompt(player: Player, sku: string)
+	logStoreStep(player, FUNNEL.PromptShown, sku)
+end
+
+-- Step 3 'Purchased'. Called by MonetizationService when a purchase is granted. pearls: the reported currency
+-- the grant added (0 or nil when it granted none); when positive it is also logged as an IAP economy Source.
+-- NOTE: the spec signature is storePurchased(player, sku); pearls was added so the economy Source is logged
+-- from here, keeping MonetizationService's telemetry calls to storePrompt and storePurchased only.
+-- NOTE: a store grant of kind "Pearls" is also reported by EconomyService.addPearls (transaction = grant source);
+-- no store row grants pearls today, so nothing is double counted.
+function TelemetryService.storePurchased(player: Player, sku: string, pearls: number?)
+	logStoreStep(player, FUNNEL.Purchased, sku)
+	local field = reportedField()
+	if field and type(pearls) == "number" and pearls > 0 then
+		local skuName = str(sku)
+		TelemetryService.economy(player, field, true, pearls, T.Tx.IAP, skuName)
+	end
+end
+
+-- Panel telemetry -------------------------------------------------------------------------------------
+
+local function onPanelEvent(player: Player, panel: any)
+	if typeof(panel) ~= "string" or #panel == 0 or #panel > T.MaxNameLength then
+		return
+	end
+	if PANELS[panel] ~= true then
+		return -- unknown names are dropped silently
+	end
+	-- Keyed per panel (bounded by the whitelist) so opening another panel never drops the Store 'Opened' step.
+	if not RateLimit.check(player, T.PanelRateKey .. panel, T.PanelInterval) then
+		return
+	end
+	if not active(player) then
+		return
+	end
+	local fields: Fields = {}
+	setField(fields, CF1, panel)
+	-- Already rate limited per panel above; the shared per-name MinInterval would undercount PanelOpen.
+	sendCustom(player, EVENTS.PanelOpen, T.CountValue, fields)
+	if panel == FUNNEL.Panel then
+		logFunnel(player, FUNNEL.Opened, newFunnelSession(player), nil)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	funnelSessions[player] = nil
+end
+
 function TelemetryService.init()
 	for _, row in (T.Onboarding :: any) :: { StepRow } do
 		if row.OnJoin then
@@ -263,6 +374,8 @@ end
 function TelemetryService.start()
 	DataService.onLoaded(onLoaded)
 	Bus.on(onBusEvent)
+	Remotes.event("PanelEvent").OnServerEvent:Connect(onPanelEvent)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
 end
 
 return TelemetryService

@@ -41,6 +41,7 @@ Remotes.ClientEvents = table.freeze({
 	"SendGift",
 	"WatchAd",
 	"TutorialDone",
+	"PanelEvent",
 }) :: { string }
 
 -- RemoteFunctions.
