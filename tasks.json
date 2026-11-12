@@ -990,7 +990,7 @@
         "Zone name toasts are throttled by Config.Ambience.ZoneToastCooldown and mention the unlock level for locked zones",
         "No sound id is hardcoded; all sounds go through SoundLib"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T50",
