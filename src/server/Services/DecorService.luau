@@ -172,7 +172,7 @@ local function onBuy(player: Player, id: any)
 	local pearls = row.Pearls
 	local shells = row.Shells
 	if type(pearls) == "number" then
-		if not EconomyService.spendPearls(player, pearls) then
+		if not EconomyService.spendPearls(player, pearls, Config.Telemetry.Transactions.Decor) then
 			toast(player, RULES.NoPearlsText, "bad")
 			return
 		end

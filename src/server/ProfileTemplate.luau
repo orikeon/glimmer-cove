@@ -38,6 +38,7 @@ function ProfileTemplate.new(): Profile
 		stats = { catches = 0, delivered = 0, lit = 0 },
 		purchases = {}, -- [purchaseId] = unix time, every processed receipt (never pruned)
 		tutorial = false,
+		telemetry = { steps = {}, sessions = 0, firstSeen = 0 }, -- steps: [tostring(step)] = true once logged
 	}
 end
 

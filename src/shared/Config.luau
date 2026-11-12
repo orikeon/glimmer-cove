@@ -668,6 +668,66 @@ local Config = {
 		BellBanner = { Title = "{name} rang the Glow Bell!", Text = "Glow Hour for everyone: double XP and pearls",
 			Color = hex("#FFD86B"), Duration = 6 },
 	},
+	-- Creator Analytics (T51). Server only, never changes gameplay. Currency: the single reported currency
+	-- (the API allows 5 per experience). MinInterval: seconds between two custom events of one name per player.
+	Telemetry = {
+		Enabled = true,
+		Currency = "Pearls",
+		-- Profile balance field -> analytics currency name. Only the entry equal to Currency is reported.
+		CurrencyByField = {
+			pearls = "Pearls",
+			shells = "StarShells",
+		},
+		OnboardingLevel = 5,
+		MinInterval = 1,
+		RateKeyPrefix = "Telemetry:",
+		-- Onboarding funnel, each step logged once per player lifetime. OnJoin: logged from the profile load.
+		-- Bus: event that completes the step. NeedsLevel: also requires ctx.Level >= OnboardingLevel.
+		Onboarding = {
+			{ Step = 1, Name = "Joined", OnJoin = true },
+			{ Step = 2, Name = "FirstCatch", Bus = "Catch" },
+			{ Step = 3, Name = "BucketFull", Bus = "FullBucket" },
+			{ Step = 4, Name = "FirstDelivery", Bus = "Deliver" },
+			{ Step = 5, Name = "FirstUpgrade", Bus = "BuyUpgrade" },
+			{ Step = 6, Name = "Level5", Bus = "LevelUp", NeedsLevel = true },
+			{ Step = 7, Name = "FirstQuestClaim", Bus = "QuestClaim" },
+		},
+		-- Custom event names sent to LogCustomEvent. Only these are ever sent.
+		Events = {
+			SessionStart = "SessionStart",
+			CatchGlim = "CatchGlim",
+			Delivery = "Delivery",
+			LevelUp = "LevelUp",
+			QuestClaim = "QuestClaim",
+			LighthouseLit = "LighthouseLit",
+			AbilityUsed = "AbilityUsed",
+			Splash = "Splash",
+			Gift = "Gift",
+		},
+		-- Server Bus event names the telemetry listens to.
+		Bus = {
+			Catch = "Catch",
+			Deliver = "Deliver",
+			LevelUp = "LevelUp",
+			QuestClaim = "QuestClaim",
+			LighthouseLit = "LighthouseLit",
+			Ability = "Ability",
+			Splash = "Splash",
+			Gift = "Gift",
+		},
+		-- Field values and the per-event count value.
+		CountValue = 1,
+		NewValue = "new",
+		DupeValue = "dupe",
+		-- Economy transaction types (Source from addPearls, Sink from spendPearls).
+		Transactions = {
+			Other = "Other",
+			Upgrade = "Upgrade",
+			Decor = "Decor",
+			Cosmetic = "Cosmetic",
+			Loadout = "Loadout",
+		},
+	},
 }
 
 return Config

@@ -5,6 +5,31 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 
+-- TelemetryService is required lazily inside report(), pcall-protected and without yielding, so an analytics
+-- load failure can never stop this module (and the pearl economy) from loading.
+local PEARLS_FIELD = "pearls"
+type Telemetry = { economy: (Player, string, boolean, number, string, string?) -> () }
+local telemetry: Telemetry? = nil
+local telemetryFailed = false
+
+local function getTelemetry(): Telemetry?
+	if telemetry or telemetryFailed then
+		return telemetry
+	end
+	local moduleScript = script.Parent:FindFirstChild("TelemetryService")
+	if not moduleScript or not moduleScript:IsA("ModuleScript") then
+		return nil
+	end
+	local ok, result = pcall(require, moduleScript)
+	if ok and type(result) == "table" and type((result :: any).economy) == "function" then
+		telemetry = result :: any
+	else
+		telemetryFailed = true
+		warn(`[EconomyService] telemetry unavailable: {tostring(result)}`)
+	end
+	return telemetry
+end
+
 export type Reward = { Kind: string, Amount: number?, Id: string? }
 type Handler = (player: Player, reward: Reward, source: string) -> ()
 
@@ -45,12 +70,41 @@ local function spend(player: Player, field: string, amount: number): boolean
 	return true
 end
 
-function EconomyService.addPearls(player: Player, amount: number, _source: string?)
-	add(player, "pearls", amount)
+local function pearlsOf(player: Player): number
+	local profile = DataService.get(player)
+	return if profile then balance(profile, PEARLS_FIELD) else 0
 end
 
-function EconomyService.spendPearls(player: Player, amount: number): boolean
-	return spend(player, "pearls", amount)
+-- Analytics never affects the balance: reported after the change, pcall-wrapped, detached in TelemetryService.
+local function report(player: Player, field: string, isSource: boolean, amount: number, kind: string?)
+	if amount <= 0 then
+		return
+	end
+	local service = getTelemetry()
+	if not service then
+		return
+	end
+	local transaction = if type(kind) == "string" and kind ~= "" then kind else Config.Telemetry.Transactions.Other
+	local ok, err = pcall(service.economy, player, field, isSource, amount, transaction)
+	if not ok then
+		warn(`[EconomyService] telemetry failed: {tostring(err)}`)
+	end
+end
+
+function EconomyService.addPearls(player: Player, amount: number, source: string?)
+	local before = pearlsOf(player)
+	add(player, PEARLS_FIELD, amount)
+	report(player, PEARLS_FIELD, true, pearlsOf(player) - before, source)
+end
+
+-- reason: transaction type reported to analytics (Config.Telemetry.Transactions), defaults to Other.
+function EconomyService.spendPearls(player: Player, amount: number, reason: string?): boolean
+	local before = pearlsOf(player)
+	local ok = spend(player, PEARLS_FIELD, amount)
+	if ok then
+		report(player, PEARLS_FIELD, false, before - pearlsOf(player), reason)
+	end
+	return ok
 end
 
 function EconomyService.addShells(player: Player, amount: number, _source: string?)

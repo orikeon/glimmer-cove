@@ -60,7 +60,7 @@ local function onBuy(player: Player, id: any)
 	end
 
 	local cost = math.floor(row.Base * row.Growth ^ level + 0.5)
-	if not EconomyService.spendPearls(player, cost) then
+	if not EconomyService.spendPearls(player, cost, Config.Telemetry.Transactions.Upgrade) then
 		toast(player, NOT_ENOUGH_TEXT, "bad")
 		return
 	end

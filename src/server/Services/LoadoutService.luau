@@ -222,7 +222,7 @@ local function onBuyGear(player: Player, kind: any, id: any)
 		owned = charmsOf(profile).Owned
 	end
 
-	if not EconomyService.spendPearls(player, price) then
+	if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Loadout) then
 		toast(player, NOT_ENOUGH_TEXT, "bad")
 		return
 	end
