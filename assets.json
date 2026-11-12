@@ -316,7 +316,7 @@
       "kind": "material",
       "source": "studio",
       "base": "WoodPlanks",
-      "prompt": "sun-bleached boardwalk planks, wide boards with soft grain, warm honey brown palette, stylized hand-painted look, low contrast, avoid grey, avoid red",
+      "prompt": "smooth light painted wooden sign boards, very wide long straight boards all running in one direction edge to edge, thin soft seams only slightly darker than the wood, light pastel palette of pale vanilla cream and soft butter beige with a faint peach warmth, nearly uniform flat colour with faint gentle grain streaks along the boards, cartoon toy-like stylized hand-painted look, soft matte, very low contrast, avoid dark brown, avoid honey brown, avoid orange, avoid grey, avoid red, avoid knots, avoid cracks, avoid nails, avoid weathering, avoid stains, no cross seams, no short boards, no parquet, no checkerboard, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
       "spec": "cove signs, benches and decor made of wood",
       "fallback": "Enum.Material.WoodPlanks, Color3 #B9814F"
     },
