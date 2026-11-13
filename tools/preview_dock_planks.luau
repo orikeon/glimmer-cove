@@ -7,10 +7,10 @@ folder.Name = "MaterialPreview"
 folder.Parent = workspace
 local base = Enum.Material.WoodPlanks
 local cands = {
-	{ index = 0, color = "rbxassetid://89997850413010", normal = "rbxassetid://98150160239864", rough = "rbxassetid://132692714486493", metal = "rbxassetid://76922939726937" },
-	{ index = 1, color = "rbxassetid://78755242642777", normal = "rbxassetid://119551602692776", rough = "rbxassetid://84744374017500", metal = "rbxassetid://109343275326889" },
-	{ index = 2, color = "rbxassetid://104785576608278", normal = "rbxassetid://135471808668190", rough = "rbxassetid://84275946713812", metal = "rbxassetid://90581633508561" },
-	{ index = 3, color = "rbxassetid://132959868245923", normal = "rbxassetid://103941406575856", rough = "rbxassetid://122708775738972", metal = "rbxassetid://127822654575423" }
+	{ index = 0, color = "rbxassetid://98759638382328", normal = "rbxassetid://121759246128503", rough = "rbxassetid://103565596966614", metal = "rbxassetid://104635912767612" },
+	{ index = 1, color = "rbxassetid://97239367594746", normal = "rbxassetid://109077133903566", rough = "rbxassetid://112657795100056", metal = "rbxassetid://99142262693028" },
+	{ index = 2, color = "rbxassetid://135452876943014", normal = "rbxassetid://79338664397513", rough = "rbxassetid://135730042304182", metal = "rbxassetid://79356357027718" },
+	{ index = 3, color = "rbxassetid://119814841005976", normal = "rbxassetid://130405896221024", rough = "rbxassetid://139435761207680", metal = "rbxassetid://73725278875211" }
 }
 for i, c in cands do
 	local v = Instance.new("MaterialVariant")

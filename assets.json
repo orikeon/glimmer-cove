@@ -4,41 +4,51 @@
       "name": "glim_blob",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a cute round jellybean-shaped sea creature body with two tiny stubby feet and a small curled tuft on top, smooth and plump, no face, no eyes, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
+      "prompt": "a cute round jellybean-shaped sea creature body with two tiny stubby feet and a small curled tuft on top, smooth and plump, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, completely blank featureless surface where a face would be, no eyes, no eye sockets, no pupils, no mouth, no nose, no face details",
       "spec": "3x3x3 studs. Glim body archetype Blob. Used untextured and tinted per species by code; eyes are added as primitive Parts on the -Z (front) side.",
-      "fallback": "Ball Part 3 studs, Material SmoothPlastic, species primary colour, plus a small accent Ball on top"
+      "fallback": "Ball Part 3 studs, Material SmoothPlastic, species primary colour, plus a small accent Ball on top",
+      "variants": 3,
+      "budget": 2500
     },
     {
       "name": "glim_shell",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a cute plump snail-like sea creature with a big spiral dome shell on its back and a small round head peeking out, no face, no eyes, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
+      "prompt": "a cute plump snail-like sea creature with a big spiral dome shell on its back and a small round head peeking out, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, completely blank featureless surface where a face would be, no eyes, no eye sockets, no pupils, no mouth, no nose, no face details",
       "spec": "3.4x3x3.4 studs. Glim body archetype Shell. Used untextured and tinted per species by code.",
-      "fallback": "Ball Part body 2.6 studs plus a larger flattened Ball dome (accent colour) on the back"
+      "fallback": "Ball Part body 2.6 studs plus a larger flattened Ball dome (accent colour) on the back",
+      "variants": 3,
+      "budget": 2500
     },
     {
       "name": "glim_puff",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a cute fluffy pom-pom sea creature made of several soft round lumps like a little cloud, no face, no eyes, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
+      "prompt": "a cute fluffy pom-pom sea creature made of several soft round lumps like a little cloud, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, completely blank featureless surface where a face would be, no eyes, no eye sockets, no pupils, no mouth, no nose, no face details",
       "spec": "3.2x3x3.2 studs. Glim body archetype Puff. Used untextured and tinted per species by code.",
-      "fallback": "cluster of four Ball Parts (one 2.4 studs, three 1.5 studs) in the species colours"
+      "fallback": "cluster of four Ball Parts (one 2.4 studs, three 1.5 studs) in the species colours",
+      "variants": 3,
+      "budget": 2500
     },
     {
       "name": "glim_star",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a cute plump five-armed starfish creature standing upright with short fat rounded arms, no face, no eyes, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
+      "prompt": "a cute plump five-armed starfish creature standing upright with short fat rounded arms, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, completely blank featureless surface where a face would be, no eyes, no eye sockets, no pupils, no mouth, no nose, no face details",
       "spec": "3.4x3.4x1.6 studs. Glim body archetype Star. Used untextured and tinted per species by code.",
-      "fallback": "Ball Part body 2 studs with five 1 stud accent Balls arranged in a ring"
+      "fallback": "Ball Part body 2 studs with five 1 stud accent Balls arranged in a ring",
+      "variants": 3,
+      "budget": 2500
     },
     {
       "name": "glim_fin",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a cute chubby little round fish creature with a big rounded dorsal fin and a short fan tail, no face, no eyes, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
+      "prompt": "a smooth plump teardrop-shaped blob body with a big rounded dorsal fin on top, two small stubby side fins and a short fan-shaped tail at the back, plain single colour, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, completely blank featureless surface where a face would be, no eyes, no eye sockets, no pupils, no mouth, no nose, no face details",
       "spec": "2.6x3x4 studs. Glim body archetype Fin, nose pointing to -Z. Used untextured and tinted per species by code.",
-      "fallback": "stretched Ball Part body with a WedgePart fin on top and a WedgePart tail in the accent colour"
+      "fallback": "stretched Ball Part body with a WedgePart fin on top and a WedgePart tail in the accent colour",
+      "variants": 3,
+      "budget": 2500
     },
     {
       "name": "shell_node",
@@ -46,7 +56,9 @@
       "source": "studio",
       "prompt": "a closed chunky scallop seashell lying flat, ridged fan shape, soft cream and peach colours, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "3.5x2x3.5 studs. The thing players flip on the Shell Flats; many on screen, keep it simple.",
-      "fallback": "two flattened Ball Parts (3.5x1x3.5) stacked, colours #FFE2C2 and #FFB98A"
+      "fallback": "two flattened Ball Parts (3.5x1x3.5) stacked, colours #FFE2C2 and #FFB98A",
+      "variants": 2,
+      "budget": 2500
     },
     {
       "name": "lighthouse",
@@ -54,7 +66,9 @@
       "source": "studio",
       "prompt": "a short stout cartoon lighthouse, white tower with broad coral-red stripes, small round lantern room with a railing and a red cap roof, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "16x46x16 studs. Hero landmark of the hub; a neon lamp Part is placed by code at 88 percent of its height.",
-      "fallback": "four stacked tapering Cylinder Parts alternating #FFF6E5 and #FF6B5E on a rock base, Neon lamp Ball #FFD86B on top"
+      "fallback": "four stacked tapering Cylinder Parts alternating #FFF6E5 and #FF6B5E on a rock base, Neon lamp Ball #FFD86B on top",
+      "variants": 3,
+      "budget": 5000
     },
     {
       "name": "sand_dry",
@@ -128,7 +142,9 @@
       "source": "studio",
       "prompt": "an open giant clam with a thick wavy shell holding one big round pearl, lavender and cream shell, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "5x4x5 studs. Pearl collector in every cove.",
-      "fallback": "two flattened Ball Parts #E9DCFF as open shell halves with a Neon Ball pearl #FFFFFF 1.6 studs"
+      "fallback": "two flattened Ball Parts #E9DCFF as open shell halves with a Neon Ball pearl #FFFFFF 1.6 studs",
+      "variants": 3,
+      "budget": 8000
     },
     {
       "name": "seabed_deep",
@@ -250,7 +266,9 @@
       "source": "studio",
       "prompt": "a short cartoon palm tree with a thick curved trunk and five broad rounded leaves, warm brown trunk and fresh green leaves, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "9x14x9 studs. Hub decoration and the Palm cove decor archetype (scaled down).",
-      "fallback": "Cylinder trunk #B9814F with four flattened green Ball leaves #5DBB63"
+      "fallback": "Cylinder trunk #B9814F with four flattened green Ball leaves #5DBB63",
+      "variants": 3,
+      "budget": 5000
     },
     {
       "name": "kelp_stalk",
@@ -258,7 +276,9 @@
       "source": "studio",
       "prompt": "a tall wavy kelp seaweed stalk with broad rounded leaves along a thick stem, rich sea green, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "4x13x4 studs. Repeated about 45 times in Kelp Shallows, CanCollide off.",
-      "fallback": "three stacked slightly offset Block Parts 1.2x4x1.2, colours #3FA66B and #2B7A55"
+      "fallback": "three stacked slightly offset Block Parts 1.2x4x1.2, colours #3FA66B and #2B7A55",
+      "variants": 2,
+      "budget": 1500
     },
     {
       "name": "coral_cluster",
@@ -266,7 +286,9 @@
       "source": "studio",
       "prompt": "a chunky cluster of branching coral with thick rounded branches, coral pink with peach tips, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "8x6x8 studs. Decoration on top of the Coral Terraces mesas.",
-      "fallback": "three Cylinder Parts of different heights in #FF8FA3, #FFB067 and #B58CFF"
+      "fallback": "three Cylinder Parts of different heights in #FF8FA3, #FFB067 and #B58CFF",
+      "variants": 2,
+      "budget": 2500
     },
     {
       "name": "beach_rock",
@@ -274,15 +296,19 @@
       "source": "studio",
       "prompt": "a smooth rounded beach boulder with a few soft facets, warm grey-brown stone, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
       "spec": "7x4x6 studs. Scatter decoration in every zone and under the lighthouse.",
-      "fallback": "Ball Part stretched to 7x4x6, Material Slate, Color3 #8D8478"
+      "fallback": "Ball Part stretched to 7x4x6, Material Slate, Color3 #8D8478",
+      "variants": 2,
+      "budget": 1500
     },
     {
       "name": "lantern_post",
       "kind": "mesh",
       "source": "studio",
-      "prompt": "a short wooden post with a round paper lantern hanging from a curved hook, warm wood and cream lantern, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette",
-      "spec": "2.4x7x2.4 studs. Hub paths and the Lantern cove decor archetype; code adds a PointLight.",
-      "fallback": "Cylinder post #B9814F with a Neon Ball lantern #FFD86B 1.4 studs"
+      "prompt": "a tall wooden lamp post standing upright with a straight pole about two and a half times taller than the lantern is wide, a short curved hook at the very top holding one BIG chunky round paper lantern, the lantern is large and prominent, roughly as wide as one third of the post height, hanging close to the pole, warm wood pole and cream lantern, stylized toy-like cozy seaside look, chunky rounded shapes, clean readable silhouette, not short, not squat",
+      "spec": "3.4x7x3.4 studs. Hub paths and the Lantern cove decor archetype; the lantern is about 2.3 studs wide; code adds a PointLight.",
+      "fallback": "Cylinder post #B9814F with a Neon Ball lantern #FFD86B 1.4 studs",
+      "variants": 2,
+      "budget": 1500
     },
     {
       "name": "cliff_rock",

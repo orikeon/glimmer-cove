@@ -631,6 +631,112 @@ def write_meshes_luau(meshes: dict) -> None:
     MESHES_LUAU.write_text("\n".join(out), encoding="utf-8")
 
 
+MESH_CANDIDATES_JSON = ROOT / "meshes_candidates.json"
+
+
+def _clean_parts(raw_parts: object) -> list[dict] | None:
+    """Validate one candidate's parts from the agent's JSON; None when anything is incomplete."""
+    parts = []
+    for pt in raw_parts if isinstance(raw_parts, list) else []:
+        if not isinstance(pt, dict):
+            return None
+        mesh_id = re.sub(r"\D", "", str(pt.get("MeshId", "")))
+        if not mesh_id or len(pt.get("CFrame", [])) != 12 or len(pt.get("Size", [])) != 3:
+            return None
+        entry = {"name": _safe(pt.get("name", "part")), "MeshId": mesh_id,
+                 "TextureID": re.sub(r"\D", "", str(pt.get("TextureID", ""))),
+                 "Size": pt["Size"], "CFrame": pt["CFrame"]}
+        if isinstance(pt.get("triangles"), (int, float)):
+            entry["triangles"] = int(pt["triangles"])
+        parts.append(entry)
+    return parts or None
+
+
+def _record_mesh(name: str, cand: dict, meshes_known: dict) -> None:
+    """Write one candidate as THE mesh `name`: IDs into Assets.luau, geometry into meshes.json."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from set_id import set_one  # noqa: E402
+
+    for pt in cand["parts"]:
+        pt["key"] = f"{name}__{pt['name']}"
+        set_one(f"{pt['key']}_mesh", pt["MeshId"])
+        if pt["TextureID"]:
+            set_one(f"{pt['key']}_texture", pt["TextureID"])
+    meshes_known[name] = {"BoundingBox": cand["BoundingBox"], "parts": [
+        {k: v for k, v in pt.items() if k not in ("MeshId", "TextureID", "triangles")} for pt in cand["parts"]]}
+
+
+def stage_mesh_pick(items: list[str]) -> None:
+    """`--pick NAME` writes a Studio snippet laying the saved candidates side by side; `--pick NAME=N` records candidate N."""
+    store = json.loads(MESH_CANDIDATES_JSON.read_text(encoding="utf-8")) if MESH_CANDIDATES_JSON.exists() else {}
+    meshes_known = json.loads(MESHES_JSON.read_text(encoding="utf-8")) if MESHES_JSON.exists() else {}
+    changed = False
+    for item in items:
+        name, _, n = item.partition("=")
+        cands = store.get(name)
+        if not cands:
+            print(f"[pick] no saved candidates for {name!r}: run `meshes --redo {name}` first")
+            continue
+        if n:
+            hit = next((c for c in cands if str(c["Index"]) == n.strip()), None)
+            if not hit:
+                print(f"[pick] {name}: no candidate {n}; have {[c['Index'] for c in cands]}")
+                continue
+            _record_mesh(name, json.loads(json.dumps(hit)), meshes_known)
+            changed = True
+            print(f"[pick] {name}: candidate {n} recorded ({hit.get('note', '')}).")
+            continue
+        rows = []
+        for c in cands:
+            part_rows = ",\n".join(
+                '\t\t{ mesh = "rbxassetid://%s", tex = %s, size = Vector3.new(%s), cf = CFrame.new(%s) }' % (
+                    pt["MeshId"], f'"rbxassetid://{pt["TextureID"]}"' if pt.get("TextureID") else "nil",
+                    ", ".join(_num(x) for x in pt["Size"]), ", ".join(_num(x) for x in pt["CFrame"]))
+                for pt in c["parts"])
+            rows.append("\t{ index = %d, parts = {\n%s\n\t} }" % (c["Index"], part_rows))
+        rows_joined = ",\n".join(rows)
+        lua = f"""-- Paste into the Studio Command Bar (edit mode). Lays out every candidate of {name} in a row at Y = 10.
+-- Look at Workspace.MeshPreview (select it, press F), pick the best, then: python orchestrate.py meshes --pick {name}=<index>
+-- Afterwards delete Workspace.MeshPreview.
+local AssetService = game:GetService("AssetService")
+local folder = workspace:FindFirstChild("MeshPreview") or Instance.new("Folder")
+folder.Name = "MeshPreview"
+folder.Parent = workspace
+local cands = {{
+{rows_joined}
+}}
+for i, c in cands do
+	local model = Instance.new("Model")
+	model.Name = "{name}_" .. c.index
+	local origin = CFrame.new((i - 1) * 24, 10, 0)
+	for _, p in c.parts do
+		local ok, part = pcall(function()
+			return AssetService:CreateMeshPartAsync(Content.fromUri(p.mesh))
+		end)
+		if ok and part then
+			part.Anchored = true
+			part.Size = p.size
+			part.CFrame = origin * p.cf
+			if p.tex then part.TextureID = p.tex end
+			part.Parent = model
+		else
+			warn("candidate " .. c.index .. ": mesh failed to load " .. p.mesh)
+		end
+	end
+	model.Parent = folder
+end
+print("MeshPreview: " .. #cands .. " candidate(s) of {name}")
+"""
+        out = ROOT / "tools" / f"preview_mesh_{name}.luau"
+        out.write_text(lua, encoding="utf-8")
+        print(f"[pick] {out.relative_to(ROOT).as_posix()} written ({len(cands)} candidates; the agent preferred #{store.get('_pick', {}).get(name, '?')}). "
+              f"Paste it into the Studio Command Bar, compare, then --pick {name}=<index>")
+    if changed:
+        MESHES_JSON.write_text(json.dumps(meshes_known, indent=2), encoding="utf-8")
+        write_meshes_luau(meshes_known)
+        print("[pick] Meshes.luau updated.")
+
+
 def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None, adopt: bool = False) -> None:
     """Generate meshes with Studio's `generate_mesh` and record part IDs/offsets in the project."""
     sys.path.insert(0, str(ROOT / "tools"))
@@ -652,7 +758,8 @@ def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None
     todo = [a for a in (load_assets() if not (adopt and dry_run) else
                         [{**a, "source": "studio"} if a.get("kind") == "mesh" and a.get("source") == "generate" else a
                          for a in load_assets()])
-            if a.get("kind") == "mesh" and a.get("source") == "studio" and (a["name"] in redo_set or a["name"] not in meshes_known)]
+            if a.get("kind") == "mesh" and a.get("source") == "studio"
+            and (a["name"] in redo_set if redo_set else a["name"] not in meshes_known)]
     missing = redo_set - {a["name"] for a in todo}
     if missing:
         print(f"[meshes] --redo names not found as `studio` meshes in assets.json: {', '.join(sorted(missing))}")
@@ -661,39 +768,44 @@ def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None
     if not todo:
         print('[meshes] nothing to generate (no mesh with "source": "studio" lacking data in assets.json)')
         return
-    lines = [f"- name: {a['name']}\n  prompt: {a['prompt']}\n  intended size in studs: {a.get('spec', 'n/a')}" for a in todo]
+    lines = [f"- name: {a['name']}\n  variants: {int(a.get('variants', 2))}\n  prompt: {a['prompt']}\n  intended size in studs: {a.get('spec', 'n/a')}" for a in todo]
     prompt = "Generate these meshes.\n\n" + "\n".join(lines) + "\n"
     if dry_run:
         print(f"[meshes] dry run, MCP server '{STUDIO_MCP}'. Prompt:\n{prompt}")
         return
-    data = extract_json(claude("meshmaker", prompt, max_turns=60))
+    data = extract_json(claude("meshmaker", prompt, max_turns=max(40, 30 * len(todo))))
     if not data or not isinstance(data.get("meshes"), dict):
         sys.exit("[meshes] no usable JSON. Is Studio open with 'Enable Studio as MCP server' on "
                  f"and is the server named '{STUDIO_MCP}' in `claude mcp list`?")
     known = {a["name"] for a in todo}
+    store = json.loads(MESH_CANDIDATES_JSON.read_text(encoding="utf-8")) if MESH_CANDIDATES_JSON.exists() else {}
+    picks: dict = store.get("_pick", {})
     done = 0
     for name, m in data["meshes"].items():
-        parts, ok = [], True
-        for pt in m.get("parts", []):
-            mesh_id = re.sub(r"\D", "", str(pt.get("MeshId", "")))
-            if not mesh_id or len(pt.get("CFrame", [])) != 12 or len(pt.get("Size", [])) != 3:
-                ok = False
-                break
-            parts.append({"name": _safe(pt.get("name", "part")), "MeshId": mesh_id,
-                          "TextureID": re.sub(r"\D", "", str(pt.get("TextureID", ""))),
-                          "Size": pt["Size"], "CFrame": pt["CFrame"]})
-        if name not in known or not ok or not parts or len(m.get("BoundingBox", [])) != 3:
-            print(f"[meshes] skipped {name!r}: unexpected name or incomplete data")
+        cands = []
+        for i, c in enumerate(m.get("candidates") or []):
+            parts = _clean_parts(c.get("parts")) if isinstance(c, dict) else None
+            if parts and len(c.get("BoundingBox", [])) == 3:
+                cands.append({"Index": int(c.get("Index", i)), "BoundingBox": c["BoundingBox"],
+                              "note": str(c.get("note", "")), "parts": parts})
+        if name not in known or not cands:
+            print(f"[meshes] skipped {name!r}: unexpected name or no complete candidate")
             continue
-        for pt in parts:
-            pt["key"] = f"{name}__{pt['name']}"
-            set_one(f"{pt['key']}_mesh", pt["MeshId"])
-            if pt["TextureID"]:
-                set_one(f"{pt['key']}_texture", pt["TextureID"])
-        meshes_known[name] = {"BoundingBox": m["BoundingBox"], "parts": [
-            {k: v for k, v in pt.items() if k not in ("MeshId", "TextureID")} for pt in parts]}
-        print(f"[meshes] {name}: {len(parts)} part(s). {m.get('note', '')}")
+        pick = next((c for c in cands if str(c["Index"]) == str(m.get("Pick"))), cands[0])
+        store[name] = cands
+        picks[name] = pick["Index"]
+        _record_mesh(name, json.loads(json.dumps(pick)), meshes_known)
+        print(f"[meshes] {name}: {len(cands)} candidate(s), recorded #{pick['Index']} ({len(pick['parts'])} part(s)). {pick['note']}")
+        budget = next((int(a.get("budget", 0)) for a in todo if a["name"] == name), 0)
+        for c in cands:
+            tri = sum(pt.get("triangles", 0) for pt in c["parts"])
+            flag = f"  OVER budget {budget}: needs tools/blender_clean_mesh.py --tris {budget}" if budget and tri > budget else ""
+            print(f"[meshes]   #{c['Index']}: {tri or '?'} triangles{flag}")
+        if len(cands) > 1:
+            print(f"[meshes] {name}: compare with `python orchestrate.py meshes --pick {name}`")
         done += 1
+    store["_pick"] = picks
+    MESH_CANDIDATES_JSON.write_text(json.dumps(store, indent=2), encoding="utf-8")
     for name, why in (data.get("errors") or {}).items():
         print(f"[meshes] failed {name}: {why}")
     MESHES_JSON.write_text(json.dumps(meshes_known, indent=2), encoding="utf-8")
@@ -706,12 +818,20 @@ SOUNDS_MD = ROOT / "SOUNDS.md"
 SOUNDS_PICK = ROOT / "sounds_pick.txt"
 
 
-def write_sounds_files(known: dict, assets: list[dict]) -> None:
+def write_sounds_files(known: dict, assets: list[dict], searched: set[str] | None = None) -> None:
     """Human-readable shortlist (SOUNDS.md) + a ready-to-apply file with the top candidate of each sound."""
     spec = {a["name"]: a for a in assets if a.get("kind") == "sound"}
     md = ["# Sound shortlist (generated by `python orchestrate.py sounds`, do not edit)", "",
           "Listen to each candidate (open the link, or Studio -> Toolbox -> Audio -> search by title). "
           "Put the ID you choose into `sounds_pick.txt` (`name=ID`), then run `python tools/set_ids.py sounds_pick.txt`.", ""]
+    # Keep the IDs the human already typed: only sounds searched in THIS run get a fresh first-candidate guess.
+    old_pick: dict[str, str] = {}
+    if SOUNDS_PICK.exists():
+        for ln in SOUNDS_PICK.read_text(encoding="utf-8").splitlines():
+            if ln.strip() and not ln.lstrip().startswith("#") and "=" in ln:
+                k, _, v = ln.partition("=")
+                old_pick[k.strip()] = v.strip()
+    searched = searched or set()
     pick = ["# name=ID. The FIRST candidate is pre-filled as a guess. Change it after listening, delete a line to skip the sound.",
             "# Apply with: python tools/set_ids.py sounds_pick.txt"]
     for name, entry in known.items():
@@ -724,7 +844,10 @@ def write_sounds_files(known: dict, assets: list[dict]) -> None:
                       f"{'yes' if c.get('verified') else '?'} | {link} |")
         md.append("")
         cands = entry.get("candidates", [])
-        pick.append(f"{name}={cands[0]['id'] if cands else ''}")
+        if name in old_pick and name not in searched:
+            pick.append(f"{name}={old_pick[name]}")
+        else:
+            pick.append(f"{name}={cands[0]['id'] if cands else ''}")
     SOUNDS_MD.write_text("\n".join(md) + "\n", encoding="utf-8")
     SOUNDS_PICK.write_text("\n".join(pick) + "\n", encoding="utf-8")
 
@@ -772,7 +895,7 @@ def stage_sounds(limit: int | None, dry_run: bool, redo: list[str] | None = None
     for name, why in (data.get("errors") or {}).items():
         print(f"[sounds] failed {name}: {why}")
     SOUNDS_JSON.write_text(json.dumps(known, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_sounds_files(known, assets)
+    write_sounds_files(known, assets, searched={n for n in data["sounds"] if n in wanted})
     print(f"[sounds] {done}/{len(todo)} done. Open SOUNDS.md, listen, edit sounds_pick.txt, then: python tools/set_ids.py sounds_pick.txt")
 
 
@@ -894,7 +1017,7 @@ def main() -> None:
     ap.add_argument("--brief-only", action="store_true", help="(polish) add ONLY the tasks for --brief, no general polish")
     ap.add_argument("--max-tasks", type=int, default=None)
     ap.add_argument("--no-escalate", action="store_true")
-    ap.add_argument("--pick", nargs="+", default=None, help="(materials) NAME = preview snippet for saved candidates, NAME=N = record candidate N")
+    ap.add_argument("--pick", nargs="+", default=None, help="(materials/meshes) NAME = preview snippet for saved candidates, NAME=N = record candidate N")
     ap.add_argument("--allow-dirty", action="store_true", help="(build) skip the clean-working-tree check")
     ap.add_argument("--no-push", action="store_true", help="do not git push after each task")
     ap.add_argument("--max-meshes", type=int, default=8)
@@ -920,6 +1043,9 @@ def main() -> None:
         return
     if a.command == "assets":
         stage_assets(a.max_meshes)
+        return
+    if a.command == "meshes" and a.pick:
+        stage_mesh_pick(a.pick)
         return
     if a.command == "meshes":
         stage_meshes(a.limit, a.dry_run, a.redo, a.adopt)

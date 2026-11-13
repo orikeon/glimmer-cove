@@ -1,0 +1,639 @@
+{
+  "catch_pop": {
+    "note": "All four loaded and are under 0.6 s; 'bubble-pop-100784' (0.67 s) and 'cartoon bubble pop' (1.49 s) were left out for length.",
+    "candidates": [
+      {
+        "id": "106984966606682",
+        "title": "Cartoon Pop - Daily Sounds",
+        "creator": "DailySoundsFX",
+        "duration": 0.16,
+        "verified": true,
+        "why": "tiny synthesized cartoon pop made for playful UI and item spawns"
+      },
+      {
+        "id": "6586979979",
+        "title": "cartoon_pop",
+        "creator": "Schnogrind",
+        "duration": 0.19,
+        "verified": true,
+        "why": "short clean cartoon pop"
+      },
+      {
+        "id": "119697580657161",
+        "title": "Bubble Pop Hitsound",
+        "creator": "Randommiked",
+        "duration": 0.28,
+        "verified": true,
+        "why": "bubble pop made as a hitsound, so it should hold up when played often"
+      },
+      {
+        "id": "132948338000932",
+        "title": "bubble pop sound effect",
+        "creator": "Molly_Greenie",
+        "duration": 0.04,
+        "verified": true,
+        "why": "very short bubble pop; may sound more like a click"
+      }
+    ]
+  },
+  "rare_reveal": {
+    "note": "I can't hear these, so the rising quality is a guess from titles. The bling variants may be near-identical.",
+    "candidates": [
+      {
+        "id": "9126073318",
+        "title": "Synth Sparkle Tone High Pitch Bell Tone Ding (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 1.6,
+        "verified": true,
+        "why": "sparkly high bell tone, UI ding"
+      },
+      {
+        "id": "4612374495",
+        "title": "bling_diamond_pickup_3",
+        "creator": "thienbao2109",
+        "duration": 1.5,
+        "verified": true,
+        "why": "bling sparkle pickup"
+      },
+      {
+        "id": "4612374393",
+        "title": "bling_diamond_pickup_2",
+        "creator": "thienbao2109",
+        "duration": 1.51,
+        "verified": true,
+        "why": "bling sparkle variant"
+      },
+      {
+        "id": "3199238931",
+        "title": "Pick_up_gem",
+        "creator": "thienbao2109",
+        "duration": 2.11,
+        "verified": true,
+        "why": "gem pickup, slightly longer shimmer"
+      }
+    ]
+  },
+  "deliver_chime": {
+    "note": "No result is explicitly a two-note chime, so someone needs to listen for that.",
+    "candidates": [
+      {
+        "id": "81978059279787",
+        "title": "purchase_success_07",
+        "creator": "Toasted_Studios",
+        "duration": 1.04,
+        "verified": true,
+        "why": "about 1 s success chime"
+      },
+      {
+        "id": "77433517511280",
+        "title": "confirm",
+        "creator": "paukspyde",
+        "duration": 1.3,
+        "verified": true,
+        "why": "short positive confirm"
+      },
+      {
+        "id": "125868287880622",
+        "title": "ClassicKit_Chime",
+        "creator": "ImTheGoat4eva",
+        "duration": 1.4,
+        "verified": true,
+        "why": "generic chime"
+      },
+      {
+        "id": "103516326607012",
+        "title": "mixkit-achievement-bell-600",
+        "creator": "vincenzo145374",
+        "duration": 2.4,
+        "verified": true,
+        "why": "achievement bell, a bit long"
+      }
+    ]
+  },
+  "pearl_collect": {
+    "note": "The 'cash register soft' search found nothing usable; the Everyedit coin sounds (about 1.02 to 1.08 s) and Skybound_Pickup_Gem (1.09 s) are slightly over 1 s.",
+    "candidates": [
+      {
+        "id": "130378474223829",
+        "title": "Coin Pickup - Daily Sounds",
+        "creator": "DailySoundsFX",
+        "duration": 0.5,
+        "verified": true,
+        "why": "bright synthesized coin pickup from the same set as the top catch_pop pick"
+      },
+      {
+        "id": "135483737426662",
+        "title": "Coin Collect",
+        "creator": "G00byBBQSauce",
+        "duration": 0.87,
+        "verified": true,
+        "why": "plain coin collect within the length limit"
+      },
+      {
+        "id": "4612375233",
+        "title": "gem_pickup",
+        "creator": "thienbao2109",
+        "duration": 0.91,
+        "verified": true,
+        "why": "gem pickup, may sound more like a pearl"
+      },
+      {
+        "id": "8646410774",
+        "title": "Coin collect",
+        "creator": "theblu_ejay",
+        "duration": 0.74,
+        "verified": true,
+        "why": "another short coin ding for comparison"
+      }
+    ]
+  },
+  "tide_bell": {
+    "note": "The ship or harbor bell searches returned only unrelated sounds, so these are generic bell dings. The 3.07 s 'Bell' by misanthroqe is too long.",
+    "candidates": [
+      {
+        "id": "18103166788",
+        "title": "bell ding",
+        "creator": "brokendaggers",
+        "duration": 1.32,
+        "verified": true,
+        "why": "single bell ding, in the 1-2 s range"
+      },
+      {
+        "id": "106268193751411",
+        "title": "Bell Ding",
+        "creator": "DaWaterNinja",
+        "duration": 1.59,
+        "verified": true,
+        "why": "single bell ding"
+      },
+      {
+        "id": "7149373060",
+        "title": "Ding Bell Sound Effect",
+        "creator": "Astrra",
+        "duration": 1.92,
+        "verified": true,
+        "why": "ding bell with longer ring"
+      },
+      {
+        "id": "9126073001",
+        "title": "Synth Sparkle Tone High Pitch Bell Tone Ding 4 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 1.16,
+        "verified": true,
+        "why": "clean synth bell, brighter and less nautical"
+      }
+    ]
+  },
+  "event_fanfare": {
+    "note": "Only life_up is within 2 to 3 s; the others run 3.4 to 4.2 s and would need a fade or early stop.",
+    "candidates": [
+      {
+        "id": "7381724959",
+        "title": "life_up",
+        "creator": "thienbao2109",
+        "duration": 2.25,
+        "verified": true,
+        "why": "game-style unlock jingle, in range"
+      },
+      {
+        "id": "1848281810",
+        "title": "Everything Works Out - Tag2",
+        "creator": "APMOfficial",
+        "duration": 3.66,
+        "verified": true,
+        "why": "bright optimistic pop tag"
+      },
+      {
+        "id": "128460880879263",
+        "title": "Rare Achievement",
+        "creator": "pasha323434",
+        "duration": 3.4,
+        "verified": true,
+        "why": "achievement-style sting"
+      },
+      {
+        "id": "9039712090",
+        "title": "Family Friendly Tag - Sting 2",
+        "creator": "APMOfficial",
+        "duration": 4.15,
+        "verified": true,
+        "why": "cheerful licensed sting"
+      },
+      {
+        "id": "73774648241042",
+        "title": "RatingExcellent",
+        "creator": "Moi_TheCoolGuy",
+        "duration": 4.2,
+        "verified": true,
+        "why": "success fanfare feel"
+      }
+    ]
+  },
+  "level_up": {
+    "note": "The first two are in the 1-2 s range. The last two run slightly over.",
+    "candidates": [
+      {
+        "id": "112485797063762",
+        "title": "UI - Level Up",
+        "creator": "SodaBreadle",
+        "duration": 1.54,
+        "verified": true,
+        "why": "UI level-up sound, in range"
+      },
+      {
+        "id": "341542294",
+        "title": "Level Up",
+        "creator": "D4rkly",
+        "duration": 1.86,
+        "verified": true,
+        "why": "classic level up"
+      },
+      {
+        "id": "105193542038988",
+        "title": "Cute level up",
+        "creator": "AshenS0los",
+        "duration": 2.04,
+        "verified": true,
+        "why": "cute and friendly, slightly long"
+      },
+      {
+        "id": "3120909354",
+        "title": "Level_up",
+        "creator": "thienbao2109",
+        "duration": 2.38,
+        "verified": true,
+        "why": "level up jingle, over 2 s"
+      }
+    ]
+  },
+  "ui_click": {
+    "note": "None are confirmed soft or under 0.3 s apart from the 0.12 s one. The 0.06 s and 0.03 s clicks looked too tiny to use.",
+    "candidates": [
+      {
+        "id": "15675059323",
+        "title": "Roblox_UI_Bright_Click",
+        "creator": "Roblox",
+        "duration": 0.37,
+        "verified": true,
+        "why": "made by Roblox, though 'bright' may not be soft"
+      },
+      {
+        "id": "87437544236708",
+        "title": "UI - Click 1",
+        "creator": "SodaBreadle",
+        "duration": 0.73,
+        "verified": true,
+        "why": "plain UI click, over 0.3 s"
+      },
+      {
+        "id": "77120543307812",
+        "title": "ui-bubble-click",
+        "creator": "NotBlackrus",
+        "duration": 0.5,
+        "verified": true,
+        "why": "soft bubble-style click"
+      },
+      {
+        "id": "139719503904449",
+        "title": "UI_3_Clicks_02_Hover",
+        "creator": "CoreCraft Studio",
+        "duration": 0.12,
+        "verified": true,
+        "why": "very short soft tap, hover style"
+      }
+    ]
+  },
+  "ui_panel_open": {
+    "note": "The paper slide search mostly found long scrubbing sounds, so the book open is the only paper-style option.",
+    "candidates": [
+      {
+        "id": "97861038165143",
+        "title": "ui-simple-menu-open",
+        "creator": "AmbientSorcery",
+        "duration": 0.12,
+        "verified": true,
+        "why": "described as a simple UI menu open"
+      },
+      {
+        "id": "128772614880834",
+        "title": "sfx_whoosh_hi_short01",
+        "creator": "Jplay5x5",
+        "duration": 0.24,
+        "verified": true,
+        "why": "light high whoosh"
+      },
+      {
+        "id": "78897892629188",
+        "title": "ui_menu_open",
+        "creator": "mdsbrnmsb",
+        "duration": 0.2,
+        "verified": true,
+        "why": "UI menu open"
+      },
+      {
+        "id": "127861828498052",
+        "title": "sfx_whoosh_hi_short05",
+        "creator": "FooledPulse",
+        "duration": 0.28,
+        "verified": true,
+        "why": "variant of a short high whoosh"
+      },
+      {
+        "id": "93112725210775",
+        "title": "BookPaperback_openB",
+        "creator": "Osmel8311",
+        "duration": 0.48,
+        "verified": true,
+        "why": "paper-like open"
+      }
+    ]
+  },
+  "ui_confirm": {
+    "note": "Only the first is under 1 s. The others run slightly over.",
+    "candidates": [
+      {
+        "id": "138121518391022",
+        "title": "quest complete",
+        "creator": "NexsusM1",
+        "duration": 0.91,
+        "verified": true,
+        "why": "short positive confirm, under 1 s"
+      },
+      {
+        "id": "81978059279787",
+        "title": "purchase_success_07",
+        "creator": "Toasted_Studios",
+        "duration": 1.04,
+        "verified": true,
+        "why": "purchase success, about 1 s"
+      },
+      {
+        "id": "77433517511280",
+        "title": "confirm",
+        "creator": "paukspyde",
+        "duration": 1.3,
+        "verified": true,
+        "why": "confirm sound, slightly long"
+      },
+      {
+        "id": "122766504688172",
+        "title": "Apple Purchase Success",
+        "creator": "bbandaen",
+        "duration": 1.56,
+        "verified": true,
+        "why": "purchase success, longer"
+      }
+    ]
+  },
+  "ui_error": {
+    "note": "I can't tell whether any of these are gentle or low. The buzz may be harsh, so listen to all three.",
+    "candidates": [
+      {
+        "id": "87519554692663",
+        "title": "ui-simple-negative-error",
+        "creator": "AmbientSorcery",
+        "duration": 0.31,
+        "verified": true,
+        "why": "short UI negative blip"
+      },
+      {
+        "id": "131661013076677",
+        "title": "Error2",
+        "creator": "RealLunky",
+        "duration": 0.41,
+        "verified": true,
+        "why": "synth error blip, short"
+      },
+      {
+        "id": "91501650514390",
+        "title": "Error Buzz - Daily Sounds",
+        "creator": "DailySoundsFX",
+        "duration": 0.69,
+        "verified": true,
+        "why": "synthesized buzz, but over 0.5 s and possibly harsh"
+      }
+    ]
+  },
+  "quest_claim": {
+    "note": "The two Skybound sounds come from the same set, so they would sound consistent if both are used.",
+    "candidates": [
+      {
+        "id": "138121518391022",
+        "title": "quest complete",
+        "creator": "NexsusM1",
+        "duration": 0.91,
+        "verified": true,
+        "why": "quest complete, about 1 s"
+      },
+      {
+        "id": "8614300513",
+        "title": "Success",
+        "creator": "drewbluewasabi",
+        "duration": 1.0,
+        "verified": true,
+        "why": "success sound, exactly 1 s"
+      },
+      {
+        "id": "122634008987470",
+        "title": "Level up jingle",
+        "creator": "supersonicultrainsti",
+        "duration": 1.18,
+        "verified": true,
+        "why": "short reward jingle"
+      },
+      {
+        "id": "75129172513533",
+        "title": "Skybound_Reward_Claim",
+        "creator": "N4W1N",
+        "duration": 1.69,
+        "verified": true,
+        "why": "made for reward claims"
+      },
+      {
+        "id": "131158134113693",
+        "title": "Skybound_Quest_Complete",
+        "creator": "N4W1N",
+        "duration": 1.9,
+        "verified": true,
+        "why": "matches the Skybound claim set"
+      }
+    ]
+  },
+  "lure_chime": {
+    "note": "The hand-bell results from Pro Sound Effects run 6 to 18 s, which is too long. These ding sounds are the closest short substitutes.",
+    "candidates": [
+      {
+        "id": "9126073001",
+        "title": "Synth Sparkle Tone High Pitch Bell Tone Ding 4 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 1.16,
+        "verified": true,
+        "why": "small bright bell tone, about 1 s"
+      },
+      {
+        "id": "18103166788",
+        "title": "bell ding",
+        "creator": "brokendaggers",
+        "duration": 1.32,
+        "verified": true,
+        "why": "simple bell ding"
+      },
+      {
+        "id": "9126073318",
+        "title": "Synth Sparkle Tone High Pitch Bell Tone Ding 1 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 1.6,
+        "verified": true,
+        "why": "sparkly bell, slightly long"
+      }
+    ]
+  },
+  "ability_whoosh": {
+    "note": "The wind swoosh results were all 2 to 4 s long, so they were left out.",
+    "candidates": [
+      {
+        "id": "120777847710409",
+        "title": "momentum dash whoosh",
+        "creator": "Drexiit",
+        "duration": 0.87,
+        "verified": true,
+        "why": "made for a dash"
+      },
+      {
+        "id": "9120708843",
+        "title": "Whoosh Fast Short Dull Several Versions 3 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 0.67,
+        "verified": true,
+        "why": "clean pro short whoosh"
+      },
+      {
+        "id": "83801212222593",
+        "title": "WHOOSH_Plain_Short_RR1_mono",
+        "creator": "Project 555",
+        "duration": 0.61,
+        "verified": true,
+        "why": "plain short airy whoosh"
+      },
+      {
+        "id": "9120709480",
+        "title": "Whoosh Fast Short Dull Several Versions 1 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 0.6,
+        "verified": true,
+        "why": "pro variant for Updraft"
+      },
+      {
+        "id": "124044443087502",
+        "title": "Swift/Whooshes Potential Dash/Fast Hits SFX",
+        "creator": "DragonndineWhite2",
+        "duration": 0.41,
+        "verified": true,
+        "why": "snappy fast swish"
+      }
+    ]
+  },
+  "ambience_shore": {
+    "note": "No result described calm waves plus gulls alone; the Harbor and Marina tracks were skipped because they include engines, horns or traffic.",
+    "candidates": [
+      {
+        "id": "9112751378",
+        "title": "British Surf Birds 1 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 36.01,
+        "verified": true,
+        "why": "seagulls and waves lapping, tagged Loop; description also mentions light rain"
+      },
+      {
+        "id": "9113592288",
+        "title": "British Surf Birds 7 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 56.09,
+        "verified": true,
+        "why": "longer gulls-and-waves recording from the same series; not tagged loop"
+      },
+      {
+        "id": "9120621776",
+        "title": "Waves Rolling 2 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 33.13,
+        "verified": true,
+        "why": "distant rolling coastal waves without gulls; could be layered with gull calls"
+      },
+      {
+        "id": "2255466737",
+        "title": "OceanAmbience",
+        "creator": "MXKhronos",
+        "duration": 29.19,
+        "verified": true,
+        "why": "ocean ambience bed from a known Roblox developer"
+      },
+      {
+        "id": "9120572331",
+        "title": "Water Lap Small Waves 1 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 27.02,
+        "verified": true,
+        "why": "small gentle shore waves, very calm"
+      }
+    ]
+  },
+  "ambience_night": {
+    "note": "No single asset combined crickets and slow waves, so a cricket loop with a quiet waves layer is likely needed; 'Night Ambience' (88.5 s) was too long.",
+    "candidates": [
+      {
+        "id": "9112764546",
+        "title": "Crickets Night 1 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 36.01,
+        "verified": true,
+        "why": "steady night crickets tagged Loop; description mentions a distant freeway"
+      },
+      {
+        "id": "9112792684",
+        "title": "Harbor Night Presence 2 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 36.01,
+        "verified": true,
+        "why": "night crickets and insects by the water, tagged Loop; may include distant horns and engines"
+      },
+      {
+        "id": "9112764573",
+        "title": "Crickets Night 3 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 64.04,
+        "verified": true,
+        "why": "longer cricket loop, just over the 60 s limit"
+      },
+      {
+        "id": "9120621776",
+        "title": "Waves Rolling 2 (SFX)",
+        "creator": "ProSoundEffects",
+        "duration": 33.13,
+        "verified": true,
+        "why": "slow distant waves to layer under a cricket track"
+      }
+    ]
+  },
+  "ambience_underwater": {
+    "note": "The first asset's description reads '(Removed for violations of Roblox Terms of Use)'. It loaded in Studio but may be flagged, so check it before shipping. Only two candidates were found.",
+    "candidates": [
+      {
+        "id": "391263180",
+        "title": "Underwater Ambience (Looped)",
+        "creator": "dtownman",
+        "duration": 24.5,
+        "verified": true,
+        "why": "true underwater loop, right length"
+      },
+      {
+        "id": "83938810594130",
+        "title": "Underwater Bubbles SFX",
+        "creator": "Anich0r",
+        "duration": 9.15,
+        "verified": true,
+        "why": "bubbles, but shorter than the 15 s spec"
+      }
+    ]
+  }
+}

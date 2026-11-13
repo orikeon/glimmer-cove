@@ -103,8 +103,11 @@ local function buildLighthouse(parent: Folder)
 
 	-- Tower: mesh standing on the base, or striped primitive tiers.
 	local tower, builtSize = MeshFactory.build("lighthouse", L.Size, { Anchored = true, CanCollide = true })
+	local lampHeight = L.LampHeight
 	if tower then
 		local height = if builtSize then builtSize.Y else L.Size.Y
+		-- The mesh is scaled to fit L.Size, so its lantern room sits at a fraction of the built height.
+		lampHeight = height * L.MeshLampFraction
 		tower:PivotTo(CFrame.new(L.Position.X, baseTop + height / 2, L.Position.Z))
 		Perf.decor(tower, true)
 		tower.Name = "Tower"
@@ -121,7 +124,7 @@ local function buildLighthouse(parent: Folder)
 	-- Lamp (always present)
 	local size = L.LampSize
 	local lamp = Geometry.ball(
-		Vector3.new(L.Position.X, baseTop + L.LampHeight, L.Position.Z),
+		Vector3.new(L.Position.X, baseTop + lampHeight, L.Position.Z),
 		Vector3.new(size, size, size),
 		LAMP,
 		model,

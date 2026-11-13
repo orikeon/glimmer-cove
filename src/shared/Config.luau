@@ -243,11 +243,11 @@ local Config = {
 		TerracesCoralRowStride = 2,
 		Lighthouse = {
 			Position = Vector3.new(-84, 6, 20),
-			Size = Vector3.new(16, 46, 16),
-			LampHeight = 40.5,
-			BaseHeight = 3, BaseDiameter = 20,
+			Size = Vector3.new(24, 42, 24),
+			LampHeight = 40.5, MeshLampFraction = 0.78,
+			BaseHeight = 3, BaseDiameter = 30,
 			TierHeight = 10, Tiers = { 14, 12.5, 11, 9.5 },
-			LampSize = 6, LightRange = 40, LightBrightness = 1.5,
+			LampSize = 6, LightRange = 60, LightBrightness = 1.5,
 		},
 		Palms = {
 			Vector3.new(-56, 6, -16), Vector3.new(56, 6, -16), Vector3.new(-100, 6, 40),
@@ -269,9 +269,11 @@ local Config = {
 				LeafReach = 2.6, LeafDroop = 15, LeafCount = 4,
 			},
 			Lantern = {
-				Size = Vector3.new(2.4, 7, 2.4),
+				-- The mesh is fitted by its tightest axis: its lantern arm sticks out 2.4 studs, so a 2.4 wide target
+				-- capped the height at 5.2. X/Z are loose limits; Y (7 studs) is what actually sets the scale.
+				Size = Vector3.new(8, 14, 8),
 				PostHeight = 6, PostDiameter = 0.6, LampDiameter = 1.4,
-				LightRange = 16, LightBrightness = 1,
+				LightRange = 24, LightBrightness = 1,
 			},
 			Kelp = { Size = Vector3.new(4, 13, 4), Segment = Vector3.new(1.2, 4, 1.2), Offsets = { 0, 0.5, -0.3 } },
 			Coral = { Size = Vector3.new(8, 6, 8), Heights = { 5, 3.5, 2.5 }, Diameter = 1.6, Spacing = 2 },

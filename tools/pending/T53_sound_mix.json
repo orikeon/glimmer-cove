@@ -1,0 +1,23 @@
+[
+  {
+    "id": "T53",
+    "title": "Sound mix: mono playback and a common level for one-shot sounds",
+    "description": "Creator Store audio cannot be re-encoded, so mono conversion and level matching are done in code at playback time.\n\nFirst read src/shared/SoundLib.luau, src/client/Lib/Sound.luau and the Sound section of src/shared/Config.luau. Keep the public API of both modules unchanged: every existing caller must keep working without edits.\n\n1. MONO. Play sounds through the Audio API instead of plain Sound objects: AudioPlayer (Asset = Assets.get(name)) -> AudioChannelMixer (Layout = Mono) -> AudioFader -> AudioDeviceOutput. Positional sounds (the spatial ones listed in Config.Sound.Exempt, e.g. the Chime ring) use an AudioEmitter on the target part instead of the direct output; they also go through the mono mixer first. If Assets.get(name) is nil, play nothing and do not error (silence is the fallback). Verify the exact property names of AudioChannelMixer, AudioFader, AudioEmitter and AudioAnalyzer in the Roblox documentation before using them; if one does not exist, use the closest equivalent and note it in a comment.\n\n2. COMMON LEVEL. Add to Config (Config.Sound, no magic numbers in logic): Master (number), TargetLevel (number), Gain = { [soundName: string]: number } (default 1 when a name is missing), Exempt = { 'lure_chime', 'ambience_shore', 'ambience_night', 'ambience_underwater' }. Sounds listed in Exempt are NOT levelled to the common target: they keep their own configured volume (Gain is not applied, only their existing per-sound volume and Master). Every other sound plays at Master * Gain[name].\n\n3. CALIBRATION TOOL (Studio only). Add src/client/Dev/SoundCalibrate.client.luau, active only when RunService:IsStudio() is true and an attribute or Config flag (Config.Sound.Calibrate, default false) is on. For every one-shot sound name that has an asset ID and is not in Exempt it plays the sound once on a muted-to-the-player route through an AudioAnalyzer, records the RmsLevel over the playback time, and prints to Output a ready-to-paste Gain table: Gain[name] = TargetLevel / measuredRms, clamped to Config.Sound.GainMin..GainMax (add both to Config). Sounds that fail to load are skipped and listed. This script is never required by game code and does nothing in a live server.\n\nThe measured RMS is a convenience for the human, not exact loudness (LUFS): the human pastes the printed table into Config.Sound.Gain and confirms by ear.",
+    "files": [
+      "src/shared/Config.luau",
+      "src/shared/SoundLib.luau",
+      "src/client/Lib/Sound.luau",
+      "src/client/Dev/SoundCalibrate.client.luau"
+    ],
+    "acceptance": [
+      "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; all numbers live in Config.Sound.",
+      "Public API of SoundLib and Sound is unchanged; all existing callers compile and run unmodified.",
+      "A sound with no asset ID plays nothing and raises no error.",
+      "One-shot sounds go through AudioPlayer -> AudioChannelMixer(Mono) -> AudioFader -> AudioDeviceOutput; positional sounds use AudioEmitter; all objects are destroyed or disconnected after playback.",
+      "Config.Sound.Exempt contains lure_chime, ambience_shore, ambience_night, ambience_underwater; these are not scaled by the common Gain target.",
+      "SoundCalibrate runs only in Studio when Config.Sound.Calibrate is true and prints a Gain table for all non-exempt sounds with IDs; it is not loaded by any other module.",
+      "With the same Gain table, catch_pop, ui_click and pearl_collect sound at a similar level (checked by ear in Studio)."
+    ],
+    "status": "pending"
+  }
+]

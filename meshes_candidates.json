@@ -1,0 +1,1292 @@
+{
+  "glim_blob": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        2.5548624992370605,
+        3,
+        2.004146099090576
+      ],
+      "note": "Plump egg-shaped cream body with a curled tuft and two stubby feet, closed and clean; the best match.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "117663416726742",
+          "TextureID": "112725818182128",
+          "Size": [
+            2.5548624992370605,
+            3,
+            2.004146099090576
+          ],
+          "CFrame": [
+            0.0022630691528320312,
+            -0.0024480819702148438,
+            0.0031251907348632812,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        1.98923659324646,
+        3,
+        1.4966228008270264
+      ],
+      "note": "Blue and solid, but slim and tall with tiny arm-like bumps, so it is not very plump.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "110579397927716",
+          "TextureID": "77337831739173",
+          "Size": [
+            1.98923659324646,
+            3,
+            1.4966800212860107
+          ],
+          "CFrame": [
+            0.0037406310439109802,
+            -0.00136566162109375,
+            0.002933502197265625,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        2.200922966003418,
+        2.9999265670776367,
+        2.1723499298095703
+      ],
+      "note": "Blue bell or ghost shape with a tuft but no distinct feet, so it reads as the wrong silhouette.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "131821978837733",
+          "TextureID": "120417625186809",
+          "Size": [
+            2.200922966003418,
+            3,
+            2.172562599182129
+          ],
+          "CFrame": [
+            0.0035018951416015626,
+            -0.0055675506591796875,
+            0.0021800994873046875,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "_pick": {
+    "glim_blob": 0,
+    "glim_shell": 2,
+    "glim_puff": 0,
+    "glim_star": 0,
+    "glim_fin": 0,
+    "shell_node": 1,
+    "lighthouse": 0,
+    "pearl_clam": 2,
+    "palm_tree": 0,
+    "kelp_stalk": 1,
+    "coral_cluster": 1,
+    "beach_rock": 0,
+    "lantern_post": 1
+  },
+  "glim_shell": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        3.1365890502929688,
+        2.7166669368743896,
+        3.522217035293579
+      ],
+      "note": "Clean blue snail with a big spiral dome shell and a small head, looks solid and closed.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "127046849368324",
+          "TextureID": "83194394321861",
+          "Size": [
+            2.996986150741577,
+            2.7166666984558105,
+            3.4000000953674316
+          ],
+          "CFrame": [
+            -0.00455474853515625,
+            -0.0025157928466796875,
+            -0.0012187957763671875,
+            -0.9991246461868286,
+            0,
+            -0.04183351621031761,
+            0,
+            1.0000001192092896,
+            0,
+            0.04183351621031761,
+            0,
+            -0.9991246461868286
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        3.4210731983184814,
+        2.43267560005188,
+        3.5343093872070312
+      ],
+      "note": "Tan lumpy blob that does not read as a snail, wrong object.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "90734146787487",
+          "TextureID": "116414791555345",
+          "Size": [
+            3.281712055206299,
+            2.432675361633301,
+            3.4000000953674316
+          ],
+          "CFrame": [
+            -0.0007476806640625,
+            -0.005011558532714844,
+            -0.0028171539306640625,
+            -0.9991246461868286,
+            0,
+            -0.04183351621031761,
+            0,
+            1.0000001192092896,
+            0,
+            0.04183351621031761,
+            0,
+            -0.9991246461868286
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        2.961650848388672,
+        2.455284833908081,
+        3.5149075984954834
+      ],
+      "note": "Plump purple snail with a spiral dome shell and a clear round head, with a clean silhouette.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "104919200765337",
+          "TextureID": "136659750167702",
+          "Size": [
+            2.8221702575683594,
+            2.4553442001342773,
+            3.4000000953674316
+          ],
+          "CFrame": [
+            -0.00408172607421875,
+            -0.0036668777465820312,
+            -0.0041141510009765625,
+            -0.9991246461868286,
+            0,
+            -0.04183351621031761,
+            0,
+            1.0000001192092896,
+            0,
+            0.04183351621031761,
+            0,
+            -0.9991246461868286
+          ]
+        }
+      ]
+    }
+  ],
+  "glim_puff": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        3.137491226196289,
+        2.804445266723633,
+        3.1999220848083496
+      ],
+      "note": "Cluster of soft round blue lumps like a little cloud; solid, closed and clean, which is the right object.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "70730862016297",
+          "TextureID": "90091264044774",
+          "Size": [
+            3.1376442909240723,
+            2.804490327835083,
+            3.200000047683716
+          ],
+          "CFrame": [
+            0.001827239990234375,
+            -0.00145721435546875,
+            -0.00034165382385253906,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.0000001192092896
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        3.0966947078704834,
+        3.0000007152557373,
+        1.238448977470398
+      ],
+      "note": "Smooth tan five-armed starfish shape, flat and not a lumpy puff, so it is the wrong object.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "118299476823341",
+          "TextureID": "138660194744886",
+          "Size": [
+            3.0967698097229004,
+            3,
+            1.2384490966796875
+          ],
+          "CFrame": [
+            0.0023736953735351562,
+            -0.00384521484375,
+            0.004591940902173519,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        3.2000010013580322,
+        2.9466755390167236,
+        1.1467167139053345
+      ],
+      "note": "Pink starfish-like flat shape, not a lumpy puff, so it is the wrong object.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "131233183060539",
+          "TextureID": "93001906385719",
+          "Size": [
+            3.200000286102295,
+            2.9466748237609863,
+            1.146716833114624
+          ],
+          "CFrame": [
+            0.0023736953735351562,
+            -0.005077362060546875,
+            0.0032902357634156942,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    }
+  ],
+  "glim_star": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        3.618725538253784,
+        3.247279644012451,
+        2.0915913581848145
+      ],
+      "note": "Not visually judged (Studio viewport captures came back blank); picked by default as index 0, and the mesh is a single body_geom part with a 3.4 x 3.25 stud footprint close to the target.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "111316965593554",
+          "TextureID": "77715444185968",
+          "Size": [
+            3.4000000953674316,
+            3.247359037399292,
+            1.355473279953003
+          ],
+          "CFrame": [
+            0.003925323486328125,
+            -0.004795074462890625,
+            0.003589630126953125,
+            0.973914384841919,
+            0,
+            0.2269158661365509,
+            0,
+            1,
+            0,
+            -0.2269158661365509,
+            0,
+            0.973914384841919
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        3.592224359512329,
+        3.1443910598754883,
+        1.9771920442581177
+      ],
+      "note": "Not visually judged (viewport blank); single body_geom part with similar proportions to the others.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "131232317546811",
+          "TextureID": "85470996050392",
+          "Size": [
+            3.4000000953674316,
+            3.1443910598754883,
+            1.2380925416946411
+          ],
+          "CFrame": [
+            0.0029354095458984375,
+            -0.0050048828125,
+            0.0020294189453125,
+            0.973914384841919,
+            0,
+            0.2269158661365509,
+            0,
+            1,
+            0,
+            -0.2269158661365509,
+            0,
+            0.973914384841919
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        3.6185126304626465,
+        3.159397602081299,
+        2.0900204181671143
+      ],
+      "note": "Not visually judged (viewport blank); single body_geom part with similar proportions to the others.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "118311242798836",
+          "TextureID": "75266718313480",
+          "Size": [
+            3.4000000953674316,
+            3.1594748497009277,
+            1.3538219928741455
+          ],
+          "CFrame": [
+            0.0035037994384765625,
+            -0.006198883056640625,
+            0.002536773681640625,
+            0.973914384841919,
+            0,
+            0.2269158661365509,
+            0,
+            1,
+            0,
+            -0.2269158661365509,
+            0,
+            0.973914384841919
+          ]
+        }
+      ]
+    }
+  ],
+  "glim_fin": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        2.6000001430511475,
+        2.820142984390259,
+        3.0472006797790527
+      ],
+      "note": "Plump teardrop body with dorsal and side fins and no face details, the longest of the three; judged from small, distant captures.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "125918471131145",
+          "TextureID": "118946825265894",
+          "Size": [
+            2.5999999046325684,
+            2.820211887359619,
+            3.047201156616211
+          ],
+          "CFrame": [
+            0.005161285400390625,
+            -0.00278472900390625,
+            0.001575469970703125,
+            1.0000001192092896,
+            0,
+            2.9802322387695312e-08,
+            0,
+            1,
+            0,
+            2.9802322387695312e-08,
+            0,
+            0.9999998807907104
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        2.6000001430511475,
+        2.8016934394836426,
+        2.177461862564087
+      ],
+      "note": "Clean closed teardrop blob with a small pointed top fin and tiny side fins, no face, but short in length.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "131771256891128",
+          "TextureID": "86681300103968",
+          "Size": [
+            2.5999999046325684,
+            2.801762104034424,
+            2.177493095397949
+          ],
+          "CFrame": [
+            0.003753662109375,
+            -0.0033006668090820312,
+            0.002231597900390625,
+            1.0000001192092896,
+            0,
+            2.9802322387695312e-08,
+            0,
+            1,
+            0,
+            2.9802322387695312e-08,
+            0,
+            0.9999998807907104
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        2.5999627113342285,
+        2.3986968994140625,
+        2.544818162918091
+      ],
+      "note": "Round chubby blob with small fins and no face, but the lowest and least fin-like of the three.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "82047332311298",
+          "TextureID": "104476809739018",
+          "Size": [
+            2.5999999046325684,
+            2.3986968994140625,
+            2.544818162918091
+          ],
+          "CFrame": [
+            0.002994537353515625,
+            -0.0038127899169921875,
+            -0.002002716064453125,
+            1.0000001192092896,
+            0,
+            2.9802322387695312e-08,
+            0,
+            1,
+            0,
+            2.9802322387695312e-08,
+            0,
+            0.9999998807907104
+          ]
+        }
+      ]
+    }
+  ],
+  "shell_node": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        2.2535974979400635,
+        2,
+        2.298837184906006
+      ],
+      "note": "Pink spiral cone-shaped shell with a frilly rim; closed and clean but not a flat scallop fan.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "100135737604989",
+          "TextureID": "81898646239322",
+          "Size": [
+            2.253652572631836,
+            2,
+            2.298949718475342
+          ],
+          "CFrame": [
+            0.0009441375732421875,
+            -0.003414154052734375,
+            0.0052490234375,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        2.214045763015747,
+        1.999866008758545,
+        1.5023120641708374
+      ],
+      "note": "Closed ridged scallop fan with a small hinge base; the right shape, but it looked blue-grey in the capture, so check the texture.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "83916675640077",
+          "TextureID": "106966326682204",
+          "Size": [
+            2.214045763015747,
+            2,
+            1.5023120641708374
+          ],
+          "CFrame": [
+            0.0021991729736328125,
+            -0.003131866455078125,
+            0.002155303955078125,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "lighthouse": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        21.25934410095215,
+        33.792724609375,
+        21.381412506103516
+      ],
+      "note": "Stout tapered tower with broad red and white stripes, a railing, and a red cap roof. It is solid and closed, and the closest match to the brief.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "128706767058586",
+          "TextureID": "137142267801821",
+          "Size": [
+            15.722246170043945,
+            33.792724609375,
+            15.999999046325684
+          ],
+          "CFrame": [
+            -0.016448974609375,
+            -0.049434661865234375,
+            -0.055755615234375,
+            -0.8918400406837463,
+            0,
+            0.45235103368759155,
+            0,
+            1,
+            0,
+            -0.45235109329223633,
+            0,
+            -0.8918399214744568
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        20.57626724243164,
+        27.986553192138672,
+        21.03443145751953
+      ],
+      "note": "Slimmer and shorter, with a pale blue base blob that looks odd. The stripes are fine.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "107078490094174",
+          "TextureID": "114335225884014",
+          "Size": [
+            14.957453727722168,
+            27.98723793029785,
+            16
+          ],
+          "CFrame": [
+            0.0186920166015625,
+            -0.054080963134765625,
+            -0.081024169921875,
+            -0.8918400406837463,
+            0,
+            0.45235103368759155,
+            0,
+            1,
+            0,
+            -0.45235109329223633,
+            0,
+            -0.8918399214744568
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        21.345355987548828,
+        34.79021072387695,
+        21.425041119873047
+      ],
+      "note": "Bulbous, egg-shaped tower with a railing and a red cap. It is clean but less lighthouse-like.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "88008571282159",
+          "TextureID": "85052715625477",
+          "Size": [
+            15.818689346313477,
+            34.79021072387695,
+            16
+          ],
+          "CFrame": [
+            -0.00026702880859375,
+            -0.04030609130859375,
+            -0.0448760986328125,
+            -0.8918400406837463,
+            0,
+            0.45235103368759155,
+            0,
+            1,
+            0,
+            -0.45235109329223633,
+            0,
+            -0.8918399214744568
+          ]
+        }
+      ]
+    }
+  ],
+  "pearl_clam": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        4.255207061767578,
+        4,
+        4.002571105957031
+      ],
+      "note": "Clam is nearly shut, so the pearl is not visible, and the shell is saturated purple with little cream.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "130786390347567",
+          "TextureID": "84833336836396",
+          "Size": [
+            4.255206108093262,
+            4,
+            4.0025715827941895
+          ],
+          "CFrame": [
+            0.0036487579345703125,
+            -0.0008406639099121094,
+            -0.008502960205078125,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        4.242912292480469,
+        4,
+        3.9062588214874268
+      ],
+      "note": "Clam is slightly ajar with a cream interior showing, but the pearl is not clearly visible and the shell is mostly purple.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "81926721028267",
+          "TextureID": "87190953279530",
+          "Size": [
+            4.242911338806152,
+            4,
+            3.9064114093780518
+          ],
+          "CFrame": [
+            0.0025882720947265625,
+            -0.004799842834472656,
+            0.00847625732421875,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        4.120606899261475,
+        4,
+        3.7356529235839844
+      ],
+      "note": "Most open of the three, with a wavy lid and cream interior visible, but the pearl is still hard to see and the colour is mostly purple.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "73393106948412",
+          "TextureID": "129934852196341",
+          "Size": [
+            4.120705604553223,
+            4,
+            3.7357258796691895
+          ],
+          "CFrame": [
+            0.0001506805419921875,
+            -0.006198883056640625,
+            -0.005657196044921875,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    }
+  ],
+  "palm_tree": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        8.99977970123291,
+        9.844554901123047,
+        8.880489349365234
+      ],
+      "note": "Closed chunky palm with a separate brown curved trunk and a full green leaf crown of broad rounded leaves; the best of the three, but only about 9.8 studs tall.",
+      "parts": [
+        {
+          "name": "trunk_geom",
+          "MeshId": "132020472344029",
+          "TextureID": "130674986838389",
+          "Size": [
+            2.017369270324707,
+            7.264485836029053,
+            2.3530592918395996
+          ],
+          "CFrame": [
+            0.015173912048339844,
+            -1.299652099609375,
+            0.21795833110809326,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "leaves_geom",
+          "MeshId": "131443408878310",
+          "TextureID": "105629412282097",
+          "Size": [
+            9,
+            3.9270613193511963,
+            8.880489349365234
+          ],
+          "CFrame": [
+            0.014022350311279297,
+            2.949129104614258,
+            0.010286808013916016,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        8.986474990844727,
+        8.322450637817383,
+        8.99977970123291
+      ],
+      "note": "Single-part palm with a thinner trunk and a flatter, sparser leaf crown; the trunk looks pale and the tree is short.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "76966826616206",
+          "TextureID": "119071747718740",
+          "Size": [
+            8.986474990844727,
+            8.322450637817383,
+            9
+          ],
+          "CFrame": [
+            0.0137481689453125,
+            -0.016180992126464844,
+            0.008248329162597656,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        8.953876495361328,
+        9.519875526428223,
+        8.99977970123291
+      ],
+      "note": "Single-part palm with a fuller, rounder leaf crown and a pale tan curved trunk; good silhouette, but the trunk is not warm brown.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "96279374395917",
+          "TextureID": "103190493180670",
+          "Size": [
+            8.953876495361328,
+            9.520101547241211,
+            9
+          ],
+          "CFrame": [
+            0.00978851318359375,
+            -0.012704849243164062,
+            0.008623957633972168,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "kelp_stalk": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        4.000000476837158,
+        6.866219997406006,
+        3.0922584533691406
+      ],
+      "note": "Pale yellow-green leafy cluster, short and washed out, not the rich sea green asked for.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "106149942675129",
+          "TextureID": "111541180630174",
+          "Size": [
+            4,
+            6.866218566894531,
+            3.0922579765319824
+          ],
+          "CFrame": [
+            0.008836746215820312,
+            -0.0035686492919921875,
+            -0.0072784423828125,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.0000001192092896
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        4.000000476837158,
+        7.431285381317139,
+        3.112830638885498
+      ],
+      "note": "Rich green, chunky, rounded wavy blades in one closed piece, with no visible thick stem.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "79911354855822",
+          "TextureID": "126215712356842",
+          "Size": [
+            4,
+            7.431465148925781,
+            3.11283016204834
+          ],
+          "CFrame": [
+            0.0073528289794921875,
+            -0.00946044921875,
+            0.00872039794921875,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.0000001192092896
+          ]
+        }
+      ]
+    }
+  ],
+  "coral_cluster": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        4.1454,
+        6.0,
+        3.8816
+      ],
+      "note": "Clean pink Y-shaped coral on a round base disc, but narrow and sparse for a cluster.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "125486656877090",
+          "TextureID": "77608810642995",
+          "Size": [
+            4.1456,
+            6.0,
+            3.8817
+          ],
+          "CFrame": [
+            0.016521453857421875,
+            -0.00994873046875,
+            0.008056640625,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        6.0741,
+        5.9999,
+        3.8041
+      ],
+      "note": "Chunkier multi-branch pink coral with peach knobs on the tips, a fuller cluster on a base disc.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "108461941432252",
+          "TextureID": "127598325944135",
+          "Size": [
+            6.0741,
+            6.0,
+            3.8041
+          ],
+          "CFrame": [
+            0.003261566162109375,
+            -0.0062103271484375,
+            0.006275177001953125,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0.9999999403953552
+          ]
+        }
+      ]
+    }
+  ],
+  "beach_rock": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        5.1211,
+        3.9999,
+        5.1018
+      ],
+      "note": "Solid, closed, smooth grey dome boulder with a clean silhouette.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "79648876242194",
+          "TextureID": "90072610068694",
+          "Size": [
+            5.121146202087402,
+            4,
+            5.101987838745117
+          ],
+          "CFrame": [
+            0.005352020263671875,
+            -0.004737377166748047,
+            0.00901031494140625,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.0000001192092896
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        5.2263,
+        4.0,
+        5.2334
+      ],
+      "note": "Rounded boulder but with a bowl-like hollow dent in the top and a bluish tint, so it is not solid.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "78501817417955",
+          "TextureID": "87493480869990",
+          "Size": [
+            5.226311206817627,
+            4,
+            5.233428001403809
+          ],
+          "CFrame": [
+            0.0043544769287109375,
+            -0.003772735595703125,
+            0.006549835205078125,
+            1.0000001192092896,
+            0,
+            0,
+            0,
+            1.000000238418579,
+            0,
+            0,
+            0,
+            1.0000001192092896
+          ]
+        }
+      ]
+    }
+  ],
+  "lantern_post": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        1.086,
+        5.196,
+        2.4
+      ],
+      "note": "Brown pole with a lantern sticking out sideways; X is far too narrow against the intended 2.4 and the model is too short, so BAD.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "124180714060547",
+          "TextureID": "107002576373612",
+          "Size": [
+            1.085625410079956,
+            5.19588565826416,
+            2.4000000953674316
+          ],
+          "CFrame": [
+            0.004542350769042969,
+            -0.006049156188964844,
+            0.009632110595703125,
+            1.0000001192092896,
+            0,
+            2.9802322387695312e-08,
+            0,
+            1,
+            0,
+            2.9802322387695312e-08,
+            0,
+            0.9999998807907104
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        2.013,
+        7.0,
+        0.923
+      ],
+      "note": "Tall curly-hook lamp post with a small lantern and correct height, but it is blue-grey rather than wooden and only 0.92 thick on Z, so BAD, though it is the closest to the intended proportions.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "97038647491137",
+          "TextureID": "74024475518178",
+          "Size": [
+            2.0132341384887695,
+            7,
+            0.9232227802276611
+          ],
+          "CFrame": [
+            0.004546165466308594,
+            -0.010992050170898438,
+            0.005279541015625,
+            1.0000001192092896,
+            0,
+            2.9802322387695312e-08,
+            0,
+            1,
+            0,
+            2.9802322387695312e-08,
+            0,
+            0.9999998807907104
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        1.98,
+        3.067,
+        2.4
+      ],
+      "note": "Brown wooden post with a cross-arm and a lantern, but it is squat at only 3.07 tall, so BAD.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "70562003071904",
+          "TextureID": "79338623567702",
+          "Size": [
+            1.9798492193222046,
+            3.067107915878296,
+            2.4000000953674316
+          ],
+          "CFrame": [
+            0.003108978271484375,
+            -0.003391265869140625,
+            0.0014629364013671875,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}
