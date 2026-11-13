@@ -1075,7 +1075,7 @@
         "SoundCalibrate runs only in Studio when Config.Sound.Calibrate is true and prints a Gain table for all non-exempt sounds with IDs; it is not loaded by any other module.",
         "With the same Gain table, catch_pop, ui_click and pearl_collect sound at a similar level (checked by ear in Studio)."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
