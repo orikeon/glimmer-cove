@@ -39,8 +39,13 @@ local function abilityButton(): { GuiObject }
 	return {}
 end
 
+local totalFindings = 0
+local runs = 0
+
 local function report(label: string)
 	local lines = LayoutAudit.collect(abilityButton())
+	runs += 1
+	totalFindings += #lines
 	if #lines == 0 then
 		print(`{TAG} {label}: no overlaps`)
 		return
@@ -76,4 +81,5 @@ for _, entry in R.ProbeSizes do
 end
 
 Responsive.setOverride(nil)
-print(`{TAG} done; real viewport restored`)
+local verdict = if totalFindings == 0 then "PASS" else "FAIL"
+print(`{TAG} {verdict}: {totalFindings} finding(s) across {runs} layout(s); real viewport restored`)

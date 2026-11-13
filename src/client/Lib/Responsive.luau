@@ -81,8 +81,10 @@ function Responsive.viewport(): Vector2
 	if o then
 		return o.Viewport
 	end
-	local camera = Workspace.CurrentCamera or Workspace:WaitForChild("Camera", 3)
-	if camera and camera:IsA("Camera") and camera.ViewportSize.X > 1 and camera.ViewportSize.Y > 1 then
+	-- Never yields (callers run during UI setup): before a camera exists this returns RefViewport, and
+	-- hookCamera() re-runs every onChanged listener once Workspace.CurrentCamera is set.
+	local camera = Workspace.CurrentCamera
+	if camera and camera.ViewportSize.X > 1 and camera.ViewportSize.Y > 1 then
 		return camera.ViewportSize
 	end
 	return R.RefViewport

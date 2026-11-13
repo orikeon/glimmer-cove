@@ -98,20 +98,24 @@ local function refreshCove()
 end
 
 -- Finds a side button by name, waiting at most Config.Juice.BadgeWait seconds in total.
+-- The tab container (SideMenu.Buttons) is replaced when the layout switches between desktop and the phone
+-- drawer (T55: e.g. the first layout runs before the camera reports the real viewport), so the path is
+-- looked up fresh on every frame instead of waiting inside a container that may be destroyed.
 local function findButton(name: string): GuiObject?
 	local deadline = os.clock() + J.BadgeWait
-	local function waitChild(parent: Instance, child: string): Instance?
-		local left = deadline - os.clock()
-		if left <= 0 then
-			return parent:FindFirstChild(child)
-		end
-		return parent:WaitForChild(child, left)
+	local function lookup(): GuiObject?
+		local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local screen = playerGui and playerGui:FindFirstChild(SIDE_SCREEN)
+		local buttons = screen and screen:FindFirstChild(BUTTONS)
+		local button = buttons and buttons:FindFirstChild(name)
+		return if button and button:IsA("GuiObject") then button else nil
 	end
-	local playerGui = waitChild(Players.LocalPlayer, "PlayerGui")
-	local screen = if playerGui then waitChild(playerGui, SIDE_SCREEN) else nil
-	local buttons = if screen then waitChild(screen, BUTTONS) else nil
-	local button = if buttons then waitChild(buttons, name) else nil
-	return if button and button:IsA("GuiObject") then button else nil
+	local found = lookup()
+	while found == nil and os.clock() < deadline do
+		task.wait()
+		found = lookup()
+	end
+	return found
 end
 
 function Badges.start()
