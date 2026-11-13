@@ -7,3 +7,5 @@ __pycache__/
 .venv/
 assets_local/
 env.sh
+*.bak*
+tools/preview_*.luau
