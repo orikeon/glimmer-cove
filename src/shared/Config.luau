@@ -189,7 +189,40 @@ local Config = {
 	Sound = {
 		StreakWindow = 0.4, StreakStep = 0.04, StreakMax = 1.8,
 		SfxVolume = 0.6, SfxFallbackLifetime = 5, SfxLifetimePad = 0.5,
-		PitchMin = 0.95, PitchMax = 1.05, PoolSize = 12, RollOffMin = 12, RollOffMax = 140,
+		PitchMin = 0.95, PitchMax = 1.05, RollOffMin = 12, RollOffMax = 140,
+		LoopFadeIn = 1.2, -- seconds a looping sound takes to fade from silence to its volume
+		LoadTimeout = 5, -- seconds to wait for an AudioPlayer asset before giving up (silence)
+		MinPlaybackSpeed = 0.1, -- floor used when computing a one-shot's lifetime from its length
+		AnchorSize = 0.2, -- studs; invisible part that carries a position-only AudioEmitter
+		AttenuationPoints = 6, -- points in an AudioEmitter's inverse-tapered distance curve
+		-- Mix (all sounds go through AudioPlayer -> AudioChannelMixer(Mono) -> AudioFader -> output/emitter).
+		Master = 1, -- global multiplier applied to every sound
+		TargetLevel = 0.08, -- common RMS target (linear 0..1) used by Dev/SoundCalibrate to compute Gain
+		GainMin = 0.1, GainMax = 2, -- clamp for calibrated gains (AudioFader.Volume)
+		-- Non-exempt sounds play at Master * Gain[name] (1 when missing) * caller volume (1 when omitted).
+		-- Paste SoundCalibrate output here.
+		-- NOTE: NOT YET CALIBRATED. These are the old per-sound volumes as a starting point. To calibrate,
+		-- set Calibrate = true, Play in Studio, paste the printed table here and confirm by ear.
+		Gain = {
+			catch_pop = 0.45, rare_reveal = 0.5, deliver_chime = 0.5, pearl_collect = 0.45, level_up = 0.5,
+			quest_claim = 0.5, tide_bell = 0.4, event_fanfare = 0.45, ability_whoosh = 0.35,
+			ui_click = 0.4, ui_panel_open = 0.3, ui_confirm = 0.5, ui_error = 0.35,
+		} :: { [string]: number },
+		-- Exempt sounds are not levelled: they keep their own volume (Volumes, caller value or SfxVolume) * Master.
+		Exempt = { "lure_chime", "ambience_shore", "ambience_night", "ambience_underwater" } :: { string },
+		Volumes = { lure_chime = 0.45 } :: { [string]: number }, -- own volumes of exempt sounds (ambience: Config.Ambience)
+		-- One-shot sound names measured by Dev/SoundCalibrate (Exempt names are skipped).
+		OneShots = {
+			"catch_pop", "rare_reveal", "deliver_chime", "pearl_collect", "level_up", "quest_claim", "tide_bell",
+			"event_fanfare", "lure_chime", "ability_whoosh", "ui_click", "ui_panel_open", "ui_confirm", "ui_error",
+		} :: { string },
+		-- Studio-only calibration (src/client/Dev/SoundCalibrate.client.luau); also enabled by the
+		-- Workspace attribute "SoundCalibrate" = true.
+		Calibrate = false,
+		CalibrateStartDelay = 3, -- seconds after join before measuring starts
+		CalibrateMaxSeconds = 8, -- longest measured playback per sound
+		CalibrateFloor = 0.001, -- RMS samples below this (silent head/tail) are ignored
+		CalibrateGap = 0.2, -- seconds between measured sounds
 	},
 
 	-- Ambience beds (GDD 11): one loop audible at a time, cross-faded; zone name toasts.
