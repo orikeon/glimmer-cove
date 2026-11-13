@@ -84,7 +84,8 @@ local function layout()
 		local scale = Responsive.scale()
 		local side = Responsive.toolButtonPx() / scale
 		local right = R.ToolEdgePx / scale
-		local bottom = (R.JumpZonePx + R.StackGapPx) / scale
+		-- UDim offsets are whole units: round up so the gap is never smaller than StackGapPx.
+		local bottom = math.ceil((R.JumpZonePx + R.StackGapPx) / scale)
 		b.Size = UDim2.fromOffset(side, side)
 		b.Position = UDim2.new(1, -right, 1, -bottom)
 	else
