@@ -1129,7 +1129,7 @@
         "Public APIs of Responsive and other modules stay compatible (additions only); all existing callers run unmodified.",
         "The reviewer cannot see the screen: final visual confirmation on the real iPhone 11 is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T56",
