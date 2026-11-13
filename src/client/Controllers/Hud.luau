@@ -48,6 +48,7 @@ local pearlTween: Tween? = nil
 
 -- Tide card
 local card: Frame
+local cardCorner: UICorner
 local tideLabel: TextLabel
 local tideBar: Bar
 local springLabel: TextLabel
@@ -61,7 +62,9 @@ local bucketLabel: TextLabel
 local bucketPulse: Tween? = nil
 local xpBar: Bar
 local levelChip: TextLabel
+local levelCorner: UICorner
 local homeChip: TextButton
+local homeCorner: UICorner
 local homeReadyAt = 0
 
 -- Settings gear
@@ -103,28 +106,34 @@ local function layoutCard()
 	card.Position = Responsive.goalPosition()
 	card.Size = UDim2.fromOffset(size.X, size.Y)
 
-	local pad = G.Pad
+	-- T56: one factor (Config.Hud.TideCardScalePhone on the phone layout, 1 on desktop) scales the card size
+	-- (via goalSize), padding, bar height, row gap and corner; the TextScaled rows grow with their height.
+	local k = Responsive.tideCardScale()
+	local pad = G.Pad * k
+	local barH = H.TideBarHeight * k
+	local rowGap = H.TideRowGap * k
+	cardCorner.CornerRadius = UDim.new(0, Config.Ui.CornerRadius * k)
 	local inner = size.Y - 2 * pad
 	local width = size.X - 2 * pad
 	local texts = if lighthouseShown then 3 else 2
 	local bars = if lighthouseShown then 2 else 1
 	local gaps = texts + bars - 1
-	local textH = math.max(0, (inner - bars * H.TideBarHeight - gaps * H.TideRowGap) / texts)
+	local textH = math.max(0, (inner - bars * barH - gaps * rowGap) / texts)
 
 	local y = pad
 	local function place(obj: GuiObject, h: number)
 		obj.Position = UDim2.fromOffset(pad, y)
 		obj.Size = UDim2.fromOffset(width, h)
-		y += h + H.TideRowGap
+		y += h + rowGap
 	end
 	place(tideLabel, textH)
-	place(tideBar.back, H.TideBarHeight)
+	place(tideBar.back, barH)
 	place(springLabel, textH)
 	lighthouseLabel.Visible = lighthouseShown
 	lighthouseBar.back.Visible = lighthouseShown
 	if lighthouseShown then
 		place(lighthouseLabel, textH)
-		place(lighthouseBar.back, H.TideBarHeight)
+		place(lighthouseBar.back, barH)
 	end
 end
 
@@ -148,11 +157,19 @@ local function layout()
 	xpBar.back.Position = UDim2.new(0.5, 0, 1, -(barBottom + barSize.Y + H.XpBarGap))
 	xpBar.back.Size = UDim2.fromOffset(barSize.X, H.XpBarHeight)
 
-	levelChip.Position = Responsive.sideChipPosition(-1, H.LevelChipSize, H.ChipGap, H.ChipNarrowAbove)
-	levelChip.Size = UDim2.fromOffset(H.LevelChipSize.X, H.LevelChipSize.Y)
+	-- T56: chips (size, gap, corner; TextScaled text follows) are Config.Responsive.PhoneButtonScale larger on
+	-- the phone layout, unchanged on desktop.
+	local chipGap = Responsive.chipGap()
+	local chipCorner = UDim.new(0, Config.Ui.CornerRadius * Responsive.buttonScale())
+	local levelSize = Responsive.levelChipSize()
+	levelChip.Position = Responsive.sideChipPosition(-1, levelSize, chipGap, H.ChipNarrowAbove)
+	levelChip.Size = UDim2.fromOffset(levelSize.X, levelSize.Y)
+	levelCorner.CornerRadius = chipCorner
 
-	homeChip.Position = Responsive.sideChipPosition(1, H.HomeChipSize, H.ChipGap, H.ChipNarrowAbove)
-	homeChip.Size = UDim2.fromOffset(H.HomeChipSize.X, H.HomeChipSize.Y)
+	local homeSize = Responsive.homeChipSize()
+	homeChip.Position = Responsive.sideChipPosition(1, homeSize, chipGap, H.ChipNarrowAbove)
+	homeChip.Size = UDim2.fromOffset(homeSize.X, homeSize.Y)
+	homeCorner.CornerRadius = chipCorner
 
 	-- Top-right corner: clear of the centred pill/banner/toasts, the top-left tide card and the left side menu.
 	local touch = Responsive.phoneLayout()
@@ -238,7 +255,7 @@ local function build(screen: ScreenGui)
 
 	-- Tide card
 	card = Ui.frame({ Name = "TideCard", Parent = screen })
-	Ui.corner(card)
+	cardCorner = Ui.corner(card)
 	tideLabel = Ui.label({ Name = "Tide", Text = "", TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
 	tideBar = makeBar(card, "TideBar", Ui.colors.Accent)
 	springLabel = Ui.label({
@@ -286,7 +303,7 @@ local function build(screen: ScreenGui)
 		Text = "Lv 1",
 		Parent = screen,
 	})
-	Ui.corner(levelChip)
+	levelCorner = Ui.corner(levelChip)
 	Ui.stroke(levelChip, Ui.colors.Accent)
 	Responsive.track(levelChip)
 
@@ -299,7 +316,7 @@ local function build(screen: ScreenGui)
 		Text = "Home",
 		Parent = screen,
 	})
-	Ui.corner(homeChip)
+	homeCorner = Ui.corner(homeChip)
 	Ui.stroke(homeChip, Ui.colors.Accent)
 	Responsive.track(homeChip)
 

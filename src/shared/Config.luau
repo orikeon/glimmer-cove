@@ -63,6 +63,11 @@ local Config = {
 		XpBarHeight = 8, XpBarGap = 2, XpColor = hex("#7FD3FF"),
 		LevelChipSize = Vector2.new(72, 34), HomeChipSize = Vector2.new(84, 44), ChipGap = 8, ChipNarrowAbove = 48,
 		HomeTick = 0.2,
+		-- T56 phone tide card: everything in the card (size, padding, text, bar height, row gap, corner) is
+		-- multiplied by TideCardScalePhone on the touch/phone layout. If the card would reach the centred pill
+		-- (TideCardPillGap units of air kept), the factor drops to what fits, never below TideCardScaleMinPhone.
+		-- Final factors (Responsive.tideCardScale): 896x414 = 2, 915x412 = 2, 667x375 = ~1.88. Desktop = 1.
+		TideCardScalePhone = 2, TideCardScaleMinPhone = 1.6, TideCardPillGap = 8,
 	},
 
 	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },
@@ -190,6 +195,11 @@ local Config = {
 		PhoneLayoutMaxShortPx = 1024,
 		ThumbZoneHeightPx = 160, -- height of the bottom-left thumbstick zone (px, width ThumbSidePx), above the safe bottom
 		BarWidthTouch = 340, -- bucket/XP bar width on the touch layout (UI units) so chips fit beside it between the corners
+		-- T56: on the phone layout the side-tab buttons, drawer handle (sizes, gaps, padding, corners, text) and the
+		-- Level / Home chips (size, gap, corner) are multiplied by PhoneButtonScale. The bar then narrows to keep the
+		-- larger chips beside it between the thumbstick and jump corners (667x375: ~324), never below BarMinWidthTouch
+		-- (below that the stack goes "narrow" as before).
+		PhoneButtonScale = 1.2, BarMinWidthTouch = 280,
 		GoalTopTouch = 4, -- top of the tide card on the touch layout (UI units, top-left, beside the centred pill)
 		-- Pull-out side-tab drawer (touch layout). UI units unless Px. HandleGap: gap under the tide card;
 		-- TrailPad: padding between the strip edge and the buttons (must be >= badge overhang + stroke = 9);

@@ -186,8 +186,20 @@ local sideBadges: { [TextLabel]: boolean } = {}
 local handleButton: TextButton? = nil
 local summaryBadge: TextLabel? = nil
 
+-- T56: on the phone layout every drawer size (buttons, gaps, padding, handle, corners, text) is multiplied by
+-- Responsive.buttonScale() (Config.Responsive.PhoneButtonScale); it is 1 on desktop, so desktop is unchanged.
+-- NOTE: the task lists Panel.luau for the drawer, but the T55 drawer is built here (Panel only calls
+-- Ui.sideButton / Ui.closeSideDrawer), so the scaling lives here.
+local function drawerScale(): number
+	return Responsive.buttonScale()
+end
+
 local function sideButtonSize(): Vector2
-	return if Responsive.isTouch() then DRAWER.ButtonSize else SIDE.ButtonSize
+	return if Responsive.isTouch() then DRAWER.ButtonSize * drawerScale() else SIDE.ButtonSize
+end
+
+local function sideCornerRadius(): number
+	return Config.Ui.CornerRadius * drawerScale()
 end
 
 local function sideScreen(): ScreenGui
@@ -206,7 +218,7 @@ local function sideRowLeft(): number
 end
 
 local function stripWidth(): number
-	return DRAWER.TrailPad * 2 + DRAWER.ButtonSize.X + Config.Panel.ScrollBarThickness
+	return (DRAWER.TrailPad * 2 + DRAWER.ButtonSize.X) * drawerScale() + Config.Panel.ScrollBarThickness
 end
 
 local function sideCount(container: Instance): number
@@ -220,10 +232,11 @@ local function sideCount(container: Instance): number
 end
 
 local function contentHeight(count: number): number
+	local k = drawerScale()
 	if count <= 0 then
-		return DRAWER.TrailPad * 2
+		return DRAWER.TrailPad * 2 * k
 	end
-	return DRAWER.TrailPad * 2 + count * DRAWER.ButtonSize.Y + (count - 1) * DRAWER.ButtonGap
+	return (DRAWER.TrailPad * 2 + count * DRAWER.ButtonSize.Y + (count - 1) * DRAWER.ButtonGap) * k
 end
 
 local function currentContainer(screen: ScreenGui): GuiObject?
@@ -245,14 +258,17 @@ local function makeContainer(phone: boolean): GuiObject
 		strip.ScrollBarImageColor3 = Ui.colors.Accent
 		strip.CanvasSize = UDim2.new()
 		strip.Visible = false
-		Ui.corner(strip)
+		-- The phone container only exists on the phone layout, so drawerScale() is the phone factor here.
+		local k = drawerScale()
+		local pad = DRAWER.TrailPad * k
+		Ui.corner(strip, sideCornerRadius())
 		local padding = Instance.new("UIPadding")
-		padding.PaddingLeft = UDim.new(0, DRAWER.TrailPad)
-		padding.PaddingTop = UDim.new(0, DRAWER.TrailPad)
-		padding.PaddingBottom = UDim.new(0, DRAWER.TrailPad)
-		padding.PaddingRight = UDim.new(0, DRAWER.TrailPad + Config.Panel.ScrollBarThickness)
+		padding.PaddingLeft = UDim.new(0, pad)
+		padding.PaddingTop = UDim.new(0, pad)
+		padding.PaddingBottom = UDim.new(0, pad)
+		padding.PaddingRight = UDim.new(0, pad + Config.Panel.ScrollBarThickness)
 		padding.Parent = strip
-		layout.Padding = UDim.new(0, DRAWER.ButtonGap)
+		layout.Padding = UDim.new(0, DRAWER.ButtonGap * k)
 		container = strip
 	else
 		local frame = Instance.new("Frame")
@@ -316,11 +332,15 @@ local function styleSideButton(button: GuiObject, phone: boolean)
 	if aspect then
 		aspect.AspectRatio = size.X / size.Y
 	end
+	local corner = button:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner.CornerRadius = UDim.new(0, sideCornerRadius())
+	end
 	if button:IsA("TextButton") then
 		-- Phone drawer: fixed, readable text size from Config; desktop keeps the scaled text.
 		button.TextScaled = not phone
 		if phone then
-			button.TextSize = DRAWER.TextSize
+			button.TextSize = DRAWER.TextSize * drawerScale()
 		end
 	end
 end
@@ -338,14 +358,21 @@ local function placeDrawer(screen: ScreenGui, container: GuiObject, animate: boo
 	local count = sideCount(container)
 	local content = contentHeight(count)
 	local room = Responsive.drawerBottomLimit(screen) - top
-	local height = math.max(DRAWER.HandleSize.Y, math.min(room, content))
+	local k = drawerScale()
+	local handleSize = DRAWER.HandleSize * k
+	local height = math.max(handleSize.Y, math.min(room, content))
 	local stroke = Config.Ui.StrokeThickness
 
 	container.Size = UDim2.fromOffset(width, height)
 	if container:IsA("ScrollingFrame") then
 		container.CanvasSize = UDim2.fromOffset(0, content)
 	end
-	handle.Size = UDim2.fromOffset(DRAWER.HandleSize.X, DRAWER.HandleSize.Y)
+	handle.Size = UDim2.fromOffset(handleSize.X, handleSize.Y)
+	handle.TextSize = DRAWER.HandleTextSize * k
+	local handleCorner = handle:FindFirstChildOfClass("UICorner")
+	if handleCorner then
+		handleCorner.CornerRadius = UDim.new(0, sideCornerRadius())
+	end
 	handle.Text = if drawerOpen then DRAWER.ArrowOpen else DRAWER.ArrowClosed
 
 	local stripPos = if drawerOpen then UDim2.fromOffset(0, top) else UDim2.fromOffset(-(width + stroke), top)

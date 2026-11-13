@@ -194,18 +194,55 @@ function Responsive.thumbZoneTopPx(): number
 	return Responsive.viewport().Y - Responsive.safeInsets().bottom - R.ThumbZoneHeightPx
 end
 
--- Bucket/XP bar size (UI units): narrower on the touch layout so the chips fit between the corners.
+-- T56: button scale on the phone layout (Config.Responsive.PhoneButtonScale), 1 on desktop. Applies to the
+-- side-tab buttons, the drawer handle and the Level / Home chips.
+function Responsive.buttonScale(): number
+	return if Responsive.isTouch() then R.PhoneButtonScale else 1
+end
+
+function Responsive.levelChipSize(): Vector2
+	return HUD.LevelChipSize * Responsive.buttonScale()
+end
+
+function Responsive.homeChipSize(): Vector2
+	return HUD.HomeChipSize * Responsive.buttonScale()
+end
+
+-- Gap between the bar and a chip beside it (UI units).
+function Responsive.chipGap(): number
+	return HUD.ChipGap * Responsive.buttonScale()
+end
+
+local function widestChip(): number
+	return math.max(Responsive.levelChipSize().X, Responsive.homeChipSize().X)
+end
+
+-- Half-width (px) free around the safe-area centre between the thumbstick and jump corners.
+local function bottomRowRoomPx(): number
+	local vp = Responsive.viewport()
+	local insets = Responsive.safeInsets()
+	local centre = insets.left + (vp.X - insets.left - insets.right) / 2
+	local leftLimit = insets.left + R.ThumbSidePx + R.StackGapPx
+	local rightLimit = vp.X - insets.right - R.ThumbSidePx - R.StackGapPx
+	return math.min(centre - leftLimit, rightLimit - centre)
+end
+
+-- Bucket/XP bar size (UI units): narrower on the touch layout so the chips fit between the corners. T56: when
+-- the larger phone chips would not fit beside a BarWidthTouch bar, the bar narrows to what fits (floored,
+-- never below BarMinWidthTouch; below that narrow() lifts the stack as before).
 function Responsive.barSize(): Vector2
 	if Responsive.isTouch() then
-		return Vector2.new(R.BarWidthTouch, HUD.BarSize.Y)
+		local halfPx = bottomRowRoomPx()
+		local fit = math.floor(2 * (halfPx / Responsive.scale() - Responsive.chipGap() - widestChip()))
+		local width = math.max(R.BarMinWidthTouch, math.min(R.BarWidthTouch, fit))
+		return Vector2.new(width, HUD.BarSize.Y)
 	end
 	return HUD.BarSize
 end
 
 -- Half the width of the bottom row (bar + gap + widest chip on each side), UI units.
 local function bottomRowHalf(): number
-	local chip = math.max(HUD.LevelChipSize.X, HUD.HomeChipSize.X)
-	return Responsive.barSize().X / 2 + HUD.ChipGap + chip
+	return Responsive.barSize().X / 2 + Responsive.chipGap() + widestChip()
 end
 
 -- Touch screens where the bottom row (chips beside the bar) does not fit between the thumbstick and
@@ -215,13 +252,7 @@ function Responsive.narrow(): boolean
 	if not Responsive.isTouch() then
 		return false
 	end
-	local vp = Responsive.viewport()
-	local insets = Responsive.safeInsets()
-	local centre = insets.left + (vp.X - insets.left - insets.right) / 2
-	local half = bottomRowHalf() * Responsive.scale()
-	local leftLimit = insets.left + R.ThumbSidePx + R.StackGapPx
-	local rightLimit = vp.X - insets.right - R.ThumbSidePx - R.StackGapPx
-	return centre - half < leftLimit or centre + half > rightLimit
+	return bottomRowHalf() * Responsive.scale() > bottomRowRoomPx()
 end
 
 function Responsive.toolButtonPx(): number
@@ -257,8 +288,23 @@ function Responsive.goalPosition(): UDim2
 	return Config.Goal.Position
 end
 
+-- T56: tide card scale. Desktop 1. Phone: Config.Hud.TideCardScalePhone, lowered only as far as needed to
+-- keep TideCardPillGap units between the card and the centred pill, never below TideCardScaleMinPhone.
+-- Final factors on the probe sizes: 896x414 -> 2, 915x412 -> 2, 667x375 -> ~1.88.
+function Responsive.tideCardScale(): number
+	if not Responsive.isTouch() then
+		return 1
+	end
+	local vp = Responsive.viewport()
+	local insets = Responsive.safeInsets()
+	local guiWidth = (vp.X - insets.left - insets.right) / Responsive.scale()
+	local room = guiWidth / 2 - Responsive.pillSize().X / 2 - HUD.TideCardPillGap - R.GoalXTouch
+	local fit = room / R.GoalSizeTouch.X
+	return math.clamp(fit, HUD.TideCardScaleMinPhone, HUD.TideCardScalePhone)
+end
+
 function Responsive.goalSize(): Vector2
-	return if Responsive.isTouch() then R.GoalSizeTouch else Config.Goal.Size
+	return if Responsive.isTouch() then R.GoalSizeTouch * Responsive.tideCardScale() else Config.Goal.Size
 end
 
 function Responsive.sideRowTop(): number
@@ -286,7 +332,8 @@ function Responsive.leftColumnRight(): number
 	return Config.SideMenu.X + Config.Ui.StrokeThickness + pop + Config.SideMenu.ButtonSize.X + Config.Ui.StrokeThickness
 end
 
--- Top (UI units, in the side-menu gui) of the drawer handle on the touch layout: under the tide card.
+-- Top (UI units, in the side-menu gui) of the drawer handle on the touch layout: under the tide card
+-- (follows the T56 card scale, so the handle/strip move down with the larger card).
 function Responsive.drawerTop(): number
 	return Responsive.goalPosition().Y.Offset + Responsive.goalSize().Y + R.Drawer.HandleGap
 end
