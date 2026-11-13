@@ -1076,6 +1076,34 @@
         "With the same Gain table, catch_pop, ui_click and pearl_collect sound at a similar level (checked by ear in Studio)."
       ],
       "status": "done"
+    },
+    {
+      "id": "T54",
+      "title": "Settings (gear) button with a Volume tab, and pearl_collect on every clam interaction",
+      "description": "Part 1: SETTINGS BUTTON AND VOLUME TAB.\n\nFirst read CLAUDE.md, src/client/Lib/Panel.luau (shared panel helper, tabs), src/client/Controllers/Hud.luau and the side menu in Config.SideMenu / Config.Panel, an existing simple panel such as GearPanel.luau for the pattern, src/shared/SoundLib.luau, src/client/Lib/Sound.luau, src/client/Controllers/Ambience.luau, and src/server/ProfileTemplate.luau with DataService. Keep the public API of SoundLib and Sound unchanged (only ADD functions).\n\n1) UI. Add a small round gear button (a gear glyph, no asset IDs: build it from text/Instances, e.g. the unicode gear in a circle, fallback text 'Set') in a corner of the HUD that does not overlap the existing HUD, TideCard or SideMenu (LayoutAudit must not report new overlaps; position and size go in Config, scaled by Responsive like the rest). Pressing it opens a Settings panel built on Lib/Panel with ONE tab for now, named 'Volume' (put the tab list in Config so more tabs can be added later). Close button, gamepad navigation and touch sizes must work like the other panels (GamepadNav). Play ui_click on press as the other buttons do.\n\n2) VOLUME TAB. Two sliders, each 0..100 percent with a live percent label, drag with mouse and touch:\n- 'Sound' (master): scales EVERY sound, including ambience.\n- 'Ambience': scales only ambient sounds, that is every sound whose name starts with 'ambience_' (use one helper SoundLib.isAmbient(name) with the prefix in Config.Sound.AmbientPrefix = 'ambience_').\nEffective level = Config.Sound.Master * masterSlider * (ambientSlider if the sound is ambient else 1) * the existing Gain / Volumes logic. Defaults: both sliders 100%. Add to SoundLib: setMasterVolume(v: number), setAmbienceVolume(v: number), getMasterVolume(), getAmbienceVolume(), values clamped 0..1 and applied immediately to sounds that are already playing (loops, ambience beds) and to every new sound. Ambience.luau and any other loop must pick the new level up live, and must not fight the slider (cross-fades keep working and multiply by the slider).\n\n3) PERSISTENCE. Save the two values per player on the server: add Settings = { Master = 1, Ambience = 1 } to ProfileTemplate (migration-safe: missing fields use defaults), a RemoteEvent 'SetVolume' (client to server, two numbers), validated with typeof/finite/range 0..1, rounded to 0.01 and rate-limited with the existing RateLimit helper (the slider fires at most once per release plus a throttled trailing update, never every frame). Send the saved values to the client through the existing State mechanism and apply them once when the state arrives. Numbers (sizes, throttle time, step) live in Config.\n\nPart 2: pearl_collect ON EVERY CLAM INTERACTION (the big clam at each player's raft/plot, where pool pearls pile up).\nToday pearl_collect is heard when entering the game and not when the player collects from the clam. Do NOT hook shell nodes on the flats (shell_node / Scoop / Lure prompts): that is a different thing and must stay silent.\nThe clam is the part named 'Clam' in each plot model; the server adds a ProximityPrompt (name from PROMPT_NAME in src/server/Services/CoveService.luau, HoldDuration 0, owner-only via CoveVisuals.applyPrompt) and runs collect(player) on Triggered. Read CoveService.luau (onClamTriggered, collect, setupClamPrompts), src/client/Controllers/CoveVisuals.luau (clam billboard and the prompt), CovePanel.luau and CatchFx.luau (delivery payload handlers).\n1) Find where pearl_collect is triggered at join (search src/ for 'pearl_collect', and for sounds played from state/accrue handlers, auto-collect or offline-earnings toasts, and anything that plays the first catalogue sound) and remove only that join-time playback. Preloading must never play audio audibly.\n2) Play Sound.play('pearl_collect') on the client once for every successful clam interaction by the plot owner: connect to the clam prompt's Triggered in CoveVisuals (the prompt is found on the Clam part and enabled locally for the owner only; connect once per prompt and disconnect with the plot entry's other connections), with a small client cooldown from Config so a rapid double press gives one sound. If the clam is empty (0 pending pearls) play nothing, using the same pending value the billboard shows. Prefer playing it as a positional sound at the clam (Sound.play with position = clam.Position) only if the existing positional path is cheap; otherwise a plain 2D sound is fine; write the choice in a comment.\n3) The automatic collection (AutoCollect stat) must stay silent: only the player's own prompt press plays the sound. catch_pop, deliver_chime and all other sound triggers are unchanged.",
+      "files": [
+        "src/client/Controllers/SettingsPanel.luau",
+        "src/client/Controllers/Hud.luau",
+        "src/client/Controllers/Ambience.luau",
+        "src/client/Main.client.luau",
+        "src/client/Lib/Sound.luau",
+        "src/shared/SoundLib.luau",
+        "src/shared/Config.luau",
+        "src/shared/Remotes.luau",
+        "src/server/ProfileTemplate.luau",
+        "src/server/Services/SettingsService.luau",
+        "src/client/Controllers/CoveVisuals.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; all numbers and strings that tune behaviour live in Config.",
+        "Public API of SoundLib and Sound is unchanged (only additions); every existing caller compiles and runs unmodified.",
+        "A gear button is visible in the HUD without new LayoutAudit overlaps; it opens a Settings panel with a single 'Volume' tab; the panel closes, works on touch and with gamepad.",
+        "The 'Sound' slider changes the level of all sounds, including ambience, immediately; the 'Ambience' slider changes only sounds whose name starts with 'ambience_'; both default to 100%.",
+        "Slider values are saved in the player profile through a validated, rate-limited SetVolume remote and restored on the next join; old profiles without Settings load with defaults.",
+        "pearl_collect is no longer heard when entering the game; it plays once for every player's own clam prompt press when pearls are pending, not for auto-collect, empty clam or shell nodes on the flats; catch_pop and all other sound triggers are unchanged.",
+        "The reviewer cannot hear audio: audible checks (slider feels right, pearl_collect timing) are human steps in Studio and must not block the review."
+      ],
+      "status": "done"
     }
   ]
 }
