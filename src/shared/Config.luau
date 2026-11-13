@@ -200,9 +200,8 @@ local Config = {
 		TargetLevel = 0.08, -- common RMS target (linear 0..1) used by Dev/SoundCalibrate to compute Gain
 		GainMin = 0.1, GainMax = 2, -- clamp for calibrated gains (AudioFader.Volume)
 		-- Non-exempt sounds play at Master * Gain[name] (1 when missing) * caller volume (1 when omitted).
-		-- Paste SoundCalibrate output here.
-		-- NOTE: NOT YET CALIBRATED. These are the old per-sound volumes as a starting point. To calibrate,
-		-- set Calibrate = true, Play in Studio, paste the printed table here and confirm by ear.
+		-- These values are the hand-set per-sound levels from before the mono mix, not measurements. Replace
+		-- the table with the one Dev/SoundCalibrate prints (Calibrate = true, Play in Studio), then confirm by ear.
 		Gain = {
 			catch_pop = 0.45, rare_reveal = 0.5, deliver_chime = 0.5, pearl_collect = 0.45, level_up = 0.5,
 			quest_claim = 0.5, tide_bell = 0.4, event_fanfare = 0.45, ability_whoosh = 0.35,
@@ -223,6 +222,7 @@ local Config = {
 		CalibrateMaxSeconds = 8, -- longest measured playback per sound
 		CalibrateFloor = 0.001, -- RMS samples below this (silent head/tail) are ignored
 		CalibrateGap = 0.2, -- seconds between measured sounds
+		CalibrateMonitorVolume = 0, -- AudioFader.Volume to the speakers while measuring; 0 = the player hears nothing
 	},
 
 	-- Ambience beds (GDD 11): one loop audible at a time, cross-faded; zone name toasts.
