@@ -1103,7 +1103,7 @@
         "pearl_collect is no longer heard when entering the game; it plays once for every player's own clam prompt press when pearls are pending, not for auto-collect, empty clam or shell nodes on the flats; catch_pop and all other sound triggers are unchanged.",
         "The reviewer cannot hear audio: audible checks (slider feels right, pearl_collect timing) are human steps in Studio and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
