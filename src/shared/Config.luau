@@ -193,9 +193,10 @@ local Config = {
 		GoalTopTouch = 4, -- top of the tide card on the touch layout (UI units, top-left, beside the centred pill)
 		-- Pull-out side-tab drawer (touch layout). UI units unless Px. HandleGap: gap under the tide card;
 		-- TrailPad: padding between the strip edge and the buttons (must be >= badge overhang + stroke = 9);
-		-- TextSize: fixed tab text size (not scaled); TweenTime: slide time in seconds; ZIndex: handle/strip.
+		-- TextSize: fixed tab text size (not scaled); TweenTime: slide time in seconds.
+		-- HandleSize: 60x74 units is about 36x44 px on a phone (UIScale 0.6), a comfortable thumb target.
 		Drawer = {
-			HandleSize = Vector2.new(48, 56), HandleGap = 8, HandleTextSize = 30,
+			HandleSize = Vector2.new(60, 74), HandleGap = 8, HandleTextSize = 30,
 			ArrowClosed = ">", ArrowOpen = "<",
 			ButtonSize = Vector2.new(150, 52), ButtonGap = 6, TrailPad = 10, TextSize = 24,
 			TweenTime = 0.18, SummaryBadgeOffset = Vector2.new(-4, 4),

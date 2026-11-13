@@ -145,8 +145,10 @@ function LayoutAudit.collect(forceVisible: { GuiObject }?): { string }
 	local lines: { string } = {}
 	local entries: { Entry } = {}
 	local forced: { [Instance]: boolean } = {}
-	for _, obj in forceVisible or {} do
-		forced[obj] = true
+	if forceVisible then
+		for _, obj in forceVisible do
+			forced[obj] = true
+		end
 	end
 	for _, inst in CollectionService:GetTagged(R.AuditTag) do
 		if inst:IsA("GuiObject") then
