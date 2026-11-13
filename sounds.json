@@ -1,38 +1,46 @@
 {
   "catch_pop": {
-    "note": "All four loaded and are under 0.6 s; 'bubble-pop-100784' (0.67 s) and 'cartoon bubble pop' (1.49 s) were left out for length.",
+    "note": "Roblox's own 'Roblox_UI_Cute_Pop' (15675055424) is 2.704 s long, which breaks the under-0.6 s rule, so I left it out. It may be worth a listen if trimming is an option.",
     "candidates": [
       {
         "id": "106984966606682",
         "title": "Cartoon Pop - Daily Sounds",
         "creator": "DailySoundsFX",
-        "duration": 0.16,
+        "duration": 0.158,
         "verified": true,
-        "why": "tiny synthesized cartoon pop made for playful UI and item spawns"
+        "why": "tiny playful cartoon pop made for item spawns and UI"
+      },
+      {
+        "id": "103127047792282",
+        "title": "UI bubbly_pop",
+        "creator": "WillShockwave",
+        "duration": 0.24,
+        "verified": true,
+        "why": "bubbly UI pop from a UI sound kit, should be soft"
       },
       {
         "id": "6586979979",
         "title": "cartoon_pop",
         "creator": "Schnogrind",
-        "duration": 0.19,
+        "duration": 0.191,
         "verified": true,
-        "why": "short clean cartoon pop"
+        "why": "short classic cartoon pop"
       },
       {
-        "id": "119697580657161",
-        "title": "Bubble Pop Hitsound",
-        "creator": "Randommiked",
-        "duration": 0.28,
+        "id": "17815909162",
+        "title": "pop one ui",
+        "creator": "treesonesdee",
+        "duration": 0.301,
         "verified": true,
-        "why": "bubble pop made as a hitsound, so it should hold up when played often"
+        "why": "UI pop, a different timbre option"
       },
       {
-        "id": "132948338000932",
-        "title": "bubble pop sound effect",
-        "creator": "Molly_Greenie",
-        "duration": 0.04,
+        "id": "140323850218372",
+        "title": "Pop Sound Effect",
+        "creator": "Siegegeddon",
+        "duration": 0.202,
         "verified": true,
-        "why": "very short bubble pop; may sound more like a click"
+        "why": "plain short pop, neutral option"
       }
     ]
   },
@@ -304,23 +312,31 @@
     ]
   },
   "ui_panel_open": {
-    "note": "The paper slide search mostly found long scrubbing sounds, so the book open is the only paper-style option.",
+    "note": "The two Roblox-made swipes are the best swish fits but run about 0.62 s, slightly over the 0.5 s spec; the other three are under 0.5 s but may read as clicks rather than swishes.",
     "candidates": [
       {
-        "id": "97861038165143",
-        "title": "ui-simple-menu-open",
-        "creator": "AmbientSorcery",
-        "duration": 0.12,
+        "id": "15675037413",
+        "title": "Roblox_UI_Paper_Swipe",
+        "creator": "Roblox",
+        "duration": 0.617,
         "verified": true,
-        "why": "described as a simple UI menu open"
+        "why": "official Roblox paper-swipe UI swish, matches 'paper slide' brief"
       },
       {
-        "id": "128772614880834",
-        "title": "sfx_whoosh_hi_short01",
-        "creator": "Jplay5x5",
-        "duration": 0.24,
+        "id": "10128766965",
+        "title": "RBLX UI Swipe (SFX)",
+        "creator": "Roblox",
+        "duration": 0.62,
         "verified": true,
-        "why": "light high whoosh"
+        "why": "official Roblox UI swipe one-shot"
+      },
+      {
+        "id": "115593451988265",
+        "title": "UI bubbly_open",
+        "creator": "WillShockwave",
+        "duration": 0.36,
+        "verified": true,
+        "why": "short CoreKit-style UI open, under 0.5 s"
       },
       {
         "id": "78897892629188",
@@ -328,23 +344,15 @@
         "creator": "mdsbrnmsb",
         "duration": 0.2,
         "verified": true,
-        "why": "UI menu open"
+        "why": "very short menu-open one-shot"
       },
       {
-        "id": "127861828498052",
-        "title": "sfx_whoosh_hi_short05",
-        "creator": "FooledPulse",
-        "duration": 0.28,
+        "id": "97861038165143",
+        "title": "ui-simple-menu-open",
+        "creator": "AmbientSorcery",
+        "duration": 0.116,
         "verified": true,
-        "why": "variant of a short high whoosh"
-      },
-      {
-        "id": "93112725210775",
-        "title": "BookPaperback_openB",
-        "creator": "Osmel8311",
-        "duration": 0.48,
-        "verified": true,
-        "why": "paper-like open"
+        "why": "tiny simple menu-open tick, lightest option"
       }
     ]
   },

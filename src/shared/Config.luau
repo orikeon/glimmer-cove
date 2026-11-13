@@ -203,9 +203,19 @@ local Config = {
 		-- These values are the hand-set per-sound levels from before the mono mix, not measurements. Replace
 		-- the table with the one Dev/SoundCalibrate prints (Calibrate = true, Play in Studio), then confirm by ear.
 		Gain = {
-			catch_pop = 0.45, rare_reveal = 0.5, deliver_chime = 0.5, pearl_collect = 0.45, level_up = 0.5,
-			quest_claim = 0.5, tide_bell = 0.4, event_fanfare = 0.45, ability_whoosh = 0.35,
-			ui_click = 0.4, ui_panel_open = 0.3, ui_confirm = 0.5, ui_error = 0.35,
+			catch_pop = 1.14, -- rms 0.0701
+			rare_reveal = 2.00, -- rms 0.0256
+			deliver_chime = 0.75, -- rms 0.1068
+			pearl_collect = 0.77, -- rms 0.1036
+			level_up = 0.56, -- rms 0.1435
+			quest_claim = 1.52, -- rms 0.0525
+			tide_bell = 2.00, -- rms 0.0353
+			event_fanfare = 1.00, -- rms 0.0798
+			ability_whoosh = 1.49, -- rms 0.0536
+			ui_click = 2.00, -- rms 0.0064
+			ui_panel_open = 1.24, -- rms 0.0646
+			ui_confirm = 2.00, -- rms 0.0240
+			ui_error = 1.91, -- rms 0.0419
 		} :: { [string]: number },
 		-- Exempt sounds are not levelled: they keep their own volume (Volumes, caller value or SfxVolume) * Master.
 		Exempt = { "lure_chime", "ambience_shore", "ambience_night", "ambience_underwater" } :: { string },
@@ -217,7 +227,7 @@ local Config = {
 		} :: { string },
 		-- Studio-only calibration (src/client/Dev/SoundCalibrate.client.luau); also enabled by the
 		-- Workspace attribute "SoundCalibrate" = true.
-		Calibrate = false,
+		Calibrate = true,
 		CalibrateStartDelay = 3, -- seconds after join before measuring starts
 		CalibrateMaxSeconds = 8, -- longest measured playback per sound
 		CalibrateFloor = 0.001, -- RMS samples below this (silent head/tail) are ignored

@@ -4,14 +4,15 @@ Listen to each candidate (open the link, or Studio -> Toolbox -> Audio -> search
 
 ## catch_pop
 _one-shot, under 0.6 s, soft bright pop when a Glim is caught; played very often, must not be harsh_  
-All four loaded and are under 0.6 s; 'bubble-pop-100784' (0.67 s) and 'cartoon bubble pop' (1.49 s) were left out for length.
+Roblox's own 'Roblox_UI_Cute_Pop' (15675055424) is 2.704 s long, which breaks the under-0.6 s rule, so I left it out. It may be worth a listen if trimming is an option.
 
 | # | title | creator | sec | loads | link |
 |---|---|---|---|---|---|
-| 1 | Cartoon Pop - Daily Sounds | DailySoundsFX | 0.16 | yes | https://create.roblox.com/store/asset/106984966606682 |
-| 2 | cartoon_pop | Schnogrind | 0.19 | yes | https://create.roblox.com/store/asset/6586979979 |
-| 3 | Bubble Pop Hitsound | Randommiked | 0.28 | yes | https://create.roblox.com/store/asset/119697580657161 |
-| 4 | bubble pop sound effect | Molly_Greenie | 0.04 | yes | https://create.roblox.com/store/asset/132948338000932 |
+| 1 | Cartoon Pop - Daily Sounds | DailySoundsFX | 0.158 | yes | https://create.roblox.com/store/asset/106984966606682 |
+| 2 | UI bubbly_pop | WillShockwave | 0.24 | yes | https://create.roblox.com/store/asset/103127047792282 |
+| 3 | cartoon_pop | Schnogrind | 0.191 | yes | https://create.roblox.com/store/asset/6586979979 |
+| 4 | pop one ui | treesonesdee | 0.301 | yes | https://create.roblox.com/store/asset/17815909162 |
+| 5 | Pop Sound Effect | Siegegeddon | 0.202 | yes | https://create.roblox.com/store/asset/140323850218372 |
 
 ## rare_reveal
 _one-shot, 1 to 2 s, rising sparkle chime for a Rare or better catch and for new journal entries_  
@@ -93,15 +94,15 @@ None are confirmed soft or under 0.3 s apart from the 0.12 s one. The 0.06 s and
 
 ## ui_panel_open
 _one-shot, under 0.5 s, light swish when a panel opens (played by Ui.setOpenPanel)_  
-The paper slide search mostly found long scrubbing sounds, so the book open is the only paper-style option.
+The two Roblox-made swipes are the best swish fits but run about 0.62 s, slightly over the 0.5 s spec; the other three are under 0.5 s but may read as clicks rather than swishes.
 
 | # | title | creator | sec | loads | link |
 |---|---|---|---|---|---|
-| 1 | ui-simple-menu-open | AmbientSorcery | 0.12 | yes | https://create.roblox.com/store/asset/97861038165143 |
-| 2 | sfx_whoosh_hi_short01 | Jplay5x5 | 0.24 | yes | https://create.roblox.com/store/asset/128772614880834 |
-| 3 | ui_menu_open | mdsbrnmsb | 0.2 | yes | https://create.roblox.com/store/asset/78897892629188 |
-| 4 | sfx_whoosh_hi_short05 | FooledPulse | 0.28 | yes | https://create.roblox.com/store/asset/127861828498052 |
-| 5 | BookPaperback_openB | Osmel8311 | 0.48 | yes | https://create.roblox.com/store/asset/93112725210775 |
+| 1 | Roblox_UI_Paper_Swipe | Roblox | 0.617 | yes | https://create.roblox.com/store/asset/15675037413 |
+| 2 | RBLX UI Swipe (SFX) | Roblox | 0.62 | yes | https://create.roblox.com/store/asset/10128766965 |
+| 3 | UI bubbly_open | WillShockwave | 0.36 | yes | https://create.roblox.com/store/asset/115593451988265 |
+| 4 | ui_menu_open | mdsbrnmsb | 0.2 | yes | https://create.roblox.com/store/asset/78897892629188 |
+| 5 | ui-simple-menu-open | AmbientSorcery | 0.116 | yes | https://create.roblox.com/store/asset/97861038165143 |
 
 ## ui_confirm
 _one-shot, under 1 s, positive confirm for upgrades, purchases and equips_  

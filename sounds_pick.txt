@@ -1,14 +1,14 @@
 # name=ID. The FIRST candidate is pre-filled as a guess. Change it after listening, delete a line to skip the sound.
 # Apply with: python tools/set_ids.py sounds_pick.txt
-catch_pop=132948338000932
-rare_reveal=4612374495
+catch_pop=103127047792282
+rare_reveal=4612374393
 deliver_chime=103516326607012
 pearl_collect=4612375233
-tide_bell=10626819375141
+tide_bell=106268193751411
 event_fanfare=128460880879263
 level_up=105193542038988
-ui_click=87437544236708
-ui_panel_open=97861038165143
+ui_click=139719503904449
+ui_panel_open=115593451988265
 ui_confirm=138121518391022
 ui_error=87519554692663
 quest_claim=119804136935260
