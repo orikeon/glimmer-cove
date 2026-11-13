@@ -78,7 +78,9 @@ local function layout()
 		return
 	end
 	b.AnchorPoint = Vector2.new(1, 1)
-	if Responsive.isTouch() then
+	-- Phone layout (touch device, phone-sized viewport, mouse or not): above the jump zone with StackGapPx,
+	-- measured from the safe-area bottom-right of this gui, so it never covers the jump button.
+	if Responsive.phoneLayout() then
 		local scale = Responsive.scale()
 		local side = Responsive.toolButtonPx() / scale
 		local right = R.ToolEdgePx / scale
@@ -114,7 +116,7 @@ local function refresh()
 		b.AutoButtonColor = false
 	else
 		local name = row.Name or ""
-		b.Text = if Responsive.isTouch() then name else B.DesktopPrefix .. name
+		b.Text = if Responsive.phoneLayout() then name else B.DesktopPrefix .. name
 		b.BackgroundColor3 = B.ReadyColor
 		b.AutoButtonColor = true
 	end

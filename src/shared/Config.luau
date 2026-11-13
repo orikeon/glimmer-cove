@@ -180,10 +180,45 @@ local Config = {
 		ThumbZoneTopFrac = 0.55, -- fraction of the ScreenGui height below which the left thumbstick zone starts
 		AuditEnabled = true, AuditTag = "LayoutBlock", AuditDelay = 0.5,
 		OverlapTolerancePx = 2, -- px of intersection ignored per axis by the layout audit
-		ThumbZoneWidthPx = 320, -- width of the left thumbstick zone (px) used by the layout audit
+		ThumbZoneWidthPx = 320, -- legacy (unused since T55): the audit's thumbstick zone is ThumbSidePx x ThumbZoneHeightPx
 		SideButtonMaxUnits = Vector2.new(180, 90), -- UISizeConstraint cap for side-menu buttons (UI units)
 		SideButtonMinUnits = Vector2.new(80, 32), -- UISizeConstraint floor for side-menu buttons (UI units)
 		HintMaxDesktop = Vector2.new(520, 56), -- UISizeConstraint cap for the bottom hint bars on desktop (stops before the side column)
+		-- T55 phone layout. A device with TouchEnabled whose shortest viewport side (UI points) is at most
+		-- PhoneLayoutMaxShortPx uses the touch/phone layout, mouse or not (Studio emulator == real phone).
+		-- Desktop windows without touch always keep the desktop layout.
+		PhoneLayoutMaxShortPx = 1024,
+		ThumbZoneHeightPx = 160, -- height of the bottom-left thumbstick zone (px, width ThumbSidePx), above the safe bottom
+		BarWidthTouch = 340, -- bucket/XP bar width on the touch layout (UI units) so chips fit beside it between the corners
+		GoalTopTouch = 4, -- top of the tide card on the touch layout (UI units, top-left, beside the centred pill)
+		-- Pull-out side-tab drawer (touch layout). UI units unless Px. HandleGap: gap under the tide card;
+		-- TrailPad: padding between the strip edge and the buttons (must be >= badge overhang + stroke = 9);
+		-- TextSize: fixed tab text size (not scaled); TweenTime: slide time in seconds; ZIndex: handle/strip.
+		Drawer = {
+			HandleSize = Vector2.new(48, 56), HandleGap = 8, HandleTextSize = 30,
+			ArrowClosed = ">", ArrowOpen = "<",
+			ButtonSize = Vector2.new(150, 52), ButtonGap = 6, TrailPad = 10, TextSize = 24,
+			TweenTime = 0.18, SummaryBadgeOffset = Vector2.new(-4, 4),
+		},
+		-- Studio-only Dev/LayoutProbe: cycles fake viewports (UI points) and prints LayoutAudit results.
+		-- Insets: device safe area in px; TopbarPx: Roblox top-left button area width and top bar height on
+		-- touch. Settle: seconds to wait after each change before auditing.
+		Probe = false,
+		ProbeStartDelay = 5, ProbeSettle = 1,
+		ProbeTopbarPx = Vector2.new(140, 58),
+		ProbeSizes = {
+			{ Name = "iPhone 11", Size = Vector2.new(896, 414), Touch = true,
+				Insets = { left = 48, top = 0, right = 48, bottom = 21 } },
+			{ Name = "iPhone SE", Size = Vector2.new(667, 375), Touch = true,
+				Insets = { left = 0, top = 0, right = 0, bottom = 0 } },
+			{ Name = "Android 20:9", Size = Vector2.new(915, 412), Touch = true,
+				Insets = { left = 32, top = 0, right = 0, bottom = 0 } },
+			{ Name = "Desktop 720p", Size = Vector2.new(1280, 720), Touch = false,
+				Insets = { left = 0, top = 0, right = 0, bottom = 0 } },
+			{ Name = "Desktop 1080p", Size = Vector2.new(1920, 1080), Touch = false,
+				Insets = { left = 0, top = 0, right = 0, bottom = 0 } },
+		} :: { { Name: string, Size: Vector2, Touch: boolean,
+			Insets: { left: number, top: number, right: number, bottom: number } } },
 	},
 
 	Sound = {

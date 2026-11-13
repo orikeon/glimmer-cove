@@ -82,7 +82,12 @@ local function onBack(_: string, state: Enum.UserInputState, _: InputObject): En
 		return Enum.ContextActionResult.Pass
 	end
 	if Ui.openPanelName() == "" then
-		-- No panel open: let ButtonB reach the default controls (jump etc.).
+		-- No panel open: ButtonB closes an open phone drawer, otherwise reaches the default controls (jump etc.).
+		if Ui.sideDrawerOpen() then
+			Ui.closeSideDrawer()
+			GuiService.SelectedObject = nil
+			return Enum.ContextActionResult.Sink
+		end
 		return Enum.ContextActionResult.Pass
 	end
 	Panel.closeAll()
@@ -98,6 +103,8 @@ local function onSideMenu(_: string, state: Enum.UserInputState, _: InputObject)
 	if button == nil then
 		return Enum.ContextActionResult.Pass
 	end
+	-- Phone layout: the tabs live in the pull-out drawer; open it so the button is visible and selectable.
+	Ui.openSideDrawer()
 	GuiService.SelectedObject = button
 	return Enum.ContextActionResult.Sink
 end

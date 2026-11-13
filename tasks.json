@@ -1130,6 +1130,25 @@
         "The reviewer cannot see the screen: final visual confirmation on the real iPhone 11 is a human step and must not block the review."
       ],
       "status": "pending"
+    },
+    {
+      "id": "T56",
+      "title": "Phone HUD: tide timer x2 and buttons +20%",
+      "description": "UI sizing tweak on the phone layout (verified on a real iPhone 11, landscape: the layout from T55 works, but the text is too small).\n\nRead CLAUDE.md, src/client/Controllers/Hud.luau (the 'TideCard' frame with the Tide, Spring and Lighthouse labels and the tide bar, around line 184, and how it is sized/positioned through Responsive and Config.Hud), src/client/Lib/Responsive.luau, src/client/Lib/Panel.luau (the side-tab drawer from T55) and the Config sections Hud, SideMenu, Responsive.\n\n1) TIDE TIMER ×2. Make the tide card twice as large on the phone layout: width, height, text sizes, bar height and padding all ×2 through ONE Config number (Config.Hud.TideCardScalePhone = 2) applied in the Hud layout, not by editing every size by hand. Desktop layout keeps today's size. After scaling, the card must still fit between the Roblox top-left buttons and the drawer handle/strip and must not overlap the pill, the goal card or the drawer (re-run LayoutAudit on 896x414, 667x375 and 915x412); if it does not fit, move the drawer handle/strip down by the needed amount (Config) rather than shrinking the card below ×1.6, and write the final factor in a comment.\n\n2) BUTTONS +20%. On the phone layout make the side-tab buttons, the drawer handle (arrow) and the HUD chips (Level, Home) 20% larger: sizes, gaps, corner radii and text sizes through ONE Config number (Config.Responsive.PhoneButtonScale = 1.2). The ability (Dash) button and the gear stay as they are unless they would overlap a larger neighbour. The drawer strip height cap must still keep it out of the thumbstick zone (it scrolls when the buttons no longer fit).\n\nDo not change desktop sizes, gameplay or sounds.",
+      "files": [
+        "src/client/Controllers/Hud.luau",
+        "src/client/Lib/Responsive.luau",
+        "src/client/Lib/Panel.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; scale factors live in Config (TideCardScalePhone, PhoneButtonScale).",
+        "On the phone layout the tide card is twice as large (all of its text, bar and padding), driven by one Config number; the desktop layout is unchanged.",
+        "On the phone layout the side-tab buttons, drawer handle, Level and Home chips are 20% larger, driven by one Config number; the drawer still scrolls and stays out of the thumbstick zone.",
+        "LayoutAudit reports no overlaps for 896x414, 667x375 and 915x412 touch viewports and for 1280x720 and 1920x1080 desktop.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the screen: final visual confirmation on the real iPhone is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }

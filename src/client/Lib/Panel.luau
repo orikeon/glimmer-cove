@@ -395,6 +395,8 @@ function Panel.sideButton(name: string, text: string, order: number, panel: Pane
 	button.Activated:Connect(function()
 		Sound.play("ui_click")
 		Ui.pop(button)
+		-- Choosing a tab closes the phone drawer (no-op on desktop), whether it opens or closes the panel.
+		Ui.closeSideDrawer()
 		panel.toggle()
 	end)
 	return button

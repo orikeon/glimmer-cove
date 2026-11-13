@@ -1,8 +1,11 @@
 --!strict
--- Studio-only layout audit: warns when tagged HUD blocks overlap each other or cover the
--- thumbstick / jump zones on touch (use Studio device emulation). All numbers live in Config.Responsive.
+-- Studio-only layout audit: warns when tagged HUD blocks overlap each other or, on the touch/phone layout,
+-- cover the thumbstick zone (ThumbSidePx x ThumbZoneHeightPx, bottom-left), the jump zone
+-- (ThumbSidePx x JumpZonePx, bottom-right) or the Roblox top-left buttons. Zones are measured from the
+-- device safe-area edges. All numbers live in Config.Responsive.
+-- collect() returns the findings as lines (used by Dev/LayoutProbe); with a Responsive override active
+-- (fake viewport) rects are computed in that fake viewport instead of the real window.
 local CollectionService = game:GetService("CollectionService")
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -35,9 +38,50 @@ local function warnOnce(message: string)
 	warn(message)
 end
 
+local function hasSizeConstraints(obj: GuiObject): boolean
+	return obj:FindFirstChildOfClass("UISizeConstraint") ~= nil
+		or obj:FindFirstChildOfClass("UIAspectRatioConstraint") ~= nil
+		or obj.AutomaticSize ~= Enum.AutomaticSize.None
+end
+
+-- Viewport-px rect of `obj`. Real screen: AbsolutePosition shifted into viewport space. Override (fake
+-- viewport): direct children of a ScreenGui are placed analytically from Position/AnchorPoint/Size in the
+-- fake gui area (offsets scale with the UIScale, scale terms with the gui size); nested objects keep their
+-- real offset from their parent, which only depends on UI units and the (shared) UIScale.
+local function viewportRect(obj: GuiObject, screenGui: ScreenGui): Rect
+	local size = obj.AbsoluteSize
+	if not Responsive.overrideActive() then
+		local pos = Responsive.absToViewport(obj.AbsolutePosition)
+		return { min = pos, max = pos + size }
+	end
+	local parent = obj.Parent
+	if parent == screenGui then
+		local s = Responsive.scale()
+		local origin = Responsive.guiOriginPx(screenGui)
+		local area = Responsive.guiSizePx(screenGui)
+		if not hasSizeConstraints(obj) then
+			local sz = obj.Size
+			size = Vector2.new(sz.X.Scale * area.X + sz.X.Offset * s, sz.Y.Scale * area.Y + sz.Y.Offset * s)
+		end
+		local p = obj.Position
+		local pos = origin
+			+ Vector2.new(p.X.Scale * area.X + p.X.Offset * s, p.Y.Scale * area.Y + p.Y.Offset * s)
+			- obj.AnchorPoint * size
+		return { min = pos, max = pos + size }
+	end
+	if parent and parent:IsA("GuiObject") then
+		local base = viewportRect(parent, screenGui)
+		local pos = base.min + (obj.AbsolutePosition - parent.AbsolutePosition)
+		return { min = pos, max = pos + size }
+	end
+	local pos = Responsive.absToViewport(obj.AbsolutePosition)
+	return { min = pos, max = pos + size }
+end
+
 -- Returns the rect of a visible, tagged object inside an enabled ScreenGui, or nil.
-local function rectOf(obj: GuiObject): Rect?
-	if not obj.Visible then
+-- `force`: audit the object even while it is hidden itself (its ancestors must still be visible).
+local function rectOf(obj: GuiObject, force: boolean?): Rect?
+	if not obj.Visible and not force then
 		return nil
 	end
 	local screenGui = obj:FindFirstAncestorWhichIsA("ScreenGui")
@@ -52,18 +96,11 @@ local function rectOf(obj: GuiObject): Rect?
 		end
 		parent = parent.Parent
 	end
-	local pos = obj.AbsolutePosition
 	local size = obj.AbsoluteSize
 	if size.X <= 0 or size.Y <= 0 then
 		return nil
 	end
-	-- NOTE: AbsolutePosition is compared as-is; only guis that ignore the inset are shifted by it
-	-- so that all rects share the viewport's pixel space.
-	if screenGui.IgnoreGuiInset then
-		local topLeft = GuiService:GetGuiInset()
-		pos += Vector2.new(topLeft.X, topLeft.Y)
-	end
-	return { min = pos, max = pos + size }
+	return viewportRect(obj, screenGui)
 end
 
 local function intersects(a: Rect, b: Rect, tolerance: number): boolean
@@ -72,20 +109,48 @@ local function intersects(a: Rect, b: Rect, tolerance: number): boolean
 	return ox > tolerance and oy > tolerance
 end
 
-function LayoutAudit.audit()
-	if not enabled() then
-		return
+-- Touch/phone-layout control zones in viewport px (empty on the desktop layout).
+function LayoutAudit.zones(): { { name: string, rect: Rect } }
+	if not Responsive.phoneLayout() then
+		return {}
 	end
 	local vp = Responsive.viewport()
-	if seenViewport ~= vp then
-		seenViewport = vp
-		table.clear(seen)
+	local insets = Responsive.safeInsets()
+	local zones = {
+		{
+			name = "thumbstick",
+			rect = {
+				min = Vector2.new(0, Responsive.thumbZoneTopPx()),
+				max = Vector2.new(insets.left + R.ThumbSidePx, vp.Y),
+			},
+		},
+		{
+			name = "jump",
+			rect = {
+				min = Vector2.new(vp.X - insets.right - R.ThumbSidePx, vp.Y - insets.bottom - R.JumpZonePx),
+				max = vp,
+			},
+		},
+	}
+	local topbar = Responsive.topbarArea()
+	if topbar.X > 0 and topbar.Y > 0 then
+		table.insert(zones, { name = "Roblox top-left buttons", rect = { min = Vector2.zero, max = topbar } })
 	end
+	return zones
+end
 
+-- All findings for the current layout, one line each (no de-duplication, no warn).
+-- `forceVisible`: tagged objects to audit even while hidden (e.g. a locked ability button in the probe).
+function LayoutAudit.collect(forceVisible: { GuiObject }?): { string }
+	local lines: { string } = {}
 	local entries: { Entry } = {}
+	local forced: { [Instance]: boolean } = {}
+	for _, obj in forceVisible or {} do
+		forced[obj] = true
+	end
 	for _, inst in CollectionService:GetTagged(R.AuditTag) do
 		if inst:IsA("GuiObject") then
-			local rect = rectOf(inst)
+			local rect = rectOf(inst, forced[inst])
 			if rect then
 				table.insert(entries, { obj = inst, rect = rect })
 			end
@@ -101,27 +166,36 @@ function LayoutAudit.audit()
 				and not a.obj:IsAncestorOf(b.obj)
 				and not b.obj:IsAncestorOf(a.obj)
 			then
-				warnOnce(string.format("[LayoutAudit] %s overlaps %s", a.obj:GetFullName(), b.obj:GetFullName()))
+				table.insert(lines, string.format("[LayoutAudit] %s overlaps %s", a.obj:GetFullName(), b.obj:GetFullName()))
 			end
 		end
 	end
 
-	local zones: { { name: string, rect: Rect } } = if not Responsive.isTouch() then {} else {
-		{
-			name = "thumbstick",
-			rect = { min = Vector2.new(0, R.ThumbZoneTopFrac * vp.Y), max = Vector2.new(R.ThumbZoneWidthPx, vp.Y) },
-		},
-		{
-			name = "jump",
-			rect = { min = Vector2.new(vp.X - R.ThumbSidePx, vp.Y - R.JumpZonePx), max = vp },
-		},
-	}
+	local zones = LayoutAudit.zones()
 	for _, entry in entries do
 		for _, zone in zones do
 			if intersects(entry.rect, zone.rect, 0) then
-				warnOnce(string.format("[LayoutAudit] %s covers the %s zone", entry.obj:GetFullName(), zone.name))
+				table.insert(
+					lines,
+					string.format("[LayoutAudit] %s covers the %s zone", entry.obj:GetFullName(), zone.name)
+				)
 			end
 		end
+	end
+	return lines
+end
+
+function LayoutAudit.audit()
+	if not enabled() then
+		return
+	end
+	local vp = Responsive.viewport()
+	if seenViewport ~= vp then
+		seenViewport = vp
+		table.clear(seen)
+	end
+	for _, line in LayoutAudit.collect() do
+		warnOnce(line)
 	end
 end
 
@@ -133,7 +207,10 @@ local function schedule()
 	pending = true
 	task.delay(R.AuditDelay, function()
 		pending = false
-		LayoutAudit.audit()
+		-- The probe prints its own results while it fakes viewports.
+		if not Responsive.overrideActive() then
+			LayoutAudit.audit()
+		end
 	end)
 end
 

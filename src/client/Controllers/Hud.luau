@@ -138,12 +138,15 @@ local function layout()
 
 	layoutCard()
 
+	-- Bars at the bottom centre (narrower on the touch layout); Level / Home chips beside them, between the
+	-- thumbstick and jump corners (Responsive.narrow lifts the stack only when that row does not fit).
 	local barBottom = Responsive.barBottom()
+	local barSize = Responsive.barSize()
 	bucketBar.back.Position = UDim2.new(0.5, 0, 1, -barBottom)
-	bucketBar.back.Size = UDim2.fromOffset(H.BarSize.X, H.BarSize.Y)
+	bucketBar.back.Size = UDim2.fromOffset(barSize.X, barSize.Y)
 
-	xpBar.back.Position = UDim2.new(0.5, 0, 1, -(barBottom + H.BarSize.Y + H.XpBarGap))
-	xpBar.back.Size = UDim2.fromOffset(H.BarSize.X, H.XpBarHeight)
+	xpBar.back.Position = UDim2.new(0.5, 0, 1, -(barBottom + barSize.Y + H.XpBarGap))
+	xpBar.back.Size = UDim2.fromOffset(barSize.X, H.XpBarHeight)
 
 	levelChip.Position = Responsive.sideChipPosition(-1, H.LevelChipSize, H.ChipGap, H.ChipNarrowAbove)
 	levelChip.Size = UDim2.fromOffset(H.LevelChipSize.X, H.LevelChipSize.Y)
@@ -152,7 +155,7 @@ local function layout()
 	homeChip.Size = UDim2.fromOffset(H.HomeChipSize.X, H.HomeChipSize.Y)
 
 	-- Top-right corner: clear of the centred pill/banner/toasts, the top-left tide card and the left side menu.
-	local touch = Responsive.isTouch()
+	local touch = Responsive.phoneLayout()
 	local gearSize = if touch then SET.ButtonSizeTouch else SET.ButtonSize
 	local gearMargin = if touch then SET.ButtonMarginTouch else SET.ButtonMargin
 	local gearTop = if touch then SET.ButtonTopTouch else SET.ButtonTop

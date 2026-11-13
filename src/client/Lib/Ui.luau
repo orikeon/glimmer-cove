@@ -141,7 +141,12 @@ function Ui.tween(inst: Instance, time: number, props: { [string]: any }, style:
 	return tween
 end
 
-function Ui.pop(inst: GuiObject)
+-- Set by the side-menu section below (a side tab hidden in the closed phone drawer redirects to the handle).
+local attentionRedirect: ((GuiObject) -> GuiObject)? = nil
+
+function Ui.pop(target: GuiObject)
+	local redirect = attentionRedirect
+	local inst = if redirect then redirect(target) else target
 	local scale = inst:FindFirstChildOfClass("UIScale")
 	if scale == nil then
 		scale = Instance.new("UIScale")
@@ -156,15 +161,33 @@ function Ui.pop(inst: GuiObject)
 	end)
 end
 
--- Side menu (shared by RebirthUi, LogUi, DailyUi) ------------------------------------------
+-- Side menu (side tabs) ----------------------------------------------------------------------
+-- Desktop: a vertical column of buttons centred on the left edge (unchanged).
+-- Touch/phone layout (Responsive.isTouch): a pull-out drawer. A small arrow handle sits on the left edge
+-- under the tide card; pressing it slides out a vertical strip (ScrollingFrame) holding every tab in
+-- SideOrder. The strip stops above the thumbstick zone and scrolls when the tabs do not fit. Choosing a tab,
+-- opening any panel or pressing the handle again closes it. The tab container is always
+-- PlayerGui.SideMenu.Buttons (Frame on desktop, ScrollingFrame on touch), so lookups by path keep working.
 
 local SIDE = Config.SideMenu
+local DRAWER = Config.Responsive.Drawer
 local SIDE_SCREEN = "SideMenu"
+local BUTTONS = "Buttons"
+local HANDLE = "DrawerHandle"
+local SUMMARY = "SummaryBadge"
 local OPEN_ATTR = "OpenPanel"
-local rowHookRegistered = false
+local PHONE_ATTR = "PhoneLayout"
+
+local sideHookRegistered = false
+local drawerOpen = false
+local drawerGen = 0
+local sideButtons: { [GuiObject]: boolean } = {}
+local sideBadges: { [TextLabel]: boolean } = {}
+local handleButton: TextButton? = nil
+local summaryBadge: TextLabel? = nil
 
 local function sideButtonSize(): Vector2
-	return if Responsive.isTouch() then Config.Responsive.SideButtonTouch else SIDE.ButtonSize
+	return if Responsive.isTouch() then DRAWER.ButtonSize else SIDE.ButtonSize
 end
 
 local function sideScreen(): ScreenGui
@@ -182,56 +205,277 @@ local function sideRowLeft(): number
 	return SIDE.X + Config.Ui.StrokeThickness + popOverhang
 end
 
--- Lays the side row out for the current input mode. The ScreenGui applies the device safe area
--- (Responsive.attach), and sideRowLeft() keeps the stroke and pop overhang inside it too.
--- Re-applied on viewport changes so a desktop/touch switch never leaves a stale layout.
-local function applySideRowLayout(frame: Frame, layout: UIListLayout)
-	if Responsive.isTouch() then
-		frame.AnchorPoint = Vector2.new(0, 0)
-		frame.Position = UDim2.fromOffset(sideRowLeft(), Responsive.sideRowTop())
-		frame.Size = UDim2.fromOffset(0, Config.Responsive.SideButtonTouch.Y)
-		frame.AutomaticSize = Enum.AutomaticSize.X
-		layout.FillDirection = Enum.FillDirection.Horizontal
-		layout.VerticalAlignment = Enum.VerticalAlignment.Top
-		layout.Padding = UDim.new(0, Config.Responsive.SideRowSpacingTouch)
-	else
-		frame.AnchorPoint = Vector2.new(0, 0.5)
-		frame.Position = UDim2.new(0, sideRowLeft(), 0.5, 0)
-		frame.Size = UDim2.fromOffset(sideButtonSize().X, 0)
-		frame.AutomaticSize = Enum.AutomaticSize.Y
-		layout.FillDirection = Enum.FillDirection.Vertical
-		layout.Padding = UDim.new(0, SIDE.Gap)
+local function stripWidth(): number
+	return DRAWER.TrailPad * 2 + DRAWER.ButtonSize.X + Config.Panel.ScrollBarThickness
+end
+
+local function sideCount(container: Instance): number
+	local n = 0
+	for button in sideButtons do
+		if button.Parent == container then
+			n += 1
+		end
 	end
+	return n
+end
+
+local function contentHeight(count: number): number
+	if count <= 0 then
+		return DRAWER.TrailPad * 2
+	end
+	return DRAWER.TrailPad * 2 + count * DRAWER.ButtonSize.Y + (count - 1) * DRAWER.ButtonGap
+end
+
+local function currentContainer(screen: ScreenGui): GuiObject?
+	local existing = screen:FindFirstChild(BUTTONS)
+	return if existing and existing:IsA("GuiObject") then existing else nil
+end
+
+local function makeContainer(phone: boolean): GuiObject
+	local container: GuiObject
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.FillDirection = Enum.FillDirection.Vertical
+	if phone then
+		local strip = Instance.new("ScrollingFrame")
+		strip.BackgroundColor3 = Ui.colors.Panel
+		strip.BackgroundTransparency = Ui.colors.PanelTransparency
+		strip.ScrollingDirection = Enum.ScrollingDirection.Y
+		strip.ScrollBarThickness = Config.Panel.ScrollBarThickness
+		strip.ScrollBarImageColor3 = Ui.colors.Accent
+		strip.CanvasSize = UDim2.new()
+		strip.Visible = false
+		Ui.corner(strip)
+		local padding = Instance.new("UIPadding")
+		padding.PaddingLeft = UDim.new(0, DRAWER.TrailPad)
+		padding.PaddingTop = UDim.new(0, DRAWER.TrailPad)
+		padding.PaddingBottom = UDim.new(0, DRAWER.TrailPad)
+		padding.PaddingRight = UDim.new(0, DRAWER.TrailPad + Config.Panel.ScrollBarThickness)
+		padding.Parent = strip
+		layout.Padding = UDim.new(0, DRAWER.ButtonGap)
+		container = strip
+	else
+		local frame = Instance.new("Frame")
+		frame.BackgroundTransparency = 1
+		container = frame
+	end
+	container.Name = BUTTONS
+	container.BorderSizePixel = 0
+	container:SetAttribute(PHONE_ATTR, phone)
+	layout.Parent = container
+	return container
+end
+
+-- Returns the tab container for the current layout, swapping Frame <-> ScrollingFrame on a mode change
+-- (buttons and their badges move along).
+local function ensureContainer(screen: ScreenGui): GuiObject
+	local phone = Responsive.isTouch()
+	local existing = currentContainer(screen)
+	if existing and existing:GetAttribute(PHONE_ATTR) == phone then
+		return existing
+	end
+	local container = makeContainer(phone)
+	if existing then
+		for button in sideButtons do
+			if button.Parent == existing then
+				button.Parent = container
+			end
+		end
+		existing:Destroy()
+	end
+	container.Parent = screen
+	Responsive.track(container)
+	return container
+end
+
+local function summaryTotal(): number
+	local total = 0
+	for badge in sideBadges do
+		local button = badge.Parent
+		if badge.Visible and button ~= nil and button:IsA("GuiObject") and sideButtons[button] then
+			total += tonumber(badge.Text) or 1
+		end
+	end
+	return total
+end
+
+local function refreshSummary()
+	local badge = summaryBadge
+	if badge == nil then
+		return
+	end
+	local total = summaryTotal()
+	badge.Text = tostring(total)
+	badge.Visible = Responsive.isTouch() and not drawerOpen and total > 0
+end
+
+local function styleSideButton(button: GuiObject, phone: boolean)
+	local size = sideButtonSize()
+	button.Size = UDim2.fromOffset(size.X, size.Y)
+	local aspect = button:FindFirstChildOfClass("UIAspectRatioConstraint")
+	if aspect then
+		aspect.AspectRatio = size.X / size.Y
+	end
+	if button:IsA("TextButton") then
+		-- Phone drawer: fixed, readable text size from Config; desktop keeps the scaled text.
+		button.TextScaled = not phone
+		if phone then
+			button.TextSize = DRAWER.TextSize
+		end
+	end
+end
+
+-- Places the handle and strip for the current open state; `animate` tweens the slide.
+local function placeDrawer(screen: ScreenGui, container: GuiObject, animate: boolean)
+	local handle = handleButton
+	if handle == nil then
+		return
+	end
+	drawerGen += 1
+	local gen = drawerGen
+	local top = Responsive.drawerTop()
+	local width = stripWidth()
+	local count = sideCount(container)
+	local content = contentHeight(count)
+	local room = Responsive.drawerBottomLimit(screen) - top
+	local height = math.max(DRAWER.HandleSize.Y, math.min(room, content))
+	local stroke = Config.Ui.StrokeThickness
+
+	container.Size = UDim2.fromOffset(width, height)
+	if container:IsA("ScrollingFrame") then
+		container.CanvasSize = UDim2.fromOffset(0, content)
+	end
+	handle.Size = UDim2.fromOffset(DRAWER.HandleSize.X, DRAWER.HandleSize.Y)
+	handle.Text = if drawerOpen then DRAWER.ArrowOpen else DRAWER.ArrowClosed
+
+	local stripPos = if drawerOpen then UDim2.fromOffset(0, top) else UDim2.fromOffset(-(width + stroke), top)
+	local handlePos = if drawerOpen then UDim2.fromOffset(width + stroke, top) else UDim2.fromOffset(stroke, top)
+	if drawerOpen then
+		container.Visible = true
+	end
+	if animate then
+		Ui.tween(handle, DRAWER.TweenTime, { Position = handlePos })
+		local slide = Ui.tween(container, DRAWER.TweenTime, { Position = stripPos })
+		slide.Completed:Once(function()
+			if gen == drawerGen and not drawerOpen then
+				container.Visible = false
+			end
+		end)
+	else
+		handle.Position = handlePos
+		container.Position = stripPos
+		container.Visible = drawerOpen
+	end
+	refreshSummary()
+end
+
+local function setDrawer(open: boolean, animate: boolean)
+	local screen = sideScreen()
+	local container = currentContainer(screen)
+	if not Responsive.isTouch() or container == nil or not container:IsA("ScrollingFrame") then
+		drawerOpen = false
+		refreshSummary()
+		return
+	end
+	if open == drawerOpen then
+		return
+	end
+	drawerOpen = open
+	placeDrawer(screen, container, animate)
+end
+
+local function ensureHandle(screen: ScreenGui): TextButton
+	local existing = handleButton
+	if existing and existing.Parent == screen then
+		return existing
+	end
+	local handle = Ui.button({
+		Name = HANDLE,
+		BackgroundColor3 = Ui.colors.Panel,
+		BackgroundTransparency = Ui.colors.PanelTransparency,
+		Text = DRAWER.ArrowClosed,
+		TextScaled = false,
+		TextSize = DRAWER.HandleTextSize,
+	})
+	Ui.corner(handle)
+	Ui.stroke(handle, Ui.colors.Accent)
+	local badge = Ui.label({
+		Name = SUMMARY,
+		Size = UDim2.fromOffset(SIDE.BadgeSize, SIDE.BadgeSize),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, DRAWER.SummaryBadgeOffset.X, 0, DRAWER.SummaryBadgeOffset.Y),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Ui.colors.Bad,
+		Text = "",
+		ZIndex = handle.ZIndex + SIDE.BadgeZIndexBoost,
+		Visible = false,
+	})
+	Ui.corner(badge, SIDE.BadgeSize // 2)
+	badge.Parent = handle
+	handle.Activated:Connect(function()
+		Sound.play("ui_click")
+		setDrawer(not drawerOpen, true)
+	end)
+	handle.Parent = screen
+	Responsive.track(handle)
+	handleButton = handle
+	summaryBadge = badge
+	return handle
+end
+
+-- Lays the side tabs out for the current layout. Re-applied on viewport changes so a desktop/touch
+-- switch never leaves a stale layout. The ScreenGui applies the safe area (Responsive.attach).
+local function layoutSide()
+	local screen = sideScreen()
+	local container = ensureContainer(screen)
+	local phone = Responsive.isTouch()
+	for button in sideButtons do
+		if button.Parent == container then
+			styleSideButton(button, phone)
+		end
+	end
+	local layout = container:FindFirstChildOfClass("UIListLayout")
+	if phone then
+		local handle = ensureHandle(screen)
+		handle.Visible = true
+		container.AnchorPoint = Vector2.new(0, 0)
+		container.AutomaticSize = Enum.AutomaticSize.None
+		placeDrawer(screen, container, false)
+	else
+		drawerOpen = false
+		local handle = handleButton
+		if handle then
+			handle.Visible = false
+		end
+		-- Desktop column (unchanged): centred vertically, sideRowLeft() keeps stroke + pop inside the edge.
+		container.AnchorPoint = Vector2.new(0, 0.5)
+		container.Position = UDim2.new(0, sideRowLeft(), 0.5, 0)
+		container.Size = UDim2.fromOffset(sideButtonSize().X, 0)
+		container.AutomaticSize = Enum.AutomaticSize.Y
+		if layout then
+			layout.FillDirection = Enum.FillDirection.Vertical
+			layout.Padding = UDim.new(0, SIDE.Gap)
+		end
+		refreshSummary()
+	end
+end
+
+local function hookSide(screen: ScreenGui)
+	if sideHookRegistered then
+		return
+	end
+	sideHookRegistered = true
+	Responsive.onChanged(layoutSide)
+	-- The drawer height depends on where the gui starts (safe area / top bar), known a frame later.
+	screen:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+		task.defer(layoutSide)
+	end)
 end
 
 function Ui.sideButton(name: string, text: string, order: number): TextButton
 	local screen = sideScreen()
-	local buttons = screen:FindFirstChild("Buttons")
-	if buttons == nil or not buttons:IsA("Frame") then
-		local frame = Instance.new("Frame")
-		frame.Name = "Buttons"
-		frame.BackgroundTransparency = 1
-		frame.BorderSizePixel = 0
-		local layout = Instance.new("UIListLayout")
-		layout.SortOrder = Enum.SortOrder.LayoutOrder
-		layout.Parent = frame
-		applySideRowLayout(frame, layout)
-		frame.Parent = screen
-		Responsive.track(frame)
-		if not rowHookRegistered then
-			rowHookRegistered = true
-			Responsive.onChanged(function()
-				local current = sideScreen():FindFirstChild("Buttons")
-				if current ~= nil and current:IsA("Frame") then
-					local currentLayout = current:FindFirstChildOfClass("UIListLayout")
-					if currentLayout ~= nil then
-						applySideRowLayout(current, currentLayout)
-					end
-				end
-			end)
-		end
-		buttons = frame
-	end
+	local container = ensureContainer(screen)
+	hookSide(screen)
 	local button = Ui.button({
 		Name = name,
 		Size = UDim2.fromOffset(sideButtonSize().X, sideButtonSize().Y),
@@ -251,7 +495,13 @@ function Ui.sideButton(name: string, text: string, order: number): TextButton
 	aspect.Parent = button
 	Ui.corner(button)
 	Ui.stroke(button, Ui.colors.Accent)
-	button.Parent = buttons
+	sideButtons[button] = true
+	button.Destroying:Once(function()
+		sideButtons[button] = nil
+		refreshSummary()
+	end)
+	button.Parent = container
+	layoutSide()
 	return button
 end
 
@@ -269,13 +519,57 @@ function Ui.badge(button: GuiObject): TextLabel
 	})
 	Ui.corner(badge, SIDE.BadgeSize // 2)
 	badge.Parent = button
+	if sideButtons[button] then
+		-- Feeds the drawer handle's summary badge live from the same badge the tab shows.
+		sideBadges[badge] = true
+		badge:GetPropertyChangedSignal("Visible"):Connect(refreshSummary)
+		badge:GetPropertyChangedSignal("Text"):Connect(refreshSummary)
+		badge.Destroying:Once(function()
+			sideBadges[badge] = nil
+			refreshSummary()
+		end)
+		refreshSummary()
+	end
 	return badge
 end
 
+-- Drawer API (no-ops on the desktop layout).
+function Ui.openSideDrawer()
+	setDrawer(true, true)
+end
+
+function Ui.closeSideDrawer()
+	setDrawer(false, true)
+end
+
+function Ui.sideDrawerOpen(): boolean
+	return drawerOpen
+end
+
+-- Total shown on the drawer handle's summary badge (sum of visible tab badges; "!" counts 1).
+function Ui.sideBadgeTotal(): number
+	return summaryTotal()
+end
+
+-- Where attention effects (Ui.pop) on `inst` should play: a side tab hidden in the closed drawer
+-- redirects to the drawer handle; everything else plays on itself.
+function Ui.attentionTarget(inst: GuiObject): GuiObject
+	local handle = handleButton
+	if sideButtons[inst] and handle and handle.Visible and not drawerOpen and Responsive.isTouch() then
+		return handle
+	end
+	return inst
+end
+attentionRedirect = Ui.attentionTarget
+
 function Ui.setOpenPanel(name: string?)
 	local screen = sideScreen()
-	if type(name) == "string" and name ~= "" and name ~= screen:GetAttribute(OPEN_ATTR) then
-		Sound.play("ui_panel_open")
+	if type(name) == "string" and name ~= "" then
+		if name ~= screen:GetAttribute(OPEN_ATTR) then
+			Sound.play("ui_panel_open")
+		end
+		-- Opening any panel closes the phone drawer.
+		setDrawer(false, true)
 	end
 	screen:SetAttribute(OPEN_ATTR, name or "")
 end
