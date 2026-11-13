@@ -1,6 +1,9 @@
 --!strict
 -- Ambience (GDD 11): three quiet loops (shore day, night, underwater) cross-fade so exactly one bed is audible,
 -- plus zone name toasts when the player walks into a new zone. Silent when the ambience ids are empty.
+-- Player volume (Settings, T54): the bed names start with Config.Sound.AmbientPrefix, so SoundLib scales them by
+-- the Sound and Ambience sliders live. The cross-fade tweens below only drive the loop handle's Volume; SoundLib
+-- multiplies that by the sliders on every change, so fades and sliders never overwrite each other.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")

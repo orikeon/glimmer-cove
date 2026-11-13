@@ -1,5 +1,5 @@
 --!strict
--- HUD (GDD 9): pearl pill, tide card, bucket bar, XP bar, level chip, Home chip.
+-- HUD (GDD 9): pearl pill, tide card, bucket bar, XP bar, level chip, Home chip, settings gear (top-right, T54).
 -- The ScreenGui "HUD" is built in init (the loading screen waits for it); values are wired in start.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -17,9 +17,11 @@ local Responsive = require(Lib:WaitForChild("Responsive"))
 local Sound = require(Lib:WaitForChild("Sound"))
 
 local State = require(script.Parent:WaitForChild("State"))
+local SettingsPanel = require(script.Parent:WaitForChild("SettingsPanel"))
 
 local H = Config.Hud
 local G = Config.Goal
+local SET = Config.Settings
 
 local PHASE_TEXT: { [string]: string } = {
 	Low = "Low tide",
@@ -61,6 +63,9 @@ local xpBar: Bar
 local levelChip: TextLabel
 local homeChip: TextButton
 local homeReadyAt = 0
+
+-- Settings gear
+local gearButton: TextButton
 
 local function makeBar(parent: Instance, name: string, color: Color3): Bar
 	local back = Ui.frame({
@@ -145,6 +150,54 @@ local function layout()
 
 	homeChip.Position = Responsive.sideChipPosition(1, H.HomeChipSize, H.ChipGap, H.ChipNarrowAbove)
 	homeChip.Size = UDim2.fromOffset(H.HomeChipSize.X, H.HomeChipSize.Y)
+
+	-- Top-right corner: clear of the centred pill/banner/toasts, the top-left tide card and the left side menu.
+	local touch = Responsive.isTouch()
+	local gearSize = if touch then SET.ButtonSizeTouch else SET.ButtonSize
+	local gearMargin = if touch then SET.ButtonMarginTouch else SET.ButtonMargin
+	local gearTop = if touch then SET.ButtonTopTouch else SET.ButtonTop
+	gearButton.Position = UDim2.new(1, -gearMargin, 0, gearTop)
+	gearButton.Size = UDim2.fromOffset(gearSize, gearSize)
+end
+
+-- Gear icon from Frames (no asset, no font glyph): GearTeeth / 2 bars through the centre make the teeth,
+-- an accent body disc covers their middle and a panel-coloured hole sits on top.
+local function drawGear(button: TextButton)
+	local function disc(name: string, frac: number, color: Color3, z: number)
+		local f = Ui.frame({
+			Name = name,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(frac, frac),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0,
+			ZIndex = z,
+			Parent = button,
+		})
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(SET.CornerScale, 0)
+		corner.Parent = f
+	end
+	local zTooth = 1
+	local zBody = zTooth + 1
+	local zHole = zBody + 1
+	local bars = math.max(1, math.floor(SET.GearTeeth / 2))
+	local halfTurn = math.deg(math.pi)
+	for i = 0, bars - 1 do
+		Ui.frame({
+			Name = "Tooth",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(SET.ToothWidthFrac, SET.ToothLengthFrac),
+			Rotation = i * halfTurn / bars,
+			BackgroundColor3 = Ui.colors.Accent,
+			BackgroundTransparency = 0,
+			ZIndex = zTooth,
+			Parent = button,
+		})
+	end
+	disc("Body", SET.BodyFrac, Ui.colors.Accent, zBody)
+	disc("Hole", SET.HoleFrac, Ui.colors.Panel, zHole)
 end
 
 -- Build -------------------------------------------------------------------------------------
@@ -246,6 +299,22 @@ local function build(screen: ScreenGui)
 	Ui.corner(homeChip)
 	Ui.stroke(homeChip, Ui.colors.Accent)
 	Responsive.track(homeChip)
+
+	-- Settings gear (round)
+	gearButton = Ui.button({
+		Name = "SettingsButton",
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = Ui.colors.Panel,
+		BackgroundTransparency = Ui.colors.PanelTransparency,
+		Text = "",
+		Parent = screen,
+	})
+	local gearCorner = Instance.new("UICorner")
+	gearCorner.CornerRadius = UDim.new(SET.CornerScale, 0)
+	gearCorner.Parent = gearButton
+	Ui.stroke(gearButton, Ui.colors.Accent)
+	drawGear(gearButton)
+	Responsive.track(gearButton)
 
 	built = true
 end
@@ -398,6 +467,11 @@ function Hud.start()
 	end)
 
 	homeChip.Activated:Connect(onHomePressed)
+	gearButton.Activated:Connect(function()
+		Sound.play("ui_click")
+		Ui.pop(gearButton)
+		SettingsPanel.toggle()
+	end)
 
 	State.ready()
 

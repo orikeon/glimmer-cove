@@ -8,6 +8,9 @@
 -- Master * Gain[name] * volume (Gain defaults to 1, volume is the caller's opts.volume / loop volume and
 -- defaults to 1, so the volume argument stays a working per-call multiplier on top of the common level).
 -- Gains are measured with src/client/Dev/SoundCalibrate.
+-- Player volume (Settings > Volume): every level above is further multiplied by the master volume, and sounds
+-- whose name starts with Config.Sound.AmbientPrefix (SoundLib.isAmbient) also by the ambience volume. Both are
+-- 0..1, default 1, and are re-applied at once to every live route (one-shots, loops, ambience beds).
 -- API names are the ones in the Roblox engine reference (create.roblox.com/docs/reference/engine):
 --   AudioChannelMixer.Layout = Enum.AudioChannelLayout.Mono mixes what is wired to its "Center" pin. Its
 --     "Input" pin is forwarded to the output unchanged, so the player is wired to "Center", never "Input".
@@ -51,6 +54,38 @@ local SoundLib = {}
 local folder: Folder? = nil
 local output: AudioDeviceOutput? = nil
 local listener: AudioListener? = nil
+
+-- Player volume sliders (0..1) and the routes they are re-applied to: route -> function that rewrites its fader.
+local masterVolume = CFG.DefaultPlayerVolume
+local ambienceVolume = CFG.DefaultPlayerVolume
+local live: { [Route]: () -> () } = {}
+
+function SoundLib.isAmbient(name: string): boolean
+	local prefix = CFG.AmbientPrefix
+	return string.sub(name, 1, #prefix) == prefix
+end
+
+-- Config.Sound.Master * master slider * (ambience slider for ambient sounds).
+local function playerScale(name: string): number
+	local scale = CFG.Master * masterVolume
+	if SoundLib.isAmbient(name) then
+		scale *= ambienceVolume
+	end
+	return scale
+end
+
+local function clampVolume(v: number): number?
+	if type(v) ~= "number" or v ~= v then
+		return nil
+	end
+	return math.clamp(v, 0, 1)
+end
+
+local function refreshLive()
+	for _, apply in table.clone(live) do
+		apply()
+	end
+end
 
 local function routesFolder(): Folder
 	local existing = folder
@@ -169,6 +204,7 @@ local function buildRoute(id: string, speed: number, looping: boolean, anchor: I
 				return
 			end
 			route.alive = false
+			live[route] = nil
 			player:Stop()
 			container:Destroy()
 			if emitter then
@@ -236,7 +272,7 @@ function SoundLib.play(name: string, opts: PlayOpts?)
 	if id == nil then
 		return
 	end
-	local level = CFG.Master * baseLevel(name, opts and opts.volume)
+	local base = baseLevel(name, opts and opts.volume)
 	local pitch = resolvePitch(opts)
 
 	local anchor: Instance? = nil
@@ -261,7 +297,13 @@ function SoundLib.play(name: string, opts: PlayOpts?)
 	end
 
 	local route = buildRoute(id, pitch, false, anchor, CFG.RollOffMin, CFG.RollOffMax)
-	route.fader.Volume = level
+	local function apply()
+		if route.alive then
+			route.fader.Volume = playerScale(name) * base
+		end
+	end
+	apply()
+	live[route] = apply
 	if tempAnchor then
 		local part: Part = tempAnchor
 		local destroyRoute = route.destroy
@@ -277,7 +319,8 @@ end
 -- Contract kept from the Sound-object version: the returned Sound is parented to `parent or SoundService`,
 -- has SoundId set and Looped = true. It is a handle and is never played itself (the audio runs through the
 -- Audio API route, kept in SoundService.SoundLibRoutes): its Volume drives the route's AudioFader (times
--- Master), so callers can keep tweening Volume, and destroying it (or its parent) tears the route down.
+-- Master and the player volume sliders), so callers can keep tweening Volume (cross-fades multiply with the
+-- sliders instead of fighting them), and destroying it (or its parent) tears the route down.
 function SoundLib.loop(name: string, volume: number?, parent: Instance?, minDist: number?, maxDist: number?): Sound?
 	local id = assetId(name)
 	if id == nil then
@@ -291,11 +334,13 @@ function SoundLib.loop(name: string, volume: number?, parent: Instance?, minDist
 	handle.SoundId = id
 	handle.Looped = true
 	handle.Volume = 0
-	handle:GetPropertyChangedSignal("Volume"):Connect(function()
+	local function apply()
 		if route.alive then
-			route.fader.Volume = CFG.Master * handle.Volume
+			route.fader.Volume = playerScale(name) * handle.Volume
 		end
-	end)
+	end
+	handle:GetPropertyChangedSignal("Volume"):Connect(apply)
+	live[route] = apply
 	handle.Destroying:Connect(route.destroy)
 	handle.Parent = parent or SoundService
 
@@ -310,6 +355,34 @@ function SoundLib.stop(sound: Sound?)
 	end
 	sound:Stop()
 	sound:Destroy()
+end
+
+-- Player master volume (0..1, clamped; NaN ignored). Scales every sound, applied to live routes at once.
+function SoundLib.setMasterVolume(v: number)
+	local clamped = clampVolume(v)
+	if clamped == nil or clamped == masterVolume then
+		return
+	end
+	masterVolume = clamped
+	refreshLive()
+end
+
+-- Player ambience volume (0..1, clamped; NaN ignored). Scales only SoundLib.isAmbient sounds.
+function SoundLib.setAmbienceVolume(v: number)
+	local clamped = clampVolume(v)
+	if clamped == nil or clamped == ambienceVolume then
+		return
+	end
+	ambienceVolume = clamped
+	refreshLive()
+end
+
+function SoundLib.getMasterVolume(): number
+	return masterVolume
+end
+
+function SoundLib.getAmbienceVolume(): number
+	return ambienceVolume
 end
 
 return SoundLib

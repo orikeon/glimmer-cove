@@ -220,14 +220,21 @@ local Config = {
 		-- Exempt sounds are not levelled: they keep their own volume (Volumes, caller value or SfxVolume) * Master.
 		Exempt = { "lure_chime", "ambience_shore", "ambience_night", "ambience_underwater" } :: { string },
 		Volumes = { lure_chime = 0.45 } :: { [string]: number }, -- own volumes of exempt sounds (ambience: Config.Ambience)
+		-- Player volume sliders (Settings > Volume, SoundLib.setMasterVolume / setAmbienceVolume): sounds whose name
+		-- starts with AmbientPrefix also follow the Ambience slider. DefaultPlayerVolume: both sliders before the
+		-- saved values arrive (0..1).
+		AmbientPrefix = "ambience_",
+		DefaultPlayerVolume = 1,
 		-- One-shot sound names measured by Dev/SoundCalibrate (Exempt names are skipped).
 		OneShots = {
 			"catch_pop", "rare_reveal", "deliver_chime", "pearl_collect", "level_up", "quest_claim", "tide_bell",
 			"event_fanfare", "lure_chime", "ability_whoosh", "ui_click", "ui_panel_open", "ui_confirm", "ui_error",
 		} :: { string },
 		-- Studio-only calibration (src/client/Dev/SoundCalibrate.client.luau); also enabled by the
-		-- Workspace attribute "SoundCalibrate" = true.
-		Calibrate = true,
+		-- Workspace attribute "SoundCalibrate" = true. Off by default (T54): when on it plays every one-shot
+		-- (pearl_collect included) a few seconds after join, which was the pearl_collect heard on entering the game.
+		-- Gain above is already calibrated; set the Workspace attribute to re-measure.
+		Calibrate = false,
 		CalibrateStartDelay = 3, -- seconds after join before measuring starts
 		CalibrateMaxSeconds = 8, -- longest measured playback per sound
 		CalibrateFloor = 0.001, -- RMS samples below this (silent head/tail) are ignored
@@ -239,6 +246,26 @@ local Config = {
 	Ambience = {
 		FadeTime = 1.5, Refresh = 0.5, ZoneToastCooldown = 20,
 		Volumes = { ambience_shore = 0.12, ambience_night = 0.1, ambience_underwater = 0.15 } :: { [string]: number },
+	},
+
+	-- Settings (T54): round gear button in the top-right HUD corner (UI units, scaled by Responsive) that opens the
+	-- Settings panel (Lib/Panel). Tabs: panel tab list (add names here for more tabs); VolumeTab: the tab with the
+	-- two sliders. Gear: drawn from Frames: GearTeeth teeth (an even count; bars through the centre), tooth bar
+	-- width/length and body/hole diameters as fractions of the button. Slider rows: name + percent line
+	-- (SliderLineFrac of the inner row height) over [-] track [+]; Step: one -/+ press (0..1).
+	-- SendThrottle: client seconds between two SetVolume sends while dragging (trailing send on release);
+	-- RateInterval: server min seconds between accepted SetVolume calls (must stay below SendThrottle);
+	-- SaveStep: saved values are rounded to this step. Default: profile value for both sliders (0..1).
+	Settings = {
+		Title = "Settings", Tabs = { "Volume" } :: { string }, VolumeTab = "Volume",
+		MasterLabel = "Sound", AmbienceLabel = "Ambience", PercentSuffix = "%",
+		ButtonSize = 48, ButtonSizeTouch = 64, ButtonMargin = 16, ButtonMarginTouch = 12,
+		ButtonTop = 16, ButtonTopTouch = 4, CornerScale = 0.5,
+		GearTeeth = 8, ToothWidthFrac = 0.2, ToothLengthFrac = 0.8, BodyFrac = 0.58, HoleFrac = 0.24,
+		SliderRowHeight = 104, SliderRowHeightTouch = 132, SliderLineFrac = 0.4, SliderGap = 8,
+		TrackHeight = 12, KnobSize = 28,
+		Step = 0.1, SendThrottle = 0.5, RateInterval = 0.25, SaveStep = 0.01, Default = 1,
+		TrackColor = hex("#0B1622"),
 	},
 
 	-- World cost tuning. NOTE: StreamingEnabled/TargetRadius/MinRadius live only in default.project.json
@@ -611,6 +638,8 @@ local Config = {
 			ChildWait = 10, Slots = 12, SlotAngle = 30, Lift = 0.8, BurstCount = 6,
 			ClamGuiSize = Vector2.new(120, 36), ClamGuiOffset = Vector3.new(0, 4, 0), ClamGuiMaxDistance = 60,
 			ClamText = Color3.fromHex("#FFFFFF"), ClamStroke = 2, PendingSuffix = " pearls",
+			-- Sound played on every owner clam prompt press with pearls pending (T54).
+			ClamSound = "pearl_collect",
 		},
 		-- Carried-Glim followers (GDD 3.5, 5.6). BubbleColor: default when no Bubble cosmetic applies.
 		-- Lift: studs above the root's ground level; RootWait: seconds to wait for HumanoidRootPart/Humanoid.
@@ -792,6 +821,7 @@ local Config = {
 			Goals = true,
 			Friends = true,
 			Store = true,
+			Settings = true,
 		} :: { [string]: boolean },
 		-- Store funnel (LogFunnelStepEvent). Panel: the panel whose open starts a new funnel session.
 		StoreFunnel = {

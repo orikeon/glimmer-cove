@@ -3,6 +3,10 @@
 
 export type Profile = { [string]: any }
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
 local ProfileTemplate = {}
 
 function ProfileTemplate.new(): Profile
@@ -39,6 +43,8 @@ function ProfileTemplate.new(): Profile
 		purchases = {}, -- [purchaseId] = unix time, every processed receipt (never pruned)
 		tutorial = false,
 		telemetry = { steps = {}, sessions = 0, firstSeen = 0 }, -- steps: [tostring(step)] = true once logged
+		-- Player volume sliders 0..1 (T54). Old profiles get it (and any missing field) from DataService's deepFill.
+		Settings = { Master = Config.Settings.Default, Ambience = Config.Settings.Default },
 	}
 end
 

@@ -21,6 +21,7 @@ local ORDER: { string } = {
 	"StorePanel",
 	"Tutorial",
 	"Ambience",
+	"SettingsPanel",
 	"GamepadNav",
 	"LayoutAudit",
 }

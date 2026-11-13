@@ -2,6 +2,8 @@
 -- Client-only cove visuals (GDD 3.5, 3.6, 8, 12.7):
 --  * residents floating around each CovePlot pool (from the plot attribute Residents), built only near the camera;
 --  * a pending-pearls billboard on every clam, and the clam prompt enabled locally for the plot owner only;
+--    the owner's own press of that prompt plays pearl_collect when pearls are pending (T54; AutoCollect and
+--    shell nodes on the flats never come through here, so they stay silent);
 --  * the pool SplashPrompt enabled locally only on other players' owned plots (GDD 3.9);
 --  * carried Glims following every player in bubbles (from the Player attribute Bucket).
 -- One Heartbeat connection animates residents and followers. Every visual lives in Workspace.CoveVisuals.
@@ -19,6 +21,7 @@ local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
 local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+local Sound = require(Lib:WaitForChild("Sound"))
 
 local V = Config.Visuals
 local L = V.Look
@@ -29,6 +32,7 @@ local TAG = "CovePlot"
 local FOLDER_NAME = "CoveVisuals"
 local SEPARATOR = ","
 local SPLASH_PROMPT = "SplashPrompt"
+local CLAM_PROMPT = "CollectPrompt" -- PROMPT_NAME in server/Services/CoveService
 
 local localPlayer = Players.LocalPlayer
 
@@ -47,6 +51,7 @@ type PlotEntry = {
 	gui: BillboardGui?,
 	label: TextLabel?,
 	conns: { RBXScriptConnection },
+	hooked: { [ProximityPrompt]: boolean }, -- clam prompts whose Triggered is connected (once each)
 	slots: { [number]: Slot },
 	built: boolean,
 	alive: boolean,
@@ -234,17 +239,53 @@ local function applySplash(e: PlotEntry)
 	end
 end
 
+local function isMine(e: PlotEntry): boolean
+	local owner = ownerId(e)
+	return owner ~= 0 and owner == localPlayer.UserId
+end
+
+-- The value the clam billboard shows (plot attribute Pending, set by the server).
+local function pendingOf(e: PlotEntry): number
+	local pending = e.model:GetAttribute("Pending")
+	return if type(pending) == "number" then pending else 0
+end
+
+-- The owner's own clam press: pearl_collect once per press (HoldDuration 0, so each Triggered is one press),
+-- nothing when empty. Triggered fires here before the server collects, so Pending still holds the amount.
+-- Positional at the clam: SoundLib's position path is one invisible anchored part + AudioEmitter per play
+-- (the same path ability sounds use), cheap for a sound that plays at most once per press.
+local function onClamTriggered(e: PlotEntry, who: Player)
+	if who ~= localPlayer or not e.alive or not isMine(e) then
+		return
+	end
+	if pendingOf(e) < 1 then
+		return
+	end
+	local clam = e.clam
+	Sound.play(P.ClamSound, if clam then { position = clam.Position } else nil)
+end
+
+local function hookClamPrompt(e: PlotEntry, prompt: ProximityPrompt)
+	if prompt.Name ~= CLAM_PROMPT or e.hooked[prompt] then
+		return
+	end
+	e.hooked[prompt] = true
+	table.insert(e.conns, prompt.Triggered:Connect(function(who: Player)
+		onClamTriggered(e, who)
+	end))
+end
+
 local function applyPrompt(e: PlotEntry)
 	applySplash(e)
 	local clam = e.clam
 	if clam == nil then
 		return
 	end
-	local owner = ownerId(e)
-	local mine = owner ~= 0 and owner == localPlayer.UserId
+	local mine = isMine(e)
 	for _, child in clam:GetChildren() do
 		if child:IsA("ProximityPrompt") then
 			child.Enabled = mine
+			hookClamPrompt(e, child)
 		end
 	end
 end
@@ -255,9 +296,7 @@ local function applyClam(e: PlotEntry)
 	if gui == nil or label == nil then
 		return
 	end
-	local pending = e.model:GetAttribute("Pending")
-	local n = if type(pending) == "number" then pending else 0
-	label.Text = Format.number(n) .. P.PendingSuffix
+	label.Text = Format.number(pendingOf(e)) .. P.PendingSuffix
 	gui.Enabled = ownerId(e) ~= 0
 end
 
@@ -345,6 +384,7 @@ local function trackPlot(inst: Instance)
 		gui = nil,
 		label = nil,
 		conns = {},
+		hooked = {},
 		slots = {},
 		built = false,
 		alive = true,
@@ -367,6 +407,7 @@ local function untrackPlot(inst: Instance)
 		c:Disconnect()
 	end
 	table.clear(e.conns)
+	table.clear(e.hooked)
 	unbuildResidents(e)
 	local gui = e.gui
 	e.gui = nil

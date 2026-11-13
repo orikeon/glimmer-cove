@@ -24,4 +24,25 @@ function Sound.stop(sound: Sound?)
 	SoundLib.stop(sound)
 end
 
+-- Player volume sliders (Settings > Volume), 0..1; see SoundLib.setMasterVolume / setAmbienceVolume.
+function Sound.isAmbient(name: string): boolean
+	return SoundLib.isAmbient(name)
+end
+
+function Sound.setMasterVolume(v: number)
+	SoundLib.setMasterVolume(v)
+end
+
+function Sound.setAmbienceVolume(v: number)
+	SoundLib.setAmbienceVolume(v)
+end
+
+function Sound.getMasterVolume(): number
+	return SoundLib.getMasterVolume()
+end
+
+function Sound.getAmbienceVolume(): number
+	return SoundLib.getAmbienceVolume()
+end
+
 return Sound
