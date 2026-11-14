@@ -131,19 +131,68 @@ function ZoneBuilder.decorate(zone: ZoneRow, folder: Folder)
 	end)
 end
 
+type RockStyle = { Material: Enum.Material?, Color: Color3?, Transparency: number? }
+
+-- Optional rock overrides from Params (T65): RockColor (Color3), RockMaterial (Enum.Material name; an
+-- unknown name is ignored), RockTransparency (number). Returns nil when the zone sets none of them.
+local function rockStyle(params: { [string]: any }): RockStyle?
+	local color: Color3? = if typeof(params.RockColor) == "Color3" then params.RockColor else nil
+	local transparency: number? = if type(params.RockTransparency) == "number" then params.RockTransparency else nil
+	local material: Enum.Material? = nil
+	local name = params.RockMaterial
+	if type(name) == "string" then
+		local ok, value = pcall(function()
+			return (Enum.Material :: any)[name]
+		end)
+		if ok and typeof(value) == "EnumItem" and value.EnumType == Enum.Material then
+			material = value
+		end
+	end
+	if not (color or transparency or material) then
+		return nil
+	end
+	return { Material = material, Color = color, Transparency = transparency }
+end
+
+local function restyleRock(model: Model, style: RockStyle)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if style.Material then
+				d.Material = style.Material
+				d.MaterialVariant = ""
+			end
+			if style.Color then
+				d.Color = style.Color
+			end
+			if d:IsA("MeshPart") then
+				-- The baked texture would hide the restyled colour / material.
+				d.TextureID = ""
+			end
+			if style.Transparency then
+				d.Transparency = style.Transparency
+			end
+		end
+	end
+end
+
 -- Flats: seeded scattered rocks resting on the area floors (points outside every area are skipped).
+-- Restyling happens after Props.rock, so the rng call sequence (and every rock position) is unchanged.
 ZoneBuilder.register("Flats", function(zone: ZoneRow, folder: Folder)
 	local rng = Random.new(zone.Params.Seed or 0)
 	local count = zone.Params.Rocks or 0
 	local rect = zone.Rect
 	local scaleRange = Config.World.FlatsRockScale
+	local style = rockStyle(zone.Params :: { [string]: any })
 	for _ = 1, count do
 		local x = rng:NextNumber(rect.MinX, rect.MaxX)
 		local z = rng:NextNumber(rect.MinZ, rect.MaxZ)
 		local scale = rng:NextNumber(scaleRange.Min, scaleRange.Max)
 		local area = ZoneUtil.areaAt(zone, Vector3.new(x, 0, z))
 		if area then
-			Props.rock(Vector3.new(x, ZoneUtil.floorY(zone.Id, x, z), z), scale, folder)
+			local rock = Props.rock(Vector3.new(x, ZoneUtil.floorY(zone.Id, x, z), z), scale, folder)
+			if style then
+				restyleRock(rock, style)
+			end
 		end
 	end
 end)

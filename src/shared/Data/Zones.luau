@@ -524,7 +524,16 @@ local Zones: { Zone } = {
 		PearlMult = 7,
 		Respawn = 5,
 		GlowChance = 0.1,
-		Params = { Rocks = 18, Seed = 31 },
+		-- Glass rocks (T65): the Flats decorator restyles every rock part with these optional overrides.
+		Params = {
+			Rocks = 18,
+			Seed = 31,
+			RockColor = hex("#9FE3F5"),
+			RockMaterial = "Glass",
+			RockTransparency = 0.35,
+		},
+		-- Every piece is glass sand (T65): Sand tinted GLASS_SAND with its own `glass_sand` variant (until it
+		-- is baked MaterialLib falls back to the tinted Sand), so it no longer looks like Shell Flats.
 		Pieces = {
 			-- Ramp down from the south edge of Kelp Shallows
 			{
@@ -534,13 +543,12 @@ local Zones: { Zone } = {
 				Width = 200,
 				Material = "Sand",
 				Color = GLASS_SAND,
-				Variant = "sand_wet",
+				Variant = "glass_sand",
 			},
-			-- Glass flats slab; touches the Shell Flats flats slab at X 120 without a ramp, so it shares that
-			-- plane (TiltRef 164 = flats mid) instead of its own mid.
+			-- Main glass floor; on the Shell Flats flats plane (TiltRef 164 = flats mid) instead of its own mid.
 			{
 				Kind = "Slab",
-				MinX = 120,
+				MinX = 136,
 				MaxX = 320,
 				MinZ = 124,
 				MaxZ = 290,
@@ -550,11 +558,51 @@ local Zones: { Zone } = {
 				TiltRef = 164,
 				Material = "Sand",
 				Color = GLASS_SAND,
-				Variant = "sand_wet",
+				Variant = "glass_sand",
+			},
+			-- West strip on the same plane as the Shell Flats flats slab it touches at X 120 (Z 124..204).
+			{
+				Kind = "Slab",
+				MinX = 120,
+				MaxX = 136,
+				MinZ = 124,
+				MaxZ = 204,
+				Top = -2,
+				Bottom = -10,
+				Seaward = "+Z",
+				TiltRef = 164,
+				Material = "Sand",
+				Color = GLASS_SAND,
+				Variant = "glass_sand",
+			},
+			-- Corner patch (snapped -3.047 / -3.047 / -3.466 / -10). Corner order fixed: triangle 1-2-3
+			-- continues the glass floor, triangle 1-3-4 folds down to the foot of the Shell Flats ramp (31 deg).
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(120, -2, 204),
+					Vector3.new(136, -2, 204),
+					Vector3.new(136, -2, 220),
+					Vector3.new(120, -10, 220),
+				},
+				Material = "Sand",
+				Color = GLASS_SAND,
+				Variant = "glass_sand",
+			},
+			-- Shelf ramp along the west flank (X 120..136, Z 220..290): from the shelf (-10) up to the glass
+			-- floor (-3.466 .. -5.299), 16 to 22 degrees.
+			{
+				Kind = "Ramp",
+				From = Vector3.new(120, -10, 255),
+				To = Vector3.new(136, -2, 255),
+				Width = 70,
+				Material = "Sand",
+				Color = GLASS_SAND,
+				Variant = "glass_sand",
 			},
 		},
 		Areas = {
-			{ Id = "glass", MinX = 126, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } },
+			{ Id = "glass", MinX = 142, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } },
 		},
 	},
 }
