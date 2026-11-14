@@ -16,6 +16,14 @@
 -- full-width bank ramp (Z -72..-60) in the zone's own floor material (T68; sand_dry stays on the island ramps); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204) .. -5.30 (Z 290).
 -- All of it is under High (4.5) and dry at Low (-6); the shelf stays the flat sea floor (-10), dry only at
 -- Spring low (-12).
+--
+-- Seabed ramps (T69): every open outer zone edge has a full-width ramp down to the sea floor (-10) in the
+-- zone's own floor material, 30 studs out (10 at the south edge, where the sea floor ends), at most
+-- 25.4 degrees like the T68 walk-outs. One ramp per straight stretch of the edge (long tilted stretches are
+-- split in two so the twisted build stays cheap); the high corners use Y 2 / -2 and snap onto the slab
+-- edge. Convex corners are hip Quads (high corner first, the rest on the sea floor); the concave corner
+-- between Coral Terraces and the Shell Flats west side is two Quads. Seabed spawn areas (Shell Flats,
+-- Id "shelf" so they roll the deep shelf species) cover the bare sea floor around the zones, SpringOnly.
 
 export type Piece = {
 	Kind: string, -- "Slab" | "Ramp" | "Quad"
@@ -51,6 +59,8 @@ export type Area = {
 	Y: number, -- nominal floor height; the tilted floor at a point is ZoneUtil.floorY(zoneId, x, z)
 	Nodes: { Low: number, High: number },
 	SpringOnly: boolean?,
+	-- Seabed area (T69): nodes sit on bare sea floor only (ZoneUtil.seabedFloorY), MinSpacing across areas.
+	Seabed: boolean?,
 	XpMult: number?,
 	PearlMult: number?,
 }
@@ -85,6 +95,38 @@ local CORAL_STONE = hex("#F2B8A8")
 local MANGROVE_FLOOR = hex("#7A9A6A")
 local SUNSET_STONE = hex("#F2A58C")
 local GLASS_SAND = hex("#CFE8F2")
+
+-- Seabed ramp pieces (T69) in a zone's own floor style.
+type Style = { Material: string, Color: Color3, Variant: string }
+
+local FLATS_STYLE: Style = { Material = "Sand", Color = SAND_WET, Variant = "sand_wet" }
+local KELP_STYLE: Style = { Material = "Ground", Color = KELP_FLOOR, Variant = "kelp_floor" }
+local CORAL_STYLE: Style = { Material = "Limestone", Color = CORAL_STONE, Variant = "coral_stone" }
+local MANGROVE_STYLE: Style = { Material = "Ground", Color = MANGROVE_FLOOR, Variant = "kelp_floor" }
+local SUNSET_STYLE: Style = { Material = "Limestone", Color = SUNSET_STONE, Variant = "coral_stone" }
+local GLASS_STYLE: Style = { Material = "Sand", Color = GLASS_SAND, Variant = "glass_sand" }
+
+local function ramp(from: Vector3, to: Vector3, width: number, style: Style): Piece
+	return {
+		Kind = "Ramp",
+		From = from,
+		To = to,
+		Width = width,
+		Material = style.Material,
+		Color = style.Color,
+		Variant = style.Variant,
+	}
+end
+
+local function quad(corners: { Vector3 }, style: Style): Piece
+	return {
+		Kind = "Quad",
+		Corners = corners,
+		Material = style.Material,
+		Color = style.Color,
+		Variant = style.Variant,
+	}
+end
 
 local Zones: { Zone } = {
 	{
@@ -162,6 +204,31 @@ local Zones: { Zone } = {
 				Color = SAND_WET,
 				Variant = "sand_wet",
 			},
+			-- Seabed ramps (T69) along the west side X -120 (Z 112..220) down to the sea floor at X -150.
+			-- Concave corner with the Coral Terraces south ramp: two quads, split at Z 124 where the shore ramp
+			-- meets the flats slab. -4.1512 = the coral south ramp's east side at Z 124 (-0.252 -> -10 over 30).
+			-- Corner order fixed (rectangles: c2 - c1 == c3 - c4).
+			quad({
+				Vector3.new(-120, 2, 112),
+				Vector3.new(-150, 2, 112),
+				Vector3.new(-150, -4.1512, 124),
+				Vector3.new(-120, -2, 124),
+			}, FLATS_STYLE),
+			quad({
+				Vector3.new(-120, -2, 124),
+				Vector3.new(-150, -4.1512, 124),
+				Vector3.new(-150, -10, 142),
+				Vector3.new(-120, -2, 142),
+			}, FLATS_STYLE),
+			-- Along the flats slab (Z 142..204).
+			ramp(Vector3.new(-120, -2, 173), Vector3.new(-150, -10, 173), 62, FLATS_STYLE),
+			-- Beside the flats -> shelf ramp (Z 204..220): hip, high corner first.
+			quad({
+				Vector3.new(-120, -2, 204),
+				Vector3.new(-150, -10, 204),
+				Vector3.new(-150, -10, 220),
+				Vector3.new(-120, -10, 220),
+			}, FLATS_STYLE),
 		},
 		Areas = {
 			{ Id = "shore", MinX = -116, MaxX = 116, MinZ = 62, MaxZ = 112, Y = 2, Nodes = { Low = 10, High = 10 } },
@@ -178,6 +245,21 @@ local Zones: { Zone } = {
 				XpMult = 2,
 				PearlMult = 2,
 			},
+			-- Seabed areas (T69): the bare sea floor around every zone, 2 studs clear of ramp feet and walls.
+			-- Id "shelf" so they roll the shelf's deep species (Data/Glims lists species per area Id); no area
+			-- multipliers, so the shelf itself stays the premium spot. Low counts follow the shelf density
+			-- (10 per 232 x 64, about 1 per 1485 sq studs); High 0 like every sea floor area. Total 31.
+			-- North band beyond the north ramps (716 x 6).
+			{ Id = "shelf", MinX = -358, MaxX = 358, MinZ = -224, MaxZ = -218, Y = -10, Nodes = { Low = 3, High = 0 }, SpringOnly = true, Seabed = true },
+			-- North of the pit behind the plots, between the two walk-out corners (156 x 26).
+			{ Id = "shelf", MinX = -78, MaxX = 78, MinZ = -214, MaxZ = -188, Y = -10, Nodes = { Low = 3, High = 0 }, SpringOnly = true, Seabed = true },
+			-- West strip beyond the Sunset Reef / Coral Terraces ramps (6 x 354).
+			{ Id = "shelf", MinX = -358, MaxX = -352, MinZ = -214, MaxZ = 140, Y = -10, Nodes = { Low = 1, High = 0 }, SpringOnly = true, Seabed = true },
+			-- South-west sea floor, north half (206 x 76) and south half up to the shelf (236 x 76).
+			{ Id = "shelf", MinX = -358, MaxX = -152, MinZ = 144, MaxZ = 220, Y = -10, Nodes = { Low = 10, High = 0 }, SpringOnly = true, Seabed = true },
+			{ Id = "shelf", MinX = -358, MaxX = -122, MinZ = 222, MaxZ = 298, Y = -10, Nodes = { Low = 12, High = 0 }, SpringOnly = true, Seabed = true },
+			-- East strip beyond the Mangrove Maze / Kelp Shallows / Glass Flats ramps (6 x 512).
+			{ Id = "shelf", MinX = 352, MaxX = 358, MinZ = -214, MaxZ = 298, Y = -10, Nodes = { Low = 2, High = 0 }, SpringOnly = true, Seabed = true },
 		},
 	},
 	{
@@ -234,6 +316,9 @@ local Zones: { Zone } = {
 				Color = SAND_DRY,
 				Variant = "sand_dry",
 			},
+			-- Seabed ramps (T69) along the east edge X 320 (Z -60..112, 4.252 -> -0.252) down to X 350, in two.
+			ramp(Vector3.new(320, 2, -17), Vector3.new(350, -10, -17), 86, KELP_STYLE),
+			ramp(Vector3.new(320, 2, 69), Vector3.new(350, -10, 69), 86, KELP_STYLE),
 		},
 		Areas = {
 			{ Id = "grove", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 6, High = 16 } },
@@ -293,6 +378,19 @@ local Zones: { Zone } = {
 				Color = SAND_DRY,
 				Variant = "sand_dry",
 			},
+			-- Seabed ramps (T69) along the west edge X -320 (Z -60..112) down to X -350, in two.
+			ramp(Vector3.new(-320, 2, -17), Vector3.new(-350, -10, -17), 86, CORAL_STYLE),
+			ramp(Vector3.new(-320, 2, 69), Vector3.new(-350, -10, 69), 86, CORAL_STYLE),
+			-- South-west corner hip (X -350..-320, Z 112..142), high corner first.
+			quad({
+				Vector3.new(-320, 2, 112),
+				Vector3.new(-350, -10, 112),
+				Vector3.new(-350, -10, 142),
+				Vector3.new(-320, -10, 142),
+			}, CORAL_STYLE),
+			-- Along the south edge Z 112 (-0.252, level) down to Z 142, X -320..-150; X -150..-120 is the
+			-- concave corner pair in Shell Flats.
+			ramp(Vector3.new(-235, 2, 112), Vector3.new(-235, -10, 142), 170, CORAL_STYLE),
 		},
 		Areas = {
 			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
@@ -418,6 +516,28 @@ local Zones: { Zone } = {
 				Color = MANGROVE_FLOOR,
 				Variant = "kelp_floor",
 			},
+			-- Seabed ramps (T69) along the east edge X 320 down to X 350: the floor slab (Z -186..-72, in two)
+			-- and the bank ramp (Z -72..-60, 1.267 -> 4.252).
+			ramp(Vector3.new(320, 2, -157.5), Vector3.new(350, -10, -157.5), 57, MANGROVE_STYLE),
+			ramp(Vector3.new(320, 2, -100.5), Vector3.new(350, -10, -100.5), 57, MANGROVE_STYLE),
+			ramp(Vector3.new(320, 2, -66), Vector3.new(350, -10, -66), 12, MANGROVE_STYLE),
+			-- North-east corner hip (X 320..350, Z -216..-186), high corner first.
+			quad({
+				Vector3.new(320, 2, -186),
+				Vector3.new(350, -10, -186),
+				Vector3.new(350, -10, -216),
+				Vector3.new(320, -10, -216),
+			}, MANGROVE_STYLE),
+			-- Along the north edge Z -186 (4.252, level) of the floor slab and tab, X 110..320, down to Z -216
+			-- (the sea floor was extended north for it, Config.World.SeaFloor).
+			ramp(Vector3.new(215, 2, -186), Vector3.new(215, -10, -216), 210, MANGROVE_STYLE),
+			-- Hip in front of the walk-out ramp's north side (X 80..110), so the north ramp runs to the corner.
+			quad({
+				Vector3.new(110, 2, -186),
+				Vector3.new(110, -10, -216),
+				Vector3.new(80, -10, -216),
+				Vector3.new(80, -10, -186),
+			}, MANGROVE_STYLE),
 		},
 		Areas = {
 			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 14, High = 10 } },
@@ -539,6 +659,24 @@ local Zones: { Zone } = {
 				Color = SUNSET_STONE,
 				Variant = "coral_stone",
 			},
+			-- Seabed ramps (T69), mirror of Mangrove Maze: west edge X -320 down to X -350 (floor slab in two,
+			-- bank ramp), north-west corner hip, north edge Z -186 down to Z -216, hip at the walk-out corner.
+			ramp(Vector3.new(-320, 2, -157.5), Vector3.new(-350, -10, -157.5), 57, SUNSET_STYLE),
+			ramp(Vector3.new(-320, 2, -100.5), Vector3.new(-350, -10, -100.5), 57, SUNSET_STYLE),
+			ramp(Vector3.new(-320, 2, -66), Vector3.new(-350, -10, -66), 12, SUNSET_STYLE),
+			quad({
+				Vector3.new(-320, 2, -186),
+				Vector3.new(-350, -10, -186),
+				Vector3.new(-350, -10, -216),
+				Vector3.new(-320, -10, -216),
+			}, SUNSET_STYLE),
+			ramp(Vector3.new(-215, 2, -186), Vector3.new(-215, -10, -216), 210, SUNSET_STYLE),
+			quad({
+				Vector3.new(-110, 2, -186),
+				Vector3.new(-110, -10, -216),
+				Vector3.new(-80, -10, -216),
+				Vector3.new(-80, -10, -186),
+			}, SUNSET_STYLE),
 		},
 		Areas = {
 			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 12, High = 12 } },
@@ -634,6 +772,34 @@ local Zones: { Zone } = {
 				Color = GLASS_SAND,
 				Variant = "glass_sand",
 			},
+			-- Seabed ramps (T69) along the east edge X 320 down to X 350: beside the ramp from Kelp Shallows
+			-- (Z 112..124, -0.252 -> -0.953; a quad, its two high corners snap onto different slabs)...
+			quad({
+				Vector3.new(320, -2, 124),
+				Vector3.new(350, -10, 124),
+				Vector3.new(350, -10, 112),
+				Vector3.new(320, 2, 112),
+			}, GLASS_STYLE),
+			-- ...and along the main glass floor (Z 124..290, -0.953 -> -5.299), in two.
+			ramp(Vector3.new(320, -2, 165.5), Vector3.new(350, -10, 165.5), 83, GLASS_STYLE),
+			ramp(Vector3.new(320, -2, 248.5), Vector3.new(350, -10, 248.5), 83, GLASS_STYLE),
+			-- South-east corner hip (X 320..350, Z 290..300), high corner first.
+			quad({
+				Vector3.new(320, -2, 290),
+				Vector3.new(350, -10, 290),
+				Vector3.new(350, -10, 300),
+				Vector3.new(320, -10, 300),
+			}, GLASS_STYLE),
+			-- Along the south edge Z 290 (-5.299, level) of the main floor, X 136..320: the sea floor ends at
+			-- Z 300, so this ramp is 10 studs long (4.7 down, 25.2 degrees).
+			ramp(Vector3.new(228, -2, 290), Vector3.new(228, -10, 300), 184, GLASS_STYLE),
+			-- South end of the shelf ramp (X 120..136, -10 -> -5.299 at Z 290): hip, high corner first.
+			quad({
+				Vector3.new(136, -2, 290),
+				Vector3.new(136, -10, 300),
+				Vector3.new(120, -10, 300),
+				Vector3.new(120, -10, 290),
+			}, GLASS_STYLE),
 		},
 		Areas = {
 			{ Id = "glass", MinX = 142, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } },

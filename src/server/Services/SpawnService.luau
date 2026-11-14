@@ -162,15 +162,36 @@ local function removeNode(node: Node)
 	node.Part:Destroy()
 end
 
+-- Every alive node of every area (seabed areas keep MinSpacing across area borders, T69).
+local function allNodes(): { Node }
+	local out: { Node } = {}
+	for _, node in nodeByPart do
+		table.insert(out, node)
+	end
+	return out
+end
+
 function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?): Vector3?
 	local S = Config.Spawn
 	local state = stateByArea[area]
-	local others: { Node } = if state then state.Nodes else {}
+	local seabed = area.Seabed == true
+	local others: { Node } = if seabed then allNodes() elseif state then state.Nodes else {}
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
 	for _ = 1, S.Attempts do
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
-		local point = Vector3.new(x, anchorY(area, x, z), z)
+		local y: number
+		if seabed then
+			-- Seabed areas (T69): only bare sea floor clear of walls, ramps and the plot pit.
+			local floor = ZoneUtil.seabedFloorY(x, z)
+			if floor == nil then
+				continue
+			end
+			y = floor + S.AnchorSize / 2
+		else
+			y = anchorY(area, x, z)
+		end
+		local point = Vector3.new(x, y, z)
 		local ok = true
 		for _, other in others do
 			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then

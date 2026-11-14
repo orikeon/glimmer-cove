@@ -266,6 +266,39 @@ function ZoneUtil.groundY(x: number, z: number): (number, string?)
 	return bestY, owner
 end
 
+local function inSeabedExclude(x: number, z: number): boolean
+	for _, id in Config.Spawn.SeabedExclude do
+		for _, rect in Config.World.SeaFloorOpen do
+			if rect.Id == id and inside(x, z, rect.MinX, rect.MaxX, rect.MinZ, rect.MaxZ) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Seabed spawn floor (T69): the sea floor height at X/Z when the point is bare, playable sea floor: inside
+-- the sea floor bounds by Config.Spawn.SeabedMargin (clear of the boundary walls), no zone piece or island
+-- within that margin (never on or in a ramp), and outside Config.Spawn.SeabedExclude. Otherwise nil.
+function ZoneUtil.seabedFloorY(x: number, z: number): number?
+	local s = Config.World.SeaFloor
+	local m = Config.Spawn.SeabedMargin
+	if not inside(x, z, s.MinX + m, s.MaxX - m, s.MinZ + m, s.MaxZ - m) or inSeabedExclude(x, z) then
+		return nil
+	end
+	local y, owner = ZoneUtil.groundY(x, z)
+	if owner ~= nil then
+		return nil
+	end
+	for _, offset in { Vector2.new(m, 0), Vector2.new(-m, 0), Vector2.new(0, m), Vector2.new(0, -m) } do
+		local _, near = ZoneUtil.groundY(x + offset.X, z + offset.Y)
+		if near ~= nil then
+			return nil
+		end
+	end
+	return y
+end
+
 -- THE floor height helper: the walkable floor of a zone at X/Z. Slabs first, then the zone's ramps /
 -- quads (T60); off those (the shelf is the flat sea floor) it falls back to the area's nominal Y, then
 -- to the sea floor top.

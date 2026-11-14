@@ -142,12 +142,74 @@ local function buildTwisted(zoneId: string, c: { Vector3 }, style: Geometry.Styl
 	return true
 end
 
--- Twisted ramp or quad. Rectangular footprints (all current data) use buildTwisted. Any other outline keeps
+-- Hip corner (T69): a rectangular quad whose only corner above the sea floor top is c1 or c3 (on the c1-c3
+-- diagonal ZoneUtil.pieceTop splits along), the other three lying on the sea floor top. Its two triangles then
+-- meet in a ridge from that high corner P to the opposite corner, and the surface is
+-- H * min(1 - u, 1 - v) (u along P -> c2, v along P -> c4, both 0..1). The straight strip bases of
+-- buildTwisted cannot follow that ridge, so here every strip along v gets an upright column from the P edge
+-- out to the ridge and a wedge from the ridge down to the far edge: both exactly FillInset under the surface
+-- at the strip's far side, inside the footprint, nothing below the sea floor top. Skin as in buildTwisted.
+-- Returns false when the quad is not such a hip.
+local function buildHip(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Folder): boolean
+	local W = Config.World
+	local eps, sea, inset = W.SeamEpsilon, W.SeaFloor.Top, W.FillInset
+	local run, across = rectFrame(c)
+	if not run or not across then
+		return false
+	end
+	local high: number? = nil
+	for i, corner in c do
+		if corner.Y > sea + eps then
+			if high ~= nil then
+				return false
+			end
+			high = i
+		elseif corner.Y < sea - eps then
+			return false
+		end
+	end
+	if high ~= 1 and high ~= 3 then
+		return false
+	end
+	local p = c[high :: number]
+	local uVec, vVec = flat(c[2] - p), flat(c[4] - p)
+	local la, lb = uVec.Magnitude, vVec.Magnitude
+	local uDir, vDir = uVec.Unit, vVec.Unit
+	local h = p.Y - sea
+	local n = math.clamp(math.ceil(h / W.HipMaxGap), 1, W.RampStripMax)
+	local origin = flat(p)
+	local edge = inset / lb
+	local uEnd = la * (1 - inset / h)
+	for i = 1, n do
+		local vb = i / n
+		local sa = if i == 1 then (i - 1) / n + edge else (i - 1) / n
+		local sb = if i == n then vb - edge else vb
+		local top = h * (1 - vb) - inset
+		if top > inset then
+			local base = origin + vDir * ((sa + sb) / 2 * lb)
+			local width = (sb - sa) * lb
+			local ridge = base + uDir * (la * vb)
+			tag(Geometry.column(base, ridge, width, sea + top, style, folder))
+			local from = ridge + Vector3.new(0, sea + top, 0)
+			local to = base + uDir * uEnd + Vector3.new(0, sea, 0)
+			tag(Geometry.wedgeRamp(from, to, width, style, folder))
+		end
+	end
+	local gap = h / n + inset
+	local limit = skinLimit(sea)
+	if gap + W.RampSkin > limit then
+		warn(`[ZoneBuilder] {zoneId}: hip skin capped at {limit} studs, base gap {gap}`)
+	end
+	tagAll(Geometry.quad(c[1], c[2], c[3], c[4], math.min(gap + W.RampSkin, limit), style, folder))
+	return true
+end
+
+-- Twisted ramp or quad. Hip corners (T69) use buildHip, other rectangular footprints (all current data) buildTwisted. Any other outline keeps
 -- the T62 build: two flush triangles thick enough to reach below the lowest corner (now capped by skinLimit
 -- so they never show under the sea floor), plus a fill under them from the sea floor, kept FillInset inside
 -- the footprint and under the lowest corner so no visible faces are coplanar.
 local function buildSolidQuad(zoneId: string, piece: any, corners: { Vector3 }, style: Geometry.Style, folder: Folder)
-	if buildTwisted(zoneId, corners, style, folder) then
+	if buildHip(zoneId, corners, style, folder) or buildTwisted(zoneId, corners, style, folder) then
 		return
 	end
 	local W = Config.World

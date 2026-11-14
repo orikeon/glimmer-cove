@@ -360,10 +360,17 @@ local Config = {
 		RampSkin = 0.5,
 		RampMaxGap = 1,
 		RampStripMax = 32,
+		-- Hip corners (T69): a seabed corner quad with one high corner and three on the sea floor is built from
+		-- strips whose base stays at most HipMaxGap studs under the surface; the skin (gap + RampSkin) then stays
+		-- inside the sea floor's thickness at the low corners.
+		HipMaxGap = 1.4,
 		-- Studs a sunken pad / plaza top sits above the ground it is flush with (T68), just over Audit.ZFightGap
 		-- so the two faces do not z-fight.
 		SurfaceLift = 0.05,
-		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
+		-- NOTE (T69): GDD 8 gives the sea floor Z -190..300. The north zone edges (Z -186) had only a 4 stud strip
+		-- of sea floor, too short for a walkable ramp down from 4.25 to -10, so MinZ moved to -226: the seabed
+		-- ramps there run 30 studs (as long as the east / west ones) and leave a 10 stud walkable band.
+		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -226, MaxZ = 300, Top = -10, Thickness = 2 },
 		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
 		-- TopInset keeps the skirt top clearly under the sand aprons (0.46 below Island.Top one stud out; T63).
 		Skirt = { Thickness = 1, TopInset = 1 },
@@ -379,7 +386,7 @@ local Config = {
 			{ Id = "southwest", MinX = -360, MaxX = -120, MinZ = 112, MaxZ = 290 },
 			{ Id = "west", MinX = -360, MaxX = -320, MinZ = -190, MaxZ = 112 },
 			{ Id = "east", MinX = 320, MaxX = 360, MinZ = -190, MaxZ = 290 },
-			{ Id = "north", MinX = -360, MaxX = 360, MinZ = -190, MaxZ = -186 },
+			{ Id = "north", MinX = -360, MaxX = 360, MinZ = -226, MaxZ = -186 },
 			{ Id = "back", MinX = -110, MaxX = 110, MinZ = -186, MaxZ = -160 }, -- the strip behind the plots
 		} :: { { Id: string, MinX: number, MaxX: number, MinZ: number, MaxZ: number, Walk: boolean? } },
 		-- Map audit (server/World/MapAudit), printed once at server start in Studio only.
@@ -734,7 +741,13 @@ local Config = {
 		FxColors = { Dash = hex("#FFFFFF"), Chime = hex("#FFD86B"), Updraft = hex("#8CCBFF") } :: { [string]: Color3 } },
 	-- Node spawning (GDD 3.3). TickInterval/StepInterval in seconds; MinSpacing (studs) between nodes of an area;
 	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
-	Spawn = { TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3 },
+	-- Seabed areas (T69, Area.Seabed in Data/Zones): a point is used only on bare sea floor (no zone piece, no
+	-- island) at least SeabedMargin studs from any piece and from the boundary walls, and outside the
+	-- SeaFloorOpen rects named in SeabedExclude (the pit behind the plots); MinSpacing there holds across all areas.
+	Spawn = {
+		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
+		SeabedMargin = 2, SeabedExclude = { "back" } :: { string },
+	},
 	-- Client node visuals and catch feedback (GDD 3.4, 9). Radii in studs, times in seconds, speeds per second.
 	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.
 	-- FollowSpeed: exponential approach rate of moving visuals; BobHeight: bob amplitude (studs).
