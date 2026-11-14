@@ -1268,7 +1268,7 @@
         "Slab building, decorators, Zones data and ZoneUtil are unchanged. The reviewer cannot see the world: the visual check (nothing see-through under ramps at Low and Spring tide) is a human step in Studio and must not block the review",
         "Every touched file starts with --!strict; no wait/spawn/delay; no rbxassetid://"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T63",
