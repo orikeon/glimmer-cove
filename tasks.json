@@ -1364,6 +1364,28 @@
         "Human-only steps (reading the probe output in Studio, the visual walk at Low and Spring tide) are named as such and do not block the review; every touched file starts with --!strict, uses task.* and adds no rbxassetid://"
       ],
       "status": "done"
+    },
+    {
+      "id": "T68",
+      "title": "Map audit fixes: sunken plots and beach, full-width ramps, lighter rescue, zone-matched aprons",
+      "description": "Fixes after playtest of T60-T66 (Studio screenshots). Read DECISIONS.md, src/shared/Data/Zones.luau, ZoneUtil.luau, ZoneBuilder.luau, Geometry.luau and SafetyService first, and keep the MapAudit (T61) passing.\n\n1) SINK THE PLOTS AND THE BEACH: the player plot slabs (the sand squares with the pool and sign) and the beach slab at the island edge stand a few studs ABOVE the grass of the island and show a visible side edge. Lower them so their top is flush with the island ground (same top Y as the grass, with a tiny epsilon from Config only if z-fighting appears). The pool, shell and sign keep their relative heights; every placement that reads the plot or beach height (PlotService, CoveService, DecorService, spawns) must follow through the shared surface helper (ZoneUtil.groundY), not a constant.\n\n2) BEHIND-THE-PLOTS RAMPS (Mangrove Maze and Sunset Reef walk-out and bank ramps): (a) they must span the FULL width of the platform edge they serve, to both corners, not a narrower strip; (b) the ramp wedge must not poke below the floor: its underside currently hangs down through the floor and is visible from the side/below. Clip it so nothing is below the surrounding floor or sea-floor level (use a filled solid down to the sea floor only inside the zone footprint, not a wedge that extends past it). Check the same on every other ramp that T62 made solid.\n\n3) LIGHTER RESCUE (SafetyService): do not teleport players who can walk out on their own. Remove the 15 s rescue for players standing on open off-map sea floor (they can climb up now thanks to the walk-out ramps). Keep only the immediate rescue for players below the floor / in the void (under the lowest floor by a Config margin). Leave the rescue points and Config numbers; just delete or disable the stranded timer behind a Config flag defaulting to false.\n\n4) APRON STRIPS ON SIDE ZONES: the strips that show the height difference on the side zones (the sloped bands at the Kelp Shallows / Coral Terraces / Mangrove sides, drawn in sand_wet) must use the material and color of the zone they belong to (kelp floor material for Kelp Shallows, coral material for Coral Terraces, etc.), not wet sand. Dry-sand rules from DECISIONS.md stay for the island ramps. Update the MapAudit expectations if it checks materials.\n\nDo not change tide timing or tilt values.",
+      "files": [
+        "src/shared/Data/Zones.luau",
+        "src/shared/ZoneUtil.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/World/Geometry.luau",
+        "src/server/Services/SafetyService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "Plot slabs and the beach slab are flush with the island ground; plots, shells, signs and spawns still sit on the surface.",
+        "Behind-the-plots ramps span the full edge width and no ramp or skirt geometry extends below the surrounding floor.",
+        "SafetyService only rescues players below the floor or in the void; the stranded-on-sea-floor rescue is off by default.",
+        "Side-zone apron strips use their own zone's material; MapAudit still reports 0 steps, 0 exposed edges, 0 overlaps.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }
