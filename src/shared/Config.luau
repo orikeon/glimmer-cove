@@ -69,7 +69,7 @@ local Config = {
 		-- (Config.Responsive.GoalSizeTouch.X), capped so TideCardPillGap units stay free beside the centred pill.
 		-- Lines that do not fit at that size switch to a shorter format ('Low 2:47', 'Spring 8:17'); truncation
 		-- is only a safety net. Desktop = 1 / 1 (unchanged).
-		TideTextScalePhone = 2, TideWidthScalePhone = 1, TideCardPillGap = 8,
+		TideTextScalePhone = 2.5, TideWidthScalePhone = 1, TideCardPillGap = 8,
 	},
 
 	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },

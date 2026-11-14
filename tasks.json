@@ -1168,6 +1168,25 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the screen: final visual confirmation on the real iPhone is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T58",
+      "title": "Show the Glim picture in the catch toast",
+      "description": "The toast that appears when a Glim is caught does not draw the Glim's picture, while the Journal shows it. Make the catch toast show the same picture as the Journal. Read src/client/Controllers/Toasts.luau (and CatchFx.luau if it raises the toast) and JournalPanel.luau buildViewport (lines ~185-215): the Journal builds a ViewportFrame with GlimBuilder.build(speciesId, variantId, scale), a Camera placed with the yaw/pitch/distance numbers from Config.Panel (JournalGlimScale, JournalCamYaw, JournalCamPitch, JournalCamDistance) and CurrentCamera set. Do the same in the toast: an icon slot on the toast's side with a ViewportFrame showing the caught species in the caught VARIANT (not always NORMAL). Do not copy the code: move the viewport construction into a shared helper in src/client/Lib (for example GlimIcon.luau, function create(speciesId, variantId, parent)) and make both the Journal and the toast use it, keeping the Journal looking exactly as it does now. Toast camera numbers go in Config (a separate set if the toast icon is a different size). Handle the toast being destroyed early (no leaks, no errors), build the model without yielding the toast's appearance, and keep the toast text layout intact on phone and desktop. Check the species id the toast receives matches the id GlimBuilder expects; if it gets only a display name, pass the id through the existing remote/payload as an addition.",
+      "files": [
+        "src/client/Controllers/Toasts.luau",
+        "src/client/Controllers/JournalPanel.luau",
+        "src/client/Lib/GlimIcon.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "The catch toast shows the caught Glim's picture in the caught variant, built the same way as in the Journal via one shared helper.",
+        "The Journal icons look unchanged; other toast types are unchanged.",
+        "LayoutAudit reports no overlaps for 896x414, 667x375, 915x412 touch and 1280x720, 1920x1080 desktop viewports.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the screen: visual confirmation in Studio is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }
