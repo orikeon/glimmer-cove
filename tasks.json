@@ -1537,7 +1537,7 @@
         "GDD 3.1 and DECISIONS.md (2026-11-14 entry naming what it supersedes) describe the band-weighted eased curve; tide windows in GDD are unchanged.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: reading [MapAudit] in Studio and watching one Falling phase on Kelp Shallows and Shell Flats are human steps and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
