@@ -284,7 +284,7 @@ local Zones: { Zone } = {
 		Rect = { MinX = 120, MaxX = 320, MinZ = -60, MaxZ = 112 },
 		XpMult = 1.6,
 		PearlMult = 1.6,
-		Respawn = 8,
+		Respawn = 6,
 		Params = { Stalks = 45, Rocks = 12, Seed = 11 },
 		Pieces = {
 			-- Kelp floor slab (descends south towards the glass flats ramp; nominal Top at its mid, Z 26)
@@ -320,7 +320,7 @@ local Zones: { Zone } = {
 			ramp(Vector3.new(320, 2, 69), Vector3.new(350, -10, 69), 86, KELP_STYLE),
 		},
 		Areas = {
-			{ Id = "grove", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 6, High = 16 } },
+			{ Id = "grove", MinX = 128, MaxX = 312, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 18 } },
 		},
 	},
 	{
@@ -334,7 +334,7 @@ local Zones: { Zone } = {
 		Rect = { MinX = -320, MaxX = -120, MinZ = -60, MaxZ = 112 },
 		XpMult = 2.4,
 		PearlMult = 2.4,
-		Respawn = 6,
+		Respawn = 4,
 		Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 7 },
 		Pieces = {
 			-- Coral stone floor slab (descends south; nominal Top at its mid, Z 26)
@@ -395,7 +395,7 @@ local Zones: { Zone } = {
 			}, CORAL_STYLE),
 		},
 		Areas = {
-			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
+			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 20, High = 20 } },
 		},
 	},
 	-- Content wave 2 (GDD 14): reuses the Kelp archetype north of Kelp Shallows.
@@ -410,7 +410,7 @@ local Zones: { Zone } = {
 		Rect = { MinX = 120, MaxX = 320, MinZ = -186, MaxZ = -60 },
 		XpMult = 3.4,
 		PearlMult = 3.4,
-		Respawn = 8,
+		Respawn = 6,
 		Params = { Stalks = 60, Rocks = 16, Seed = 23, Color = hex("#5E8C4A"), Color2 = hex("#3D6B3A") },
 		Pieces = {
 			-- Mangrove floor slab (T76): descends NORTH (-Z) from the Z -60 ridge it shares with Kelp Shallows,
@@ -504,7 +504,7 @@ local Zones: { Zone } = {
 			ramp(Vector3.new(40, -10, -186), Vector3.new(40, 6, -160), 80, HUB_STYLE),
 		},
 		Areas = {
-			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 14, High = 10 } },
+			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 18 } },
 		},
 	},
 	-- Content wave 3 (GDD 14): reuses the Terraces archetype north of Coral Terraces.
@@ -605,7 +605,7 @@ local Zones: { Zone } = {
 			ramp(Vector3.new(-40, -10, -186), Vector3.new(-40, 6, -160), 80, HUB_STYLE),
 		},
 		Areas = {
-			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 12 } },
+			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 20, High = 20 } },
 		},
 	},
 	-- Content wave 3 (GDD 14): reuses the Flats archetype south of Kelp Shallows.

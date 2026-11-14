@@ -861,7 +861,7 @@ local Config = {
 			-- Catch card Glim picture (client/Lib/GlimIcon): the icon square is Size.Y - 2 * Pad on a side, close to
 			-- the Journal icon height, so it uses the same framing. IconYaw/IconPitch in degrees, IconDistance in studs,
 			-- IconGlimScale = model scale; IconBg = icon square colour behind the picture (catches only).
-			IconGlimScale = 1, IconYaw = 35, IconPitch = 15, IconDistance = 7,
+			IconGlimScale = 2, IconYaw = 35, IconPitch = 15, IconDistance = 7,
 			IconBg = Color3.fromHex("#0B1622"),
 		},
 		-- Cove plot visuals (client/Controllers/CoveVisuals, GDD 3.6, 8). ChildWait: seconds to wait for Pool/Clam;
