@@ -1471,7 +1471,7 @@
         "NodeAudit prints a per-node 'sink' (max ring ray Y - node bottom) with the highest-hit instance, flags SINK above NodeAuditTolerance, and reports the worst sink per zone in the summary.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: running NodeAudit in Studio at spring low / normal low / high in Mangrove Maze is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
