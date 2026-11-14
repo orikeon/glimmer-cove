@@ -247,6 +247,8 @@ local function onEquipGear(player: Player, kind: any, id: any, slot: any)
 		if not row or not LoadoutService.ownsTool(profile, row) then
 			return
 		end
+		-- Charge time before the swap at the old tool's cooldown (T80).
+		AbilityService.settle(player)
 		toolsOf(profile).Equipped[row.Family] = row.Id
 		afterChange(player)
 		return
@@ -322,6 +324,9 @@ local function onApplyPreset(player: Player, index: any)
 	if type(entry) ~= "table" then
 		return
 	end
+
+	-- Charge time before the swap at the old tools' cooldowns (T80).
+	AbilityService.settle(player)
 
 	-- Tools: only rows that still exist, match the family and are owned.
 	local presetTools = if type(entry.Tools) == "table" then entry.Tools else {}

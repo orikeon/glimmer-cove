@@ -165,7 +165,13 @@ local Config = {
 	-- Ability button (GDD 3.7). DesktopSize/DesktopMargin in UI units; Refresh: seconds between state checks.
 	-- CornerScale: UICorner scale (0.5 = round); ReadyColor/CooldownColor: background when usable / cooling down.
 	AbilityButton = { DesktopSize = 84, DesktopMargin = 24, Refresh = 0.25, DisplayOrder = 6, CornerScale = 0.5,
-		ReadyColor = hex("#FFD86B"), CooldownColor = hex("#7A8590"), DesktopPrefix = "[Q] " },
+		ReadyColor = hex("#FFD86B"), CooldownColor = hex("#7A8590"), DesktopPrefix = "[Q] ",
+		-- Charge pips (T80), shown only when MaxCharges > 1, all Scale of the button: PipY = centre of the pip row
+		-- from the button top (of its height); PipRowWidth = row width (of the button width); PipSize = pip
+		-- diameter (of the button height); PipGap = gap between pips (of the button width). PipFullColor: a full
+		-- charge; PipEmptyColor: an empty pip; PipFillColor: the inner fill of the charge that is recharging.
+		PipY = 0.18, PipRowWidth = 0.5, PipSize = 0.12, PipGap = 0.04,
+		PipFullColor = hex("#FFFFFF"), PipEmptyColor = hex("#3A4450"), PipFillColor = hex("#8CCBFF") },
 
 	-- Responsive layout: all phone/tablet layout numbers live here (consumed by client/Lib/Responsive).
 	-- Pixel values (Px) are real screen pixels; everything else is in UI units (before UIScale).
@@ -779,6 +785,19 @@ local Config = {
 		Net = { Id = "Dash", Name = "Dash", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 },
 		Bell = { Id = "Chime", Name = "Chime", Cooldown = 7, Radius = 26, Duration = 5 },
 		Wand = { Id = "Updraft", Name = "Updraft", Cooldown = 5, Velocity = 85 },
+	},
+	-- Ability charges (T80). Kept outside Config.Abilities, which AbilityService iterates as family -> row.
+	-- One charge = one full effective cooldown (Abilities[family].Cooldown * tool CooldownMult) of recharge.
+	AbilityCharges = {
+		Base = 1, -- charges every unlocked ability starts with
+		Max = 3, -- hard cap on max charges
+		-- max(family) = min(Max, Base + count of Levels[family] entries <= profile.level).
+		RefundFraction = 1 / 3, -- share of one charge (= of the full effective cooldown) refunded per catch in a zone of that family
+		RefundInterval = 0.2, -- min seconds between two refunds of one player (anti-exploit, on top of Catch.MinInterval)
+		Epsilon = 0.001, -- tolerance for the charges >= 1 check (server/client clock jitter)
+		MinCooldown = 0.1, -- seconds; lower clamp of the effective cooldown used for recharge (no divide by ~0)
+		SyncPrecision = 1000, -- Charges sent to the client are floored to 1 / SyncPrecision of a charge
+		Levels = { Net = {}, Bell = {}, Wand = {} } :: { [string]: { number } }, -- player levels that each add +1 max charge (filled by T81)
 	},
 	-- UseAbility remote min interval (s); AbilityFx ring radius/duration when the ability has none; ring colours per Id.
 	AbilityRules = { RateInterval = 0.3, FxRadius = 8, FxDuration = 0.6,

@@ -3,6 +3,8 @@
 -- Q / ButtonY / touch. Updraft moves the local character; the server applies Dash and Chime.
 -- The local player's ring and sound are drawn instantly on use; AbilityFx from the server is drawn
 -- for every other player with a pooled ring and a spatial sound.
+-- Charges (T80): the state row carries Charges at server time At, MaxCharges and Cooldown; the client extrapolates
+-- with workspace:GetServerTimeNow() and predicts its own use until the next "abilities" sync.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +25,7 @@ local State = require(script.Parent:WaitForChild("State"))
 local B = Config.AbilityButton
 local R = Config.Responsive
 local RULES = Config.AbilityRules
+local CHARGES = Config.AbilityCharges
 
 local ACTION_NAME = "GlimAbility"
 local STATE_KEY = "abilities"
@@ -39,13 +42,23 @@ type Row = {
 	Velocity: number?,
 	Radius: number?,
 	Unlocked: boolean?,
+	Charges: number?,
+	MaxCharges: number?,
+	At: number?,
 }
+
+type Prediction = { Charges: number, At: number }
 
 local AbilityController = {}
 
 local localPlayer = Players.LocalPlayer
 local button: TextButton? = nil
-local cooldownEnds: { [string]: number } = {}
+-- Local use predictions per family, used instead of the state row until the next "abilities" sync.
+local predicted: { [string]: Prediction } = {}
+local pipRow: Frame? = nil
+local pips: { Frame } = {}
+local pipFills: { Frame } = {}
+local pipCount = 0
 
 local function rootPart(): BasePart?
 	local character = localPlayer.Character
@@ -94,6 +107,126 @@ local function layout()
 	end
 end
 
+-- Effective cooldown of the row (seconds), clamped like the server's recharge.
+local function cooldownOf(row: Row): number?
+	local cooldown = row.Cooldown
+	if type(cooldown) ~= "number" then
+		return nil
+	end
+	return math.max(CHARGES.MinCooldown, cooldown)
+end
+
+-- Current charges and max of `family`: the local prediction or the state row, extrapolated to now.
+-- Rows without the charge fields count as 1 of 1 (full).
+local function chargesNow(family: string, row: Row): (number, number)
+	local max = row.MaxCharges
+	local cooldown = cooldownOf(row)
+	local source: Prediction? = predicted[family]
+	local stateCharges = row.Charges
+	local stateAt = row.At
+	if not source and type(stateCharges) == "number" and type(stateAt) == "number" then
+		source = { Charges = stateCharges, At = stateAt }
+	end
+	if type(max) ~= "number" or not cooldown or not source then
+		return 1, 1
+	end
+	local elapsed = math.max(0, workspace:GetServerTimeNow() - source.At)
+	return math.min(max, source.Charges + elapsed / cooldown), max
+end
+
+local function clearPips()
+	local row = pipRow
+	if row then
+		row:Destroy()
+	end
+	pipRow = nil
+	pips = {}
+	pipFills = {}
+	pipCount = 0
+end
+
+-- Builds `count` round pips in a row inside the button (all Scale of the button), only when count changes.
+local function ensurePips(b: TextButton, count: number)
+	if count == pipCount and (count <= 1 or pipRow ~= nil) then
+		return
+	end
+	clearPips()
+	pipCount = count
+	if count <= 1 then
+		return
+	end
+	local row = Instance.new("Frame")
+	row.Name = "ChargePips"
+	row.BackgroundTransparency = 1
+	row.AnchorPoint = Vector2.new(0.5, 0.5)
+	row.Position = UDim2.fromScale(0.5, B.PipY)
+	row.Size = UDim2.fromScale(B.PipRowWidth, B.PipSize)
+	row.ZIndex = b.ZIndex + 1
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	-- PipGap is Scale of the button width; the list padding is Scale of the row width.
+	list.Padding = UDim.new(B.PipGap / B.PipRowWidth, 0)
+	list.Parent = row
+	for i = 1, count do
+		local pip = Instance.new("Frame")
+		pip.Name = `Pip{i}`
+		pip.LayoutOrder = i
+		pip.BorderSizePixel = 0
+		-- Square of the row height (= PipSize of the button height).
+		pip.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		pip.Size = UDim2.fromScale(1, 1)
+		pip.BackgroundColor3 = B.PipEmptyColor
+		pip.ClipsDescendants = true
+		pip.ZIndex = row.ZIndex + 1
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(B.CornerScale, 0)
+		corner.Parent = pip
+		local fill = Instance.new("Frame")
+		fill.Name = "Fill"
+		fill.BorderSizePixel = 0
+		fill.Size = UDim2.fromScale(0, 1)
+		fill.BackgroundColor3 = B.PipFillColor
+		fill.Visible = false
+		fill.ZIndex = pip.ZIndex + 1
+		local fillCorner = Instance.new("UICorner")
+		fillCorner.CornerRadius = UDim.new(B.CornerScale, 0)
+		fillCorner.Parent = fill
+		fill.Parent = pip
+		pip.Parent = row
+		pips[i] = pip
+		pipFills[i] = fill
+	end
+	row.Parent = b
+	pipRow = row
+end
+
+local function updatePips(b: TextButton, charges: number, max: number)
+	ensurePips(b, max)
+	if pipCount <= 1 then
+		return
+	end
+	local full = math.floor(charges)
+	local partial = charges - full
+	for i = 1, pipCount do
+		local pip = pips[i]
+		local fill = pipFills[i]
+		if i <= full then
+			pip.BackgroundColor3 = B.PipFullColor
+			fill.Visible = false
+		elseif i == full + 1 then
+			pip.BackgroundColor3 = B.PipEmptyColor
+			fill.Size = UDim2.fromScale(partial, 1)
+			fill.Visible = partial > 0
+		else
+			pip.BackgroundColor3 = B.PipEmptyColor
+			fill.Visible = false
+		end
+	end
+end
+
 local function refresh()
 	local b = button
 	if not b then
@@ -110,9 +243,11 @@ local function refresh()
 		return
 	end
 	b.Visible = true
-	local remaining = (cooldownEnds[family] or 0) - os.clock()
-	if remaining > 0 then
-		b.Text = tostring(math.ceil(remaining))
+	local charges, max = chargesNow(family, row)
+	updatePips(b, charges, max)
+	local cooldown = cooldownOf(row)
+	if charges < 1 - CHARGES.Epsilon and cooldown then
+		b.Text = tostring(math.ceil((1 - charges) * cooldown))
 		b.BackgroundColor3 = B.CooldownColor
 		b.AutoButtonColor = false
 	else
@@ -133,11 +268,11 @@ local function activate(): boolean
 	if not row or row.Unlocked ~= true or type(row.Cooldown) ~= "number" then
 		return false
 	end
-	local now = os.clock()
-	if (cooldownEnds[family] or 0) > now then
+	local charges = chargesNow(family, row)
+	if charges < 1 - CHARGES.Epsilon then
 		return false
 	end
-	cooldownEnds[family] = now + row.Cooldown
+	predicted[family] = { Charges = math.max(0, charges - 1), At = workspace:GetServerTimeNow() }
 	local b = button
 	if b then
 		Ui.pop(b)
@@ -217,6 +352,11 @@ function AbilityController.start()
 	ContextActionService:BindAction(ACTION_NAME, onAction, false, Enum.KeyCode.Q, Enum.KeyCode.ButtonY)
 
 	Remotes.event("AbilityFx").OnClientEvent:Connect(onAbilityFx)
+	-- A server sync (use, rejected use, refund, level, loadout) replaces every local prediction.
+	State.onChanged(STATE_KEY, function()
+		table.clear(predicted)
+		refresh()
+	end)
 
 	while true do
 		refresh()
