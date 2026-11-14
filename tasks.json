@@ -1611,6 +1611,24 @@
         "Studio check (manual, report in the PR): at Low in Shell Flats a fresh shell rises spinning in ~1 s with a sand puff and becomes promptable before it settles; at Spring start on the shelf the nearby shells emerge (max 12 at once) with bubble-coloured puffs, frame time stays flat; at High the flats shells sink; walking from the island to the flats does not replay the animation on existing shells."
       ],
       "status": "done"
+    },
+    {
+      "id": "T79",
+      "title": "Fix the T78 shell emerge: read graphics quality from UserGameSettings instead of plugin-only settings()",
+      "description": "Runtime bug in T78 (user playtest 2026-11-14, Studio client output, once per fresh shell): \"[NodeVisuals] shell emerge failed for Workspace.Nodes.shell_flats_shore_83: The current thread cannot call 'settings' (lacking capability Plugin) - Client - NodeVisuals:668\". Result: no shell plays the drill-up, they just appear (the pcall around startEmerge catches it and finishEmerge snaps them to rest).\n\nCause: src/client/Controllers/NodeVisuals.luau:308, qualityLevel() calls the global settings().Rendering.QualityLevel. settings() is Plugin-capability only and errors in a LocalScript thread. qualityLevel() is called from startEmerge (line 479) and the sink start (line 570), so both animations fail. T78's spec told the coder to copy this rule from _reference/client/Controllers/GraphicsQuality.luau:20 and :77, which has the same bug (that file is reference only and not in src, so it is not loaded in game; leave it alone).\nA grep of src for settings() finds only NodeVisuals.luau:308.\n\nFix (NodeVisuals.luau + Config.luau only):\n1. Replace the body of qualityLevel() with the client-allowed source UserSettings():GetService(\"UserGameSettings\").SavedQualityLevel (Enum.SavedQualitySetting: Automatic = 0, QualityLevel1..QualityLevel10 = 1..10). Automatic (0) -> 1 on touch-only devices (TouchEnabled and not MouseEnabled), 10 otherwise, the same intent as before but on the 10-step scale.\n2. Wrap the lookup in pcall. On any error, or when the value is not a number, return the FULL level (10), so a quality lookup can never break or disable the animation. Read it lazily per call (cheap) or cache it in a local refreshed via UserGameSettings:GetPropertyChangedSignal(\"SavedQualityLevel\") connected once in start(), whichever is simpler; if a connection is added, it is the only new one and it is made once.\n3. Config.Fx.ShellNodeEmerge.MinQuality moves to the 10-step scale: 4 of 21 becomes 2 of 10. Update its comment to say \"Enum.SavedQualitySetting level 1..10 (UserGameSettings.SavedQualityLevel); Automatic counts as 1 on touch-only devices, 10 otherwise\".\n4. Update the comment above qualityLevel() so it no longer points to _reference GraphicsQuality's settings() rule.\nNothing else changes: emerge/sink motion, limits, prompt lock and the pcall + finishEmerge safety net around startEmerge stay as they are.",
+      "files": [
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "No settings() call anywhere in src (grep 'settings()' over src/**/*.luau returns nothing); UserSettings() is used instead.",
+        "qualityLevel() reads UserSettings():GetService(\"UserGameSettings\").SavedQualityLevel inside pcall; on error or a non-number it returns 10 (full quality); Automatic (0) maps to 1 on touch-only devices and 10 otherwise.",
+        "Config.Fx.ShellNodeEmerge.MinQuality = 2 with a comment naming the 1..10 SavedQualitySetting scale; no quality literal in NodeVisuals logic besides the Enum values.",
+        "At most one new RBXScriptConnection (the SavedQualityLevel changed signal, connected once in start()); no other behaviour of T78 changes in the diff.",
+        "Every touched file still starts with --!strict; task.* only.",
+        "Studio (manual, report in the PR): Play, stand on the Shell Flats shore at Low: fresh shells drill up spinning and the output has no '[NodeVisuals] shell emerge failed' line; with Studio graphics set to level 1 they only rise (no spin, ring or sound)."
+      ],
+      "status": "pending"
     }
   ]
 }
