@@ -1,19 +1,21 @@
 --!strict
 -- Zone rows (GDD 7.2) with walkable geometry pieces (GDD 8). Pure data.
 --
--- Tilted floors (T59): every Slab descends towards its Seaward side ("+Z", "-Z", "+X", "-X") by
--- Config.World.PlateauTiltDeg (or its own TiltDeg), so the waterline sweeps across it as the tide moves.
--- Reference rule: a slab keeps its nominal Top at the MID of its extent along the seaward axis
--- (TiltRef, a world X or Z coordinate, defaults to that mid). A slab that touches a neighbour without a
--- ramp instead sets TiltRef so both tops lie on one plane (or meet at a ridge), otherwise the seam would
--- step. Ramp ends whose Y equals a slab's nominal Top are snapped onto that slab's tilted top at build
--- time (ZoneUtil.snapPoint), so ramps stay flush. Area.Y is the nominal floor height only: code that needs the
--- floor at a point uses ZoneUtil.floorY(zoneId, x, z).
+-- Tilted floors (T59, one tide direction T64): every Slab descends towards +Z, the open sea (GDD 8), by
+-- Config.World.PlateauTiltDeg (or its own TiltDeg), so the waterline sweeps across the whole map in one
+-- direction as the tide moves. `Seaward` is always "+Z" (or omitted, which means "+Z").
+-- Reference rule: a slab keeps its nominal Top at the MID of its Z extent (TiltRef, a world Z coordinate,
+-- defaults to that mid). Slabs that sit side by side (seam along X) share one plane: same Top, TiltRef and
+-- tilt. A north neighbour meets its south neighbour either on that same plane or through ONE full-width
+-- ramp, never a step. Ramp ends and Quad corners whose Y equals a slab's nominal Top are snapped onto that
+-- slab's tilted top at build time (ZoneUtil.snapPoint), so ramps stay flush. Area.Y is the nominal floor
+-- height only: code that needs the floor at a point uses ZoneUtil.floorY(zoneId, x, z).
 --
 -- Resulting heights at tan(1.5 deg): kelp/coral/shore plane 4.25 (Z -60) .. -0.25 (Z 112);
--- mangrove/sunset 4.25 (ridge at Z -60) .. 0.95 (Z -186); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204)
--- .. -5.30 (Z 290). All of it is under High (4.5) and dry at Low (-6); the shelf stays the flat sea floor
--- (-10), dry only at Spring low (-12).
+-- mangrove/sunset plane 4.25 (Z -186) .. 1.27 (Z -72), joined to the kelp/coral north edge (4.25) by a
+-- full-width sand bank ramp (Z -72..-60); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204) .. -5.30 (Z 290).
+-- All of it is under High (4.5) and dry at Low (-6); the shelf stays the flat sea floor (-10), dry only at
+-- Spring low (-12).
 
 export type Piece = {
 	Kind: string, -- "Slab" | "Ramp" | "Quad"
@@ -24,7 +26,7 @@ export type Piece = {
 	MaxZ: number?,
 	Top: number?,
 	Bottom: number?,
-	Seaward: string?, -- "+Z" (default) | "-Z" | "+X" | "-X": direction the top descends
+	Seaward: string?, -- direction the top descends; always "+Z" (default), see the one-direction rule above
 	TiltRef: number?, -- X or Z (along Seaward) where the top equals Top; default the slab's mid
 	TiltDeg: number?, -- override of Config.World.PlateauTiltDeg (keep 1-2)
 	-- Ramp
@@ -311,26 +313,95 @@ local Zones: { Zone } = {
 		Respawn = 8,
 		Params = { Stalks = 60, Rocks = 16, Seed = 23, Color = hex("#5E8C4A"), Color2 = hex("#3D6B3A") },
 		Pieces = {
-			-- Mangrove floor slab; touches the north edge of Kelp Shallows at Z -60 (same Top, no ramp).
-			-- Descends north (towards the sea strip at the north wall) from a ridge at that seam:
-			-- TiltRef -146 mirrors the kelp mid (Z 26) around Z -60, so both tops meet at the same height.
+			-- Mangrove floor slab: own south-descending plane with the kelp height range,
+			-- 4.252 at Z -186 down to 1.267 at Z -72 (TiltRef -100).
 			{
 				Kind = "Slab",
-				MinX = 110,
+				MinX = 120,
 				MaxX = 320,
 				MinZ = -186,
-				MaxZ = -60,
+				MaxZ = -72,
 				Top = 2,
 				Bottom = -10,
-				Seaward = "-Z",
-				TiltRef = -146,
+				Seaward = "+Z",
+				TiltRef = -100,
 				Material = "Ground",
 				Color = MANGROVE_FLOOR,
 				Variant = "kelp_floor",
 			},
+			-- Tab north of the island's north-east corner (same plane as the floor slab).
+			{
+				Kind = "Slab",
+				MinX = 110,
+				MaxX = 120,
+				MinZ = -186,
+				MaxZ = -172,
+				Top = 2,
+				Bottom = -10,
+				Seaward = "+Z",
+				TiltRef = -100,
+				Material = "Ground",
+				Color = MANGROVE_FLOOR,
+				Variant = "kelp_floor",
+			},
+			-- Full-width bank ramp up to the Kelp Shallows north edge (snaps to 1.267 -> 4.252, 14 degrees).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(220, 2, -72),
+				To = Vector3.new(220, 2, -60),
+				Width = 200,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
+			-- Bank corner between the island side and the bank ramp (Z -72..-60).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(110, 6, -66),
+				To = Vector3.new(120, 2, -66),
+				Width = 12,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- North apron along the island east side (Z -160..-72).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(110, 6, -116),
+				To = Vector3.new(120, 2, -116),
+				Width = 88,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- Hip patch around the island's north-east corner (snapped 6 / 3.885 / 3.885 / 3.571).
+			-- Corner order fixed.
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(110, 6, -160),
+					Vector3.new(110, 2, -172),
+					Vector3.new(120, 2, -172),
+					Vector3.new(120, 2, -160),
+				},
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- Walk-out ramp from the pit behind the plots (sea floor -10) up to the tab edge
+			-- (4.252 / 3.885) over 30 studs: at most 25.4 degrees, no step.
+			{
+				Kind = "Ramp",
+				From = Vector3.new(80, -10, -179),
+				To = Vector3.new(110, 2, -179),
+				Width = 14,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
 		},
 		Areas = {
-			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 14, High = 10 } },
+			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 14, High = 10 } },
 		},
 	},
 	-- Content wave 3 (GDD 14): reuses the Terraces archetype north of Coral Terraces.
@@ -348,25 +419,95 @@ local Zones: { Zone } = {
 		Respawn = 6,
 		Params = { Cell = 34, Mesa = 30, Step = 5, Levels = 4, Seed = 13 },
 		Pieces = {
-			-- Reef floor slab; touches the north edge of Coral Terraces at Z -60 (same Top, no ramp).
-			-- Ridge at that seam like Mangrove Maze (TiltRef -146 mirrors the coral mid Z 26 around Z -60).
+			-- Reef floor slab (must stay the FIRST piece: the Terraces decorator reads the first Slab).
+			-- Same plane as Mangrove Maze: 4.252 at Z -186 down to 1.267 at Z -72 (TiltRef -100).
 			{
 				Kind = "Slab",
 				MinX = -320,
-				MaxX = -110,
+				MaxX = -120,
 				MinZ = -186,
-				MaxZ = -60,
+				MaxZ = -72,
 				Top = 2,
 				Bottom = -10,
-				Seaward = "-Z",
-				TiltRef = -146,
+				Seaward = "+Z",
+				TiltRef = -100,
 				Material = "Limestone",
 				Color = SUNSET_STONE,
 				Variant = "coral_stone",
 			},
+			-- Tab north of the island's north-west corner (same plane as the floor slab).
+			{
+				Kind = "Slab",
+				MinX = -120,
+				MaxX = -110,
+				MinZ = -186,
+				MaxZ = -172,
+				Top = 2,
+				Bottom = -10,
+				Seaward = "+Z",
+				TiltRef = -100,
+				Material = "Limestone",
+				Color = SUNSET_STONE,
+				Variant = "coral_stone",
+			},
+			-- Full-width bank ramp up to the Coral Terraces north edge (snaps to 1.267 -> 4.252, 14 degrees).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(-220, 2, -72),
+				To = Vector3.new(-220, 2, -60),
+				Width = 200,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
+			-- Bank corner between the island side and the bank ramp (Z -72..-60).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(-110, 6, -66),
+				To = Vector3.new(-120, 2, -66),
+				Width = 12,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- North apron along the island west side (Z -160..-72).
+			{
+				Kind = "Ramp",
+				From = Vector3.new(-110, 6, -116),
+				To = Vector3.new(-120, 2, -116),
+				Width = 88,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- Hip patch around the island's north-west corner (snapped 6 / 3.885 / 3.885 / 3.571).
+			-- Corner order fixed.
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(-110, 6, -160),
+					Vector3.new(-110, 2, -172),
+					Vector3.new(-120, 2, -172),
+					Vector3.new(-120, 2, -160),
+				},
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- Walk-out ramp from the pit behind the plots (sea floor -10) up to the tab edge
+			-- (4.252 / 3.885) over 30 studs: at most 25.4 degrees, no step.
+			{
+				Kind = "Ramp",
+				From = Vector3.new(-80, -10, -179),
+				To = Vector3.new(-110, 2, -179),
+				Width = 14,
+				Material = "Sand",
+				Color = SAND_WET,
+				Variant = "sand_wet",
+			},
 		},
 		Areas = {
-			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 12 } },
+			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 12, High = 12 } },
 		},
 	},
 	-- Content wave 3 (GDD 14): reuses the Flats archetype south of Kelp Shallows.
