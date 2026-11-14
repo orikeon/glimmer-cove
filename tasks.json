@@ -1287,7 +1287,7 @@
         "Rect, Areas, Params and all rows of the other zones are unchanged",
         "Only src/shared/Data/Zones.luau and src/shared/Config.luau change. Visual confirmation in Studio is a human step and must not block the review"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T64",
