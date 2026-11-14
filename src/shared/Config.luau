@@ -831,9 +831,14 @@ local Config = {
 		},
 		-- Carried-Glim followers (GDD 3.5, 5.6). BubbleColor: default when no Bubble cosmetic applies.
 		-- Lift: studs above the root's ground level; RootWait: seconds to wait for HumanoidRootPart/Humanoid.
+		-- Carried-Glim followers (client/Controllers/CoveVisuals). Each follower sits Lift studs above the ground under
+		-- its OWN X/Z (T73): one downward ray from feet + RayUp, RayDepth long, on Workspace.World (fallback
+		-- ZoneUtil.groundY). Lift 1.5 with the 1.3 bubble radius keeps the sphere clear of slopes up to ~30 deg with a
+		-- centre ray. RayInterval: seconds between rays per follower for OTHER players (the local player rays every frame).
 		Follower = {
 			BubbleDiameter = 2.6, BubbleTransparency = 0.6, BubbleColor = Color3.fromHex("#BFEFFF"),
 			Lift = 1.5, BurstCount = 6, RootWait = 10,
+			RayUp = 6, RayDepth = 40, RayInterval = 0.1,
 		},
 	},
 	-- Juice pass (GDD 9 Feedback, client/Controllers/CatchFx + Badges). Pearl*: pooled UI icons flying from the bucket

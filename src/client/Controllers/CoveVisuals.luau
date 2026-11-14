@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
@@ -66,6 +67,9 @@ type Follower = {
 	facing: Vector3,
 	phase: number,
 	alive: boolean,
+	ground: number?, -- last ground Y under this follower (T73)
+	rayAt: number, -- os.clock() of the last ground ray (throttles remote players' followers)
+	rayStep: number, -- Heartbeat step id of the last ground ray (local player: at most one ray per frame)
 }
 
 type PlayerEntry = {
@@ -481,10 +485,60 @@ local function clearFollowers(pe: PlayerEntry)
 	table.clear(pe.list)
 end
 
--- Ground level under the character root plus the follower lift.
-local function followY(root: BasePart, humanoid: Humanoid?): number
+-- Height of the character's feet (bottom of the root minus HipHeight).
+local function feetY(root: BasePart, humanoid: Humanoid?): number
 	local hip = if humanoid then humanoid.HipHeight else 0
-	return root.Position.Y - root.Size.Y / 2 - hip + FL.Lift
+	return root.Position.Y - root.Size.Y / 2 - hip
+end
+
+-- Ground rays only hit the map folder (Geometry.root: island, zones, plots). RespectCanCollide skips kelp, client
+-- water, nodes and characters. One RaycastParams, refreshed only when the folder instance changes.
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.RespectCanCollide = true
+local rayWorld: Instance? = nil
+-- Id of the upcoming Heartbeat step. Signal handlers (spawns) run before that frame's Heartbeat, so a ray stamped
+-- with this id at spawn and the ray of the following step share one frame.
+local stepId = 0
+
+local function groundAt(x: number, z: number, fromY: number): number
+	local world = Workspace:FindFirstChild("World")
+	if world ~= rayWorld then
+		rayWorld = world
+		rayParams.FilterDescendantsInstances = if world then { world } else {}
+	end
+	if world then
+		local hit = Workspace:Raycast(Vector3.new(x, fromY + FL.RayUp, z), Vector3.new(0, -FL.RayDepth, 0), rayParams)
+		if hit then
+			return hit.Position.Y
+		end
+	end
+	-- NOTE: folder missing or nothing streamed in under this X/Z: use the designed ground height instead.
+	local y = ZoneUtil.groundY(x, z)
+	return y
+end
+
+-- True while the humanoid is jumping, falling or swimming (followers may then rise with the player).
+local function airborne(humanoid: Humanoid?): boolean
+	if humanoid == nil then
+		return false
+	end
+	if humanoid.FloorMaterial == Enum.Material.Air then
+		return true
+	end
+	local state = humanoid:GetState()
+	return state == Enum.HumanoidStateType.Swimming
+		or state == Enum.HumanoidStateType.Jumping
+		or state == Enum.HumanoidStateType.Freefall
+end
+
+-- Follower height at X/Z: own ground + Lift; while airborne/swimming, never below the player's feet + Lift.
+local function followY(ground: number, feet: number, air: boolean): number
+	local y = ground + FL.Lift
+	if air then
+		y = math.max(feet + FL.Lift, y)
+	end
+	return y
 end
 
 local function makeFollower(pe: PlayerEntry, key: string, pos: Vector3): Follower
@@ -517,6 +571,9 @@ local function makeFollower(pe: PlayerEntry, key: string, pos: Vector3): Followe
 		facing = Vector3.new(0, 0, -1),
 		phase = rng:NextNumber(0, L.BobPhaseMax),
 		alive = true,
+		ground = nil,
+		rayAt = -math.huge,
+		rayStep = -1,
 	}
 	Fx.burst(pos, accentOf(key), FL.BurstCount)
 
@@ -549,7 +606,9 @@ local function syncFollowers(pe: PlayerEntry)
 	local old = pe.list
 	local list: { Follower } = {}
 	local kept: { [Follower]: boolean } = {}
-	local y = followY(root, pe.humanoid)
+	local rootPos = root.Position
+	local feet = feetY(root, pe.humanoid)
+	local air = airborne(pe.humanoid)
 	for i, key in keys do
 		local f = old[i]
 		if f and f.key == key then
@@ -557,8 +616,17 @@ local function syncFollowers(pe: PlayerEntry)
 			kept[f] = true
 		else
 			local prev = list[i - 1]
-			local spawnAt = if prev then prev.pos else Vector3.new(root.Position.X, y, root.Position.Z)
-			list[i] = makeFollower(pe, key, spawnAt)
+			-- Spawn at the previous follower's X/Z (or the root's), but at the height of the ground under
+			-- that X/Z + Lift (T73), never at a height inherited from another follower.
+			local base = if prev then prev.pos else rootPos
+			local ground = groundAt(base.X, base.Z, feet)
+			local spawnAt = Vector3.new(base.X, followY(ground, feet, air), base.Z)
+			local nf = makeFollower(pe, key, spawnAt)
+			-- Keep the spawn ray so the next step reuses it (one ray per frame / per RayInterval).
+			nf.ground = ground
+			nf.rayAt = os.clock()
+			nf.rayStep = stepId
+			list[i] = nf
 		end
 	end
 	for _, f in old do
@@ -651,14 +719,16 @@ end
 
 -- Animation (single Heartbeat) ---------------------------------------------------------------
 
-local function stepFollowers(pe: PlayerEntry, now: number, alpha: number)
+local function stepFollowers(pe: PlayerEntry, now: number, alpha: number, sid: number)
 	local root = pe.root
 	if root == nil or root.Parent == nil or #pe.list == 0 then
 		return
 	end
-	local y = followY(root, pe.humanoid)
+	local feet = feetY(root, pe.humanoid)
+	local air = airborne(pe.humanoid)
+	local mine = pe.player == localPlayer
 	local rootPos = root.Position
-	local leader = Vector3.new(rootPos.X, y, rootPos.Z)
+	local leader = Vector3.new(rootPos.X, feet + FL.Lift, rootPos.Z)
 	local back = flat(-root.CFrame.LookVector)
 	if back.Magnitude <= L.FaceEpsilon then
 		back = Vector3.zAxis
@@ -669,7 +739,17 @@ local function stepFollowers(pe: PlayerEntry, now: number, alpha: number)
 		local away = flat(f.pos - leader)
 		local dir = if away.Magnitude > L.FaceEpsilon then away.Unit else back
 		local target = leader + dir * V.FollowerSpacing
-		target = Vector3.new(target.X, y, target.Z)
+		-- Own ground under this follower's X/Z (T73). Local player: one ray per follower per frame; others:
+		-- at most one ray per follower per RayInterval, reusing the last ground in between.
+		local ground = f.ground
+		local due = if mine then f.rayStep ~= sid else now - f.rayAt >= FL.RayInterval
+		if ground == nil or due then
+			ground = groundAt(target.X, target.Z, feet)
+			f.ground = ground
+			f.rayAt = now
+			f.rayStep = sid
+		end
+		target = Vector3.new(target.X, followY(ground, feet, air), target.Z)
 		local newPos = f.pos:Lerp(target, alpha)
 		local toLeader = flat(leader - newPos)
 		if toLeader.Magnitude > L.FaceEpsilon then
@@ -688,6 +768,8 @@ end
 
 local function step(dt: number)
 	local now = os.clock()
+	local sid = stepId
+	stepId += 1
 	local alpha = 1 - math.exp(-V.FollowSpeed * dt)
 	for _, e in plots do
 		if not e.built then
@@ -702,7 +784,7 @@ local function step(dt: number)
 		end
 	end
 	for _, pe in people do
-		stepFollowers(pe, now, alpha)
+		stepFollowers(pe, now, alpha, sid)
 	end
 end
 
