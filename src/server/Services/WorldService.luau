@@ -3,6 +3,7 @@
 -- start decorates (meshes may yield) inside task.spawn.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -12,6 +13,7 @@ local Perf = require(Shared:WaitForChild("Perf"))
 
 local WorldFolder = script.Parent.Parent:WaitForChild("World")
 local Geometry = require(WorldFolder:WaitForChild("Geometry"))
+local MapAudit = require(WorldFolder:WaitForChild("MapAudit"))
 local Props = require(WorldFolder:WaitForChild("Props"))
 local ZoneBuilder = require(WorldFolder:WaitForChild("ZoneBuilder"))
 
@@ -35,9 +37,13 @@ local W = Config.World
 
 local WorldService = {}
 
+local function tagPiece(part: BasePart)
+	CollectionService:AddTag(part, W.PieceTag)
+end
+
 local function buildSeaFloor(parent: Folder)
 	local s = W.SeaFloor
-	Geometry.slab(s.MinX, s.MaxX, s.MinZ, s.MaxZ, s.Top, s.Top - s.Thickness, SEABED, parent)
+	tagPiece(Geometry.slab(s.MinX, s.MaxX, s.MinZ, s.MaxZ, s.Top, s.Top - s.Thickness, SEABED, parent))
 end
 
 local function buildWalls(parent: Folder)
@@ -60,13 +66,15 @@ end
 
 local function buildIsland(parent: Folder)
 	local i, k = W.Island, W.Skirt
-	Geometry.slab(i.MinX, i.MaxX, i.MinZ, i.MaxZ, i.Top, i.Bottom, GRASS, parent).Name = "Island"
+	local island = Geometry.slab(i.MinX, i.MaxX, i.MinZ, i.MaxZ, i.Top, i.Bottom, GRASS, parent)
+	island.Name = "Island"
+	tagPiece(island)
 	local top = i.Top - k.TopInset
 	local t = k.Thickness
-	Geometry.slab(i.MinX - t, i.MinX, i.MinZ - t, i.MaxZ + t, top, i.Bottom, CLIFF, parent) -- west
-	Geometry.slab(i.MaxX, i.MaxX + t, i.MinZ - t, i.MaxZ + t, top, i.Bottom, CLIFF, parent) -- east
-	Geometry.slab(i.MinX, i.MaxX, i.MinZ - t, i.MinZ, top, i.Bottom, CLIFF, parent) -- north
-	Geometry.slab(i.MinX, i.MaxX, i.MaxZ, i.MaxZ + t, top, i.Bottom, CLIFF, parent) -- south
+	tagPiece(Geometry.slab(i.MinX - t, i.MinX, i.MinZ - t, i.MaxZ + t, top, i.Bottom, CLIFF, parent)) -- west
+	tagPiece(Geometry.slab(i.MaxX, i.MaxX + t, i.MinZ - t, i.MaxZ + t, top, i.Bottom, CLIFF, parent)) -- east
+	tagPiece(Geometry.slab(i.MinX, i.MaxX, i.MinZ - t, i.MinZ, top, i.Bottom, CLIFF, parent)) -- north
+	tagPiece(Geometry.slab(i.MinX, i.MaxX, i.MaxZ, i.MaxZ + t, top, i.Bottom, CLIFF, parent)) -- south
 end
 
 local function buildPlaza(parent: Folder)
@@ -227,6 +235,13 @@ function WorldService.init()
 	buildSpawn(hub)
 	for _, zone in Config.Zones do
 		table.insert(builtZones, { zone = zone, folder = ZoneBuilder.build(zone) })
+	end
+	-- Map audit (T61): Studio only, after every zone is built; never runs on a live server.
+	if RunService:IsStudio() and W.Audit.Enabled then
+		local ok, err = pcall(MapAudit.report)
+		if not ok then
+			warn(`[WorldService] map audit failed: {err}`)
+		end
 	end
 end
 

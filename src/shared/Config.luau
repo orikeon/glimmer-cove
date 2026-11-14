@@ -353,6 +353,31 @@ local Config = {
 		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
 		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
 		Skirt = { Thickness = 1, TopInset = 0.5 },
+		-- CollectionService tag of every walkable world part (sea floor, island, skirts, zone pieces; T62, T67).
+		PieceTag = "MapPiece",
+		-- The ONLY rectangles where the bare sea floor may show and where a platform edge may drop to it
+		-- (open water). Anywhere else an edge that drops to bare sea floor is an exposed side (MapAudit).
+		-- Walk = true: the rect is a walkable zone floor (the Shell Flats shelf), so an edge dropping onto it
+		-- is a step, not an open-water cliff.
+		SeaFloorOpen = {
+			{ Id = "shelf", MinX = -120, MaxX = 120, MinZ = 220, MaxZ = 290, Walk = true },
+			{ Id = "south", MinX = -360, MaxX = 360, MinZ = 290, MaxZ = 300 },
+			{ Id = "southwest", MinX = -360, MaxX = -120, MinZ = 112, MaxZ = 290 },
+			{ Id = "west", MinX = -360, MaxX = -320, MinZ = -190, MaxZ = 112 },
+			{ Id = "east", MinX = 320, MaxX = 360, MinZ = -190, MaxZ = 290 },
+			{ Id = "north", MinX = -360, MaxX = 360, MinZ = -190, MaxZ = -186 },
+			{ Id = "back", MinX = -110, MaxX = 110, MinZ = -186, MaxZ = -160 }, -- the strip behind the plots
+		} :: { { Id: string, MinX: number, MaxX: number, MinZ: number, MaxZ: number, Walk: boolean? } },
+		-- Map audit (server/World/MapAudit), printed once at server start in Studio only.
+		Audit = {
+			Enabled = true,
+			Sample = 1, -- studs between samples along an edge
+			Probe = 0.1, -- studs a sample is moved inside / outside the edge
+			MaxStep = 0.5, -- largest height difference (studs) a Humanoid may meet without a ramp
+			Grid = 2, -- studs between coverage grid points
+			GridOffset = 0.37, -- studs the coverage grid is offset from the sea floor's min corner
+			MaxLines = 40, -- cap of printed findings
+		},
 		Plaza = { MinX = -60, MaxX = 60, MinZ = -20, MaxZ = 50, Thickness = 0.4 },
 		WallHeight = 122,
 		WallThickness = 4,
