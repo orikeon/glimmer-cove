@@ -1342,7 +1342,7 @@
         "Per-player state is cleared on PlayerRemoving; each per-player check is pcall-protected; no new remote, no client file, no change to profile data, bucket or followers",
         "Every touched file starts with --!strict; task.wait / task.spawn only; no rbxassetid://"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T67",
