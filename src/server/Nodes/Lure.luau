@@ -113,7 +113,7 @@ function Lure.step(node: Node, _dt: number)
 
 	-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
 	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
-	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance, ZoneUtil.nodeHalfHeight(Lure.Kind))
+	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance, ZoneUtil.nodeHalfHeight(Lure.Kind), Lure.Kind)
 	if point then
 		-- randomPoint already rests the Glim on the downward map ray at the new X/Z, the same height a fresh
 		-- spawn gets (T71). moveTo writes it together with the RestY attribute; the old Position + settle pair

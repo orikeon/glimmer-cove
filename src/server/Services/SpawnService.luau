@@ -172,37 +172,120 @@ function SpawnService.surfaceAt(x: number, z: number): (number?, RaycastResult?)
 	return nil, nil
 end
 
--- Ground under X/Z for a node of `area`: the ray hit, else (warned once per area) the designed groundY.
-local function groundFor(area: AreaRow, zoneId: string, x: number, z: number): number
-	local y = SpawnService.surfaceAt(x, z)
-	if y then
-		return y
+-- True when the ray at X/Z lands on non-map decor (a rock, a Terraces mesa, a prop) standing more than
+-- DecorTolerance above the designed ground. A node there would perch on top (rock collision boxes are
+-- larger than the visible ellipsoid, so it floats) or, before T71, sit inside it.
+local function onDecor(x: number, z: number, surface: number?, hit: RaycastResult?): boolean
+	if surface == nil or hit == nil then
+		return false
 	end
-	if not warnedMiss[area] then
-		warnedMiss[area] = true
-		warn(
-			`[SpawnService] {zoneId}/{area.Id}: surface ray hit nothing at ({fmt(x)}, {fmt(z)}); `
-				.. "using ZoneUtil.groundY (world not built yet, or a hole in the map)"
-		)
+	if CollectionService:HasTag(hit.Instance, Config.World.PieceTag) then
+		return false
 	end
-	return (ZoneUtil.groundY(x, z))
+	return surface - ZoneUtil.groundY(x, z) > Config.Spawn.DecorTolerance
+end
+
+-- Result of a footprint ring (T72). MaxY / MinY / MaxHit are nil when no ray hit anything.
+export type Footprint = {
+	MaxY: number?,
+	MinY: number?,
+	MaxHit: RaycastResult?,
+	OnDecor: boolean,
+	Hits: number,
+	Misses: number,
+	Radius: number,
+}
+
+-- Footprint ring (T72): the surface ray (SpawnService.surfaceAt) at the centre, at Config.Spawn.FootRays points
+-- on a circle of `radius` and at FootRays points on a circle of radius * Config.Spawn.InnerRingFraction (rotated
+-- half a step to fill the gaps).
+-- A node's flat-bottomed visual of that radius must clear the HIGHEST of these hits; T71 sampled only the centre,
+-- so on any slope the uphill half sank into the ground / a rock flank.
+local function footprintRays(x: number, z: number, radius: number): Footprint
+	local rays = Config.Spawn.FootRays
+	local step = 2 * math.pi / rays
+	local fp: Footprint = {
+		MaxY = nil,
+		MinY = nil,
+		MaxHit = nil,
+		OnDecor = false,
+		Hits = 0,
+		Misses = 0,
+		Radius = radius,
+	}
+	local function sample(px: number, pz: number)
+		local y, hit = SpawnService.surfaceAt(px, pz)
+		if y == nil or hit == nil then
+			fp.Misses += 1
+			return
+		end
+		fp.Hits += 1
+		if onDecor(px, pz, y, hit) then
+			fp.OnDecor = true
+		end
+		local maxY = fp.MaxY
+		if maxY == nil or y > maxY then
+			fp.MaxY, fp.MaxHit = y, hit
+		end
+		local minY = fp.MinY
+		if minY == nil or y < minY then
+			fp.MinY = y
+		end
+	end
+	local innerRadius = radius * Config.Spawn.InnerRingFraction
+	sample(x, z)
+	for i = 0, rays - 1 do
+		local outer = i * step
+		sample(x + math.cos(outer) * radius, z + math.sin(outer) * radius)
+		local inner = outer + step / 2
+		sample(x + math.cos(inner) * innerRadius, z + math.sin(inner) * innerRadius)
+	end
+	return fp
+end
+
+-- Public read-only access to the footprint ring (NodeAudit uses the exact same sampling as the spawner).
+function SpawnService.footprint(x: number, z: number, radius: number): Footprint
+	return footprintRays(x, z, radius)
+end
+
+-- Ring slope (T72): (highest - lowest ring hit) over the ring diameter; 0 when nothing was hit.
+local function footprintSlope(fp: Footprint): number
+	local maxY, minY = fp.MaxY, fp.MinY
+	if maxY == nil or minY == nil or fp.Radius <= 0 then
+		return 0
+	end
+	return (maxY - minY) / (2 * fp.Radius)
+end
+
+-- THE rest height of every node anchor (T72): nodeRestY(highest ring hit, halfHeight). When no ring ray hit
+-- anything (world not built yet, or a hole in the map) it falls back, warned once per area, to the designed
+-- ZoneUtil.groundY under the centre.
+local function footprintRest(area: AreaRow, zoneId: string, x: number, z: number, fp: Footprint, half: number): number
+	local ground = fp.MaxY
+	if ground == nil then
+		if not warnedMiss[area] then
+			warnedMiss[area] = true
+			warn(
+				`[SpawnService] {zoneId}/{area.Id}: footprint rays hit nothing at ({fmt(x)}, {fmt(z)}); `
+					.. "using ZoneUtil.groundY (world not built yet, or a hole in the map)"
+			)
+		end
+		ground = (ZoneUtil.groundY(x, z))
+	end
+	return ZoneUtil.nodeRestY(ground :: number, half)
 end
 
 local function setRest(part: BasePart, restY: number)
 	part:SetAttribute(Config.Spawn.RestAttribute, restY)
 end
 
--- Re-rests the node on the surface under its centre, up AND down. A node that sits above its rest height on
--- purpose (a rising Bubble: StartLift + rise) keeps that offset above the new rest height. Warns once per
--- area when the correction exceeds RayWarnLift (the node had been floating or buried).
-function SpawnService.settle(node: Node)
-	if not node.Alive then
-		return
-	end
+-- Re-rests the node on the highest hit of its footprint ring (T72), up AND down. A node that sits above its
+-- rest height on purpose (a rising Bubble: StartLift + rise) keeps that offset above the new rest height.
+-- Warns once per area when the correction exceeds RayWarnLift (the node had been floating or buried).
+local function settleOn(node: Node, fp: Footprint)
 	local part = node.Part
 	local position = part.Position
-	local surface = groundFor(node.Area, node.Zone.Id, position.X, position.Z)
-	local rest = ZoneUtil.nodeRestY(surface, ZoneUtil.nodeHalfHeight(node.Kind))
+	local rest = footprintRest(node.Area, node.Zone.Id, position.X, position.Z, fp, ZoneUtil.nodeHalfHeight(node.Kind))
 	local old = part:GetAttribute(Config.Spawn.RestAttribute)
 	local oldRest = if type(old) == "number" then old else position.Y
 	local offset = position.Y - oldRest
@@ -219,6 +302,14 @@ function SpawnService.settle(node: Node)
 				.. `({fmt(position.X)}, {fmt(position.Z)}), was {if correction > 0 then "buried" else "floating"}`
 		)
 	end
+end
+
+function SpawnService.settle(node: Node)
+	if not node.Alive then
+		return
+	end
+	local position = node.Part.Position
+	settleOn(node, footprintRays(position.X, position.Z, ZoneUtil.nodeFootRadius(node.Kind)))
 end
 
 -- Moves a node to a resting point from randomPoint (Lure dart). The ONLY other writer of a resting anchor's
@@ -265,26 +356,18 @@ local function allNodes(): { Node }
 	return out
 end
 
--- True when the ray at X/Z lands on non-map decor (a rock, a Terraces mesa, a prop) standing more than
--- DecorTolerance above the designed ground. A node there would perch on top (rock collision boxes are
--- larger than the visible ellipsoid, so it floats) or, before T71, sit inside it.
-local function onDecor(x: number, z: number, surface: number?, hit: RaycastResult?): boolean
-	if surface == nil or hit == nil then
-		return false
-	end
-	if CollectionService:HasTag(hit.Instance, Config.World.PieceTag) then
-		return false
-	end
-	return surface - ZoneUtil.groundY(x, z) > Config.Spawn.DecorTolerance
-end
-
--- Anchor centre at a random point of the area, resting on the surface under its own X/Z (T71): the downward
--- map ray (SpawnService.surfaceAt), which equals ZoneUtil.groundY on every map piece (see
--- ZoneUtil.groundPiece for which surface that is). halfHeight defaults to the area's node kind.
--- NOTE (T71): T70 rested the node on the highest groundY of its footprint corners; on the 14 deg bank ramp and
--- the 25 deg walk-outs that floated it 0.6 - 1.2 studs. The footprint is now only the filter that skips points
--- straddling a cliff / wall (designed corners via footprintY, decor via a ray at each corner).
-function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?, halfHeight: number?): Vector3?
+-- Anchor centre at a random point of the area (T72): the footprint ring (footprintRays at the kind's foot
+-- radius) must hit no decor, every ring ray must hit the map, and the ring slope must stay within
+-- Config.Spawn.MaxSlopeDeg; the node then rests on the highest ring hit (footprintRest). On the <= 1.5 deg slabs
+-- where node areas lie that floats at most R*tan(1.5 deg) ~0.05 studs, and the steep ramps that made the T70
+-- footprint maximum float 0.6 - 1.2 studs are now rejected outright. halfHeight defaults to the area's node kind;
+-- kind (addition, T72) defaults to the area's node kind and picks the foot radius.
+function SpawnService.randomPoint(
+	area: AreaRow,
+	minDistanceFromPlayers: number?,
+	halfHeight: number?,
+	kind: string?
+): Vector3?
 	local S = Config.Spawn
 	local state = stateByArea[area]
 	local zoneId = if state then state.Zone.Id else area.Id
@@ -292,7 +375,9 @@ function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?
 	local others: { Node } = if seabed then allNodes() elseif state then state.Nodes else {}
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
 	local half = halfHeight or areaHalfHeight(area)
-	local r = S.FootprintRadius
+	local nodeKind = kind or (if state then state.Behaviour.Kind else nil)
+	local radius = if nodeKind then ZoneUtil.nodeFootRadius(nodeKind) else S.AnchorSize / 2
+	local maxSlope = math.tan(math.rad(S.MaxSlopeDeg))
 	for _ = 1, S.Attempts do
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
@@ -300,36 +385,27 @@ function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?
 		if seabed and ZoneUtil.seabedFloorY(x, z) == nil then
 			continue
 		end
-		local centre, owner = ZoneUtil.groundY(x, z)
+		local _, owner = ZoneUtil.groundY(x, z)
 		-- Non-seabed areas: groundY falls back to the sea floor top where no zone piece / island covers the
 		-- point, which would bury the node far below the area's floor. Skip those points so every land node
 		-- rests on a real designed surface.
 		if not seabed and owner == nil then
 			continue
 		end
-		if ZoneUtil.footprintY(x, z) - centre > S.MaxFootprintRise then
-			-- The footprint straddles a cliff or wall: the node would float beside it.
+		local fp = footprintRays(x, z, radius)
+		-- Any ring ray on a rock / mesa / prop: the visual would sit in its flank.
+		if fp.OnDecor then
 			continue
 		end
-		local surface, hit = SpawnService.surfaceAt(x, z)
-		if onDecor(x, z, surface, hit) then
+		-- Some rays hit, some fell through: the footprint straddles a hole or the map edge.
+		if fp.Hits > 0 and fp.Misses > 0 then
 			continue
 		end
-		local blocked = false
-		for _, sx in { -1, 1 } do
-			for _, sz in { -1, 1 } do
-				local cx, cz = x + sx * r, z + sz * r
-				local cy, chit = SpawnService.surfaceAt(cx, cz)
-				if onDecor(cx, cz, cy, chit) then
-					blocked = true
-				end
-			end
-		end
-		if blocked then
+		-- Too steep (also a cliff / wall straddle): a flat visual would float on one side.
+		if footprintSlope(fp) > maxSlope then
 			continue
 		end
-		local ground = surface or groundFor(area, zoneId, x, z)
-		local point = Vector3.new(x, ZoneUtil.nodeRestY(ground, half), z)
+		local point = Vector3.new(x, footprintRest(area, zoneId, x, z, fp, half), z)
 		local ok = true
 		for _, other in others do
 			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
@@ -499,20 +575,20 @@ end
 -- Re-places every alive node on the built map (T71). start() no longer spawns before ZoneBuilder is built, so
 -- nothing calls this automatically; it is a public tool for anything that rebuilds or edits the map geometry
 -- at runtime (and for Studio debugging) to put existing nodes back on the current surface. A node a rock
--- now covers is removed (its area respawns it on the next tick, respawn timer untouched); every other node is
--- settled up or down onto the surface ray. Safe to call at any time.
+-- now covers is removed (any footprint ring ray on decor, T72; its area respawns it on the next tick, respawn
+-- timer untouched); every other node is settled up or down onto its highest ring hit. Safe to call at any time.
 function SpawnService.resettleAll()
 	for _, node in allNodes() do
 		if not node.Alive then
 			continue
 		end
 		local position = node.Part.Position
-		local surface, hit = SpawnService.surfaceAt(position.X, position.Z)
-		if onDecor(position.X, position.Z, surface, hit) then
+		local fp = footprintRays(position.X, position.Z, ZoneUtil.nodeFootRadius(node.Kind))
+		if fp.OnDecor then
 			removeNode(node)
 			continue
 		end
-		local ok, err = pcall(SpawnService.settle, node)
+		local ok, err = pcall(settleOn, node, fp)
 		if not ok then
 			warn(`[SpawnService] resettle failed: {tostring(err)}`)
 		end

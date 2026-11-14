@@ -748,8 +748,13 @@ local Config = {
 	-- SeaFloorOpen rects named in SeabedExclude (the pit behind the plots); MinSpacing there holds across all areas.
 	-- Resting height (T71, replaces the T70 footprint maximum): a node's centre = the surface under its own centre
 	-- (server: the surface ray below; client: ZoneUtil.groundY, which matches it) + its half height
-	-- (ZoneUtil.nodeHalfHeight) + LiftMargin (ZoneUtil.nodeRestY). A random point whose FootprintRadius square
-	-- rises more than MaxFootprintRise above its centre straddles a cliff/wall and is retried.
+	-- (ZoneUtil.nodeHalfHeight) + LiftMargin (ZoneUtil.nodeRestY).
+	-- Footprint ring (T72, replaces MaxFootprintRise and the 4 diagonal decor corners): the surface ray is cast at
+	-- the centre plus FootRays points on a circle of the kind's foot radius (ZoneUtil.nodeFootRadius, derived from
+	-- the visual sizes) and FootRays points on an inner circle of InnerRingFraction times that radius. A spawn point is retried when any ring
+	-- ray lands on decor or when (max - min ring Y) / (2 * radius) > tan(MaxSlopeDeg, degrees); the node rests on
+	-- the HIGHEST ring hit, so its flat-bottomed visual never sinks into the uphill side. FootprintRadius is only
+	-- the default square of the legacy ZoneUtil.footprintY / restY helpers.
 	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
 	-- Surface ray (T71, replaces the T70 lift-only ray): one downward ray from RayStartHeight above ZoneUtil.groundY
 	-- through the whole map down to RayEndDepth under the sea floor's underside, onto the World folder only (CanCollide
@@ -762,7 +767,8 @@ local Config = {
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
 		SeabedMargin = 2, SeabedExclude = { "back" } :: { string },
-		FootprintRadius = 2.5, LiftMargin = 0.15, MaxFootprintRise = 3, GlimHalfHeight = 1.75,
+		FootprintRadius = 2.5, LiftMargin = 0.15, GlimHalfHeight = 1.75, FootRays = 8, MaxSlopeDeg = 8,
+		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
 		WorldWaitTimeout = 30, RestAttribute = "RestY",
 	},
@@ -771,6 +777,7 @@ local Config = {
 	-- is built (and after each tide group / spring change) before a run, so nodes have spawned. NodeAuditPoll:
 	-- seconds between tide checks. NodeAuditTolerance: max |rest bottom - ray Y| in studs before a node is flagged.
 	-- NodeAuditMoveEpsilon: studs a resting (non-Bubble) anchor may differ from its RestY attribute.
+	-- NodeAuditTolerance also bounds 'sink' (T72): highest footprint ring hit - node bottom; above it = SINK.
 	Dev = {
 		NodeAudit = false, NodeAuditAttribute = "NodeAudit",
 		NodeAuditDelay = 15, NodeAuditPoll = 5, NodeAuditTolerance = 0.2, NodeAuditMoveEpsilon = 0.01,

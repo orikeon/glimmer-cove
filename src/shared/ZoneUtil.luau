@@ -301,6 +301,39 @@ function ZoneUtil.nodeHalfHeight(kind: string): number
 	return Config.Spawn.AnchorSize / 2
 end
 
+local KIND_SHELL = "Shell"
+
+local function computeFootRadius(kind: string): number
+	local look = Config.Visuals.Look
+	if kind == KIND_BUBBLE then
+		return look.BubbleDiameter / 2
+	elseif kind == KIND_GLIM then
+		local widest = Config.Glim.FallbackSize
+		for _, size in Config.Glim.MeshSizes do
+			widest = math.max(widest, size.X, size.Z)
+		end
+		return widest / 2
+	elseif kind == KIND_SHELL then
+		local s, g = look.ShellSize, look.GlowDisc
+		return math.max(s.X, s.Z, g.X, g.Z) / 2
+	end
+	return Config.Spawn.AnchorSize / 2
+end
+
+local footRadiusCache: { [string]: number } = {}
+
+-- Horizontal radius of a node's visual footprint (T72), derived from the visual sizes: Glim = half the widest
+-- X/Z of Config.Glim.MeshSizes (and the fallback ball), Shell = half the wider of ShellSize / GlowDisc,
+-- Bubble = BubbleDiameter / 2, anything else = the anchor cube. SpawnService samples its ring at this radius.
+function ZoneUtil.nodeFootRadius(kind: string): number
+	local cached = footRadiusCache[kind]
+	if cached == nil then
+		cached = computeFootRadius(kind)
+		footRadiusCache[kind] = cached
+	end
+	return cached
+end
+
 -- Highest groundY under a square footprint: the centre and the four corners at +-radius
 -- (default Config.Spawn.FootprintRadius). On a plane the maximum is always at a corner.
 function ZoneUtil.footprintY(x: number, z: number, radius: number?): number
@@ -319,16 +352,17 @@ end
 
 -- Centre Y for something whose lowest point is halfHeight below its centre, resting on the surface at X/Z
 -- with its footprint above the slope plus Config.Spawn.LiftMargin.
--- NOTE (T71): nodes no longer rest on this footprint maximum: on a ramp (14 deg bank ramp, 25 deg walk-outs)
--- the highest corner is 0.6 - 1.2 studs above the ground under the node, so the node floated. Nodes rest on
--- the surface under their centre (nodeRestY / SpawnService); footprintY is only the cliff-straddle filter.
+-- NOTE (T71/T72): nodes do not rest on this designed-ground maximum. SpawnService rests them on the highest hit
+-- of a ray ring over the kind's foot radius (nodeFootRadius) and rejects points steeper than
+-- Config.Spawn.MaxSlopeDeg, so that maximum stays within R*tan(MaxSlopeDeg) of the centre. Kept for API
+-- compatibility only.
 function ZoneUtil.restY(x: number, z: number, halfHeight: number, radius: number?): number
 	return ZoneUtil.footprintY(x, z, radius) + halfHeight + Config.Spawn.LiftMargin
 end
 
 -- THE node resting height (T71): anchor centre for a visual whose lowest point is halfHeight below it, resting
--- LiftMargin above `surfaceY` (the ground under the node's own X/Z). The server passes the downward-ray hit
--- (SpawnService.surfaceAt); the client passes ZoneUtil.groundY, which the ray matches on every map piece.
+-- LiftMargin above `surfaceY`. The server passes the highest ray hit of the node's footprint ring (T72,
+-- SpawnService footprint helper); the client mover passes ZoneUtil.groundY under a travelling visual.
 function ZoneUtil.nodeRestY(surfaceY: number, halfHeight: number): number
 	return surfaceY + halfHeight + Config.Spawn.LiftMargin
 end

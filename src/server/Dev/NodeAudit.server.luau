@@ -7,7 +7,11 @@
 -- in Workspace.Nodes, players and the client-only water are never in that folder) and the deltas:
 --   delta  = visual bottom at rest (RestY - nodeHalfHeight) - ray Y   (by design = Config.Spawn.LiftMargin)
 --   ground = ZoneUtil.groundY - ray Y                                  (0 where helper and map agree)
--- A node is FLAGGED when |delta - LiftMargin| > Config.Dev.NodeAuditTolerance, when the ray hits nothing (MISS), or when a
+--   sink   = highest hit of the footprint ring (SpawnService.footprint at ZoneUtil.nodeFootRadius, T72) - visual
+--            bottom (positive = buried; by design -LiftMargin), printed with the instance that ring hit was on
+-- SINK flags sink > Config.Dev.NodeAuditTolerance; the summary reports the worst sink overall and per zone.
+-- A node is FLAGGED when |bottom - rest surface - LiftMargin| > Config.Dev.NodeAuditTolerance (DELTA, rest surface =
+-- the ring maximum), on SINK, when the ray hits nothing (MISS), or when a
 -- non-rising node's anchor is off its RestY (MOVED: a writer bypassed SpawnService). Runs once after the world
 -- is built and again after every tide group / spring change, each run starting with the summary (counts per
 -- zone, worst delta). Changes nothing in the world.
@@ -61,6 +65,11 @@ local function vec(v: Vector3): string
 	return `({fmt(v.X)}, {fmt(v.Y)}, {fmt(v.Z)})`
 end
 
+-- Worst sink starts at -inf (no node measured yet).
+local function sinkLabel(n: number): string
+	return if n == -math.huge then NONE else fmt(n)
+end
+
 local function tideLabel(): string
 	local now = WorldClock.now()
 	local low = WorldClock.tide(now).Group == "Low"
@@ -71,7 +80,14 @@ local function tideLabel(): string
 	return if spring then "high (spring)" else "high"
 end
 
-type ZoneStats = { Count: number, Flagged: number, Worst: number, WorstAt: string }
+type ZoneStats = {
+	Count: number,
+	Flagged: number,
+	Worst: number,
+	WorstAt: string,
+	WorstSink: number,
+	WorstSinkAt: string,
+}
 
 local function audit(reason: string)
 	local S = Config.Spawn
@@ -84,9 +100,11 @@ local function audit(reason: string)
 	local stats: { { Id: string, Stats: ZoneStats } } = {}
 	local total, flaggedTotal, misses = 0, 0, 0
 	local worst, worstAt = 0, NONE
+	local worstSink, worstSinkAt = -math.huge, NONE
 
 	for _, zone in Config.Zones do
-		local zs: ZoneStats = { Count = 0, Flagged = 0, Worst = 0, WorstAt = NONE }
+		local zs: ZoneStats =
+			{ Count = 0, Flagged = 0, Worst = 0, WorstAt = NONE, WorstSink = -math.huge, WorstSinkAt = NONE }
 		table.insert(stats, { Id = zone.Id, Stats = zs })
 		local nodes: { Node } = SpawnService.nodesInZone(zone.Id)
 		table.sort(nodes, function(a: Node, b: Node): boolean
@@ -102,12 +120,35 @@ local function audit(reason: string)
 			local id = `{zone.Id}/{node.Area.Id}#{node.Id}`
 			local flags: { string } = {}
 			local rayText, deltaText, groundText, hitText = NONE, NONE, NONE, NONE
+			-- Footprint ring (T72): the spawner's own sampling at the kind's foot radius.
+			local fp = SpawnService.footprint(position.X, position.Z, ZoneUtil.nodeFootRadius(node.Kind))
+			local ringY = fp.MaxY
+			local ringHit = fp.MaxHit
+			local sinkText, ringText = NONE, NONE
+			if ringY and ringHit then
+				local sink = ringY - bottom
+				sinkText = fmt(sink)
+				ringText = `{fmt(ringY)} on {ringHit.Instance:GetFullName()}`
+				if sink > tolerance then
+					table.insert(flags, "SINK")
+				end
+				if sink > zs.WorstSink then
+					zs.WorstSink, zs.WorstSinkAt = sink, id
+				end
+				if sink > worstSink then
+					worstSink, worstSinkAt = sink, id
+				end
+			end
 			if hit then
 				local rayY = hit.Position.Y
 				local delta = bottom - rayY
-				-- Deviation from the designed gap: the bottom rests LiftMargin above the ray hit, so a buried
+				-- Deviation from the designed gap: the bottom rests LiftMargin above the rest surface, so a buried
 				-- node and a floating node by the same amount are judged symmetrically.
-				local deviation = math.abs(delta - S.LiftMargin)
+				-- NOTE (T72): the rest surface is now the highest footprint ring hit, not the centre ray; on a
+				-- legal slope (<= MaxSlopeDeg) the two differ by up to R*tan(MaxSlopeDeg), so DELTA is judged
+				-- against the ring maximum when the ring hit anything ('delta' still prints the centre gap).
+				local restSurface = ringY or rayY
+				local deviation = math.abs(bottom - restSurface - S.LiftMargin)
 				rayText, deltaText, groundText = fmt(rayY), fmt(delta), fmt(groundY - rayY)
 				hitText = hit.Instance:GetFullName()
 				if deviation > tolerance then
@@ -137,7 +178,8 @@ local function audit(reason: string)
 				Flagged = flagged,
 				Text = `{if flagged then "FLAG " .. table.concat(flags, ",") .. " " else ""}{id} {node.Kind} `
 					.. `anchor {vec(position)} restY {fmt(rest)} bottom {fmt(bottom)} | groundY {fmt(groundY)} `
-					.. `[{piece}] | rayY {rayText} on {hitText} | delta {deltaText} ground {groundText}`,
+					.. `[{piece}] | rayY {rayText} on {hitText} | delta {deltaText} ground {groundText} `
+				.. `| ringMaxY {ringText} sink {sinkText}`,
 			})
 		end
 	end
@@ -146,13 +188,15 @@ local function audit(reason: string)
 	print(
 		`{LOG_PREFIX} {reason}, tide {tideLabel()}: {total} nodes, {flaggedTotal} flagged, {misses} ray misses, `
 			.. `worst |delta - LiftMargin| {fmt(worst)} at {worstAt} (expected delta = LiftMargin {fmt(S.LiftMargin)}, `
-			.. `tolerance {fmt(tolerance)}) -> {if flaggedTotal == 0 then "PASS" else "FAIL"}`
+			.. `tolerance {fmt(tolerance)}), worst sink {sinkLabel(worstSink)} at {worstSinkAt} `
+			.. `-> {if flaggedTotal == 0 then "PASS" else "FAIL"}`
 	)
 	for _, entry in stats do
 		local zs = entry.Stats
 		print(
 			`{LOG_PREFIX}   {entry.Id}: {zs.Count} nodes, {zs.Flagged} flagged, `
-				.. `worst |delta - LiftMargin| {fmt(zs.Worst)} at {zs.WorstAt}`
+				.. `worst |delta - LiftMargin| {fmt(zs.Worst)} at {zs.WorstAt}, `
+				.. `worst sink {sinkLabel(zs.WorstSink)} at {zs.WorstSinkAt}`
 		)
 	end
 	for _, line in lines do

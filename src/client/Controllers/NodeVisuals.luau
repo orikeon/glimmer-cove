@@ -168,13 +168,11 @@ type Built = { visual: Instance, mover: Mover?, shellParts: { BasePart }?, cente
 local function buildShell(anchor: BasePart): Built
 	local model = Instance.new("Model")
 	model.Name = "Shell"
-	-- Base = the anchor's bottom (the server rests it LiftMargin above the downward map ray under its centre,
-	-- T71), never below ZoneUtil.groundY at the same X/Z, which that ray matches on every map piece. T70 used
-	-- the footprint maximum here, which lifted shells on ramps above the server's rest height.
+	-- Base = the anchor's bottom, as is (T72): the server rests it LiftMargin above the highest hit of the
+	-- shell's footprint ring, which already clears the ground under the centre. No client height rule of its own
+	-- (the old groundY clamp could only disagree with the server's ring).
 	local ap = anchor.Position
-	local surface = ZoneUtil.groundY(ap.X, ap.Z) + Config.Spawn.LiftMargin
-	local groundY = math.max(ap.Y - ZoneUtil.nodeHalfHeight(SHELL_KIND), surface)
-	local base = Vector3.new(ap.X, groundY, ap.Z)
+	local base = Vector3.new(ap.X, ap.Y - ZoneUtil.nodeHalfHeight(SHELL_KIND), ap.Z)
 	local yaw = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
 	local center = base + Vector3.new(0, SHELL_SIZE.Y / 2, 0)
 	local parts: { BasePart } = {}
