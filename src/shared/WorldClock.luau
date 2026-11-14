@@ -41,9 +41,90 @@ local function resolve(now: number?): number
 	return if now ~= nil then now else WorldClock.now()
 end
 
-local function smoothstep(x: number): number
+-- Tide level curve (T75) ------------------------------------------------------------------------
+
+-- Trapezoid-velocity ease: accelerates over the first Curve.EaseFrac, constant speed, decelerates over the
+-- last EaseFrac. Clamped, monotonic, C1, ease(0) = 0, ease(1) = 1, slope 0 at both ends; linear when 0.
+function WorldClock.ease(x: number): number
 	local c = math.clamp(x, 0, 1)
-	return c * c * (3 - 2 * c)
+	local f = math.clamp(Config.Tide.Curve.EaseFrac, 0, 1 / 2)
+	if f <= 0 then
+		return c
+	end
+	local vmax = 1 / (1 - f)
+	if c < f then
+		return vmax * c * c / (2 * f)
+	elseif c > 1 - f then
+		local r = 1 - c
+		return 1 - vmax * r * r / (2 * f)
+	end
+	return vmax * (c - f / 2)
+end
+
+-- Time weight of one height: 1 inside the plateau band, OutsideWeight beyond Blend studs outside, linear between.
+local function heightWeight(y: number): number
+	local C = Config.Tide.Curve
+	local outside = math.max(y - C.BandTop, C.BandBottom - y, 0)
+	if outside <= 0 then
+		return 1
+	end
+	if C.Blend <= 0 or outside >= C.Blend then
+		return C.OutsideWeight
+	end
+	return 1 + (C.OutsideWeight - 1) * (outside / C.Blend)
+end
+
+-- Normalised cumulative weight over Curve.Samples equal height steps from `from` to `to`, memoised per pair.
+local weightTables: { [string]: { number } } = {}
+
+local function weightTable(from: number, to: number): { number }
+	local key = `{from}:{to}`
+	local cached = weightTables[key]
+	if cached then
+		return cached
+	end
+	local n = math.max(math.floor(Config.Tide.Curve.Samples), 1)
+	local w: { number } = table.create(n + 1, 0)
+	local prev = heightWeight(from)
+	for i = 1, n do
+		local cur = heightWeight(from + (to - from) * i / n)
+		w[i + 1] = w[i] + (prev + cur) / 2
+		prev = cur
+	end
+	local total = w[n + 1]
+	for i = 1, n + 1 do
+		-- All weights 0 (OutsideWeight 0 and the whole phase outside the band): fall back to a linear table.
+		w[i] = if total > 0 then w[i] / total else (i - 1) / n
+	end
+	weightTables[key] = w
+	return w
+end
+
+-- Water level at `progress` (0..1, time-based) of a phase from level `from` to level `to`: the height where the
+-- normalised cumulative weight equals ease(progress). Exactly `from` at 0 and `to` at 1; monotonic, continuous.
+function WorldClock.tideLevel(from: number, to: number, progress: number): number
+	local e = WorldClock.ease(progress)
+	if e <= 0 then
+		return from
+	elseif e >= 1 then
+		return to
+	end
+	local w = weightTable(from, to)
+	local n = #w - 1
+	-- First sample index whose cumulative weight reaches e (binary search, w is non-decreasing).
+	local lo, hi = 1, n + 1
+	while lo < hi do
+		local mid = (lo + hi) // 2
+		if w[mid] >= e then
+			hi = mid
+		else
+			lo = mid + 1
+		end
+	end
+	local i = math.max(lo - 1, 1)
+	local w0, w1 = w[i], w[i + 1]
+	local frac = if w1 > w0 then (e - w0) / (w1 - w0) else 1
+	return from + (to - from) * (i - 1 + frac) / n
 end
 
 local function isSpringCycle(cycle: number): boolean
@@ -89,11 +170,9 @@ function WorldClock.tide(now: number?): TideState
 	elseif phase == "High" then
 		level = T.LevelHigh
 	elseif phase == "Rising" then
-		local from = lowLevel(cycle)
-		level = from + (T.LevelHigh - from) * smoothstep(progress)
+		level = WorldClock.tideLevel(lowLevel(cycle), T.LevelHigh, progress)
 	else
-		local to = lowLevel(cycle + 1)
-		level = T.LevelHigh + (to - T.LevelHigh) * smoothstep(progress)
+		level = WorldClock.tideLevel(T.LevelHigh, lowLevel(cycle + 1), progress)
 	end
 
 	local spring = isSpringCycle(cycle)

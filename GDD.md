@@ -68,7 +68,7 @@ All servers show the same sea. `now` is Unix time in seconds.
 |---|---|
 | Tide cycle | 600 s. `cycle = floor(now / 600)`, `t = now % 600`. Low `[0,270)`, Rising `[270,300)`, High `[300,570)`, Falling `[570,600)`. Low tide therefore starts at every clock minute ending in 0. |
 | Spring Tide | A cycle is a Spring cycle when `cycle % 3 == 0` (starts at :00 and :30 of every hour). |
-| Water level (Y of the water surface) | High 4.5. Low -6. Spring low -12. Rising and Falling interpolate with smoothstep between the low of the cycle they belong to (Falling uses the next cycle's low) and High. |
+| Water level (Y of the water surface) | High 4.5. Low -6. Spring low -12. Rising and Falling move between the low of the cycle they belong to (Falling uses the next cycle's low) and High on a band-weighted eased curve (`WorldClock.tideLevel`, `Config.Tide.Curve`): time per stud is 1/OutsideWeight (5x) higher inside the plateau band 4.25..-5.3 (the zone slab tops) than above / below it, and a trapezoid-velocity ease starts and stops softly at High / Low; the windows above are unchanged. |
 | Tide group | "Low" during Low, "High" during Rising, High and Falling. Spawning uses the group. |
 | Day and night | 2400 s cycle. `d = now % 2400`. Day `[0,1680)` maps to `ClockTime` 6 to 18, night `[1680,2400)` maps 18 to 30 (wrap at 24). One Spring Tide in four falls at night ("Moonlit Spring Tide", every 2 hours). |
 | Day index | `floor(now / 86400)` (UTC). Weekday `= (dayIndex + 3) % 7`, 0 = Monday. Week index `= floor((dayIndex + 3) / 7)`. |
