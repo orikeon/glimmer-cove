@@ -1561,7 +1561,7 @@
         "DECISIONS.md has the 2026-11-14 entry naming what it supersedes (T64 rule a) and what stays (T64 b).",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: [MapAudit] / [MapProbe] in Studio and watching a Falling tide from the island east and west edges are human steps and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T77",
