@@ -1723,7 +1723,7 @@
         "DECISIONS.md has the 2026-11-14 'Kelp Glims need Chime' entry naming the GDD 3.4 / 4.5 lines it supersedes and the rejected FleeDelay alternative.",
         "Human checks in Studio (must not block review): with Quick Hands 10 a kelp Glim flees before the hold completes unless Chime is active; with Chime it is caught normally (this also confirms PromptButtonHoldBegan reaches the server; if kelp catches never complete, set HoldCheck.Enabled = false and report); shell scooping speed in Shell Flats is unchanged."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T84",
