@@ -11,6 +11,7 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ZonesData = require(Shared:WaitForChild("Data"):WaitForChild("Zones"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Roll = require(script.Parent.Parent:WaitForChild("Roll"))
+local Geometry = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Geometry"))
 
 type ZoneRow = ZonesData.Zone
 type AreaRow = ZonesData.Area
@@ -131,18 +132,53 @@ local function rootPositions(): { Vector3 }
 	return out
 end
 
-local zoneIdByArea: { [AreaRow]: string } = {}
-for _, zone in Config.Zones do
-	for _, area in zone.Areas do
-		zoneIdByArea[area] = zone.Id
+-- Half height of the visual drawn for an area's nodes (anchor cube when the area has no behaviour).
+local function areaHalfHeight(area: AreaRow): number
+	local state = stateByArea[area]
+	if state then
+		return ZoneUtil.nodeHalfHeight(state.Behaviour.Kind)
 	end
+	return Config.Spawn.AnchorSize / 2
 end
 
--- Anchor centre over the (tilted, T59) zone floor at X/Z.
-local function anchorY(area: AreaRow, x: number, z: number): number
-	local zoneId = zoneIdByArea[area]
-	local floor = if zoneId then ZoneUtil.floorY(zoneId, x, z) else area.Y
-	return floor + Config.Spawn.AnchorSize / 2
+-- Ray safety net (T70): only the built map (Geometry.root), only collidable parts, so kelp and other
+-- see-through decor never lift a node.
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.RespectCanCollide = true
+local warnedAreas: { [AreaRow]: boolean } = {}
+
+-- Lifts the node when the real geometry under its centre is above the planned floor (ramp/Quad rounding,
+-- props). One downward ray from RayHeight above the node's lowest point down to the planned floor.
+-- NOTE: zone surfaces are static after the world build; if that ever changes, call settle on every node.
+function SpawnService.settle(node: Node)
+	if not node.Alive then
+		return
+	end
+	local S = Config.Spawn
+	local part = node.Part
+	local position = part.Position
+	local bottom = position.Y - ZoneUtil.nodeHalfHeight(node.Kind)
+	local plannedFloor = bottom - S.LiftMargin
+	rayParams.FilterDescendantsInstances = { Geometry.root() }
+	local origin = Vector3.new(position.X, bottom + S.RayHeight, position.Z)
+	local hit = workspace:Raycast(origin, Vector3.new(0, plannedFloor - origin.Y, 0), rayParams)
+	if not hit then
+		return
+	end
+	local lift = hit.Position.Y - plannedFloor
+	if lift <= Config.World.SeamEpsilon then
+		return
+	end
+	part.Position = position + Vector3.new(0, lift, 0)
+	if lift > S.RayWarnLift and not warnedAreas[node.Area] then
+		warnedAreas[node.Area] = true
+		warn(
+			`[SpawnService] {node.Zone.Id}/{node.Area.Id}: node lifted {string.format("%.2f", lift)} studs by raycast at `
+				.. `({string.format("%.1f", position.X)}, {string.format("%.1f", position.Z)}) on {hit.Instance:GetFullName()}; `
+				.. "built geometry is above ZoneUtil.groundY there"
+		)
+	end
 end
 
 -- Removes a node without touching the area's respawn timer.
@@ -171,27 +207,35 @@ local function allNodes(): { Node }
 	return out
 end
 
-function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?): Vector3?
+-- Anchor centre at a random point of the area. Y rests the node's visual (halfHeight below the centre,
+-- default: the area's node kind) on ZoneUtil.groundY at its own X/Z with the footprint above the slope (T70).
+function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?, halfHeight: number?): Vector3?
 	local S = Config.Spawn
 	local state = stateByArea[area]
 	local seabed = area.Seabed == true
 	local others: { Node } = if seabed then allNodes() elseif state then state.Nodes else {}
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
+	local half = halfHeight or areaHalfHeight(area)
 	for _ = 1, S.Attempts do
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
-		local y: number
-		if seabed then
-			-- Seabed areas (T69): only bare sea floor clear of walls, ramps and the plot pit.
-			local floor = ZoneUtil.seabedFloorY(x, z)
-			if floor == nil then
-				continue
-			end
-			y = floor + S.AnchorSize / 2
-		else
-			y = anchorY(area, x, z)
+		-- Seabed areas (T69): only bare sea floor clear of walls, ramps and the plot pit.
+		if seabed and ZoneUtil.seabedFloorY(x, z) == nil then
+			continue
 		end
-		local point = Vector3.new(x, y, z)
+		local centre, owner = ZoneUtil.groundY(x, z)
+		-- Non-seabed areas: groundY falls back to the sea floor top where no zone piece / island covers the
+		-- point, which would bury the node far below the area's floor (the ray net only lifts). Skip those
+		-- points so every land node rests on a real designed surface.
+		if not seabed and owner == nil then
+			continue
+		end
+		local footprint = ZoneUtil.footprintY(x, z)
+		if footprint - centre > S.MaxFootprintRise then
+			-- The footprint straddles a cliff or wall: the node would float beside it.
+			continue
+		end
+		local point = Vector3.new(x, footprint + half + S.LiftMargin, z)
 		local ok = true
 		for _, other in others do
 			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
@@ -281,6 +325,11 @@ local function spawnNode(state: AreaState)
 		warn(`[SpawnService] {zone.CatchType}.create failed: {tostring(err)}`)
 		part:Destroy()
 		return
+	end
+	-- After create: a behaviour may have moved the anchor (Bubble start height).
+	local settled, settleErr = pcall(SpawnService.settle, node)
+	if not settled then
+		warn(`[SpawnService] settle failed: {tostring(settleErr)}`)
 	end
 
 	nodeByPart[part] = node

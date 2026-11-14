@@ -54,6 +54,9 @@ local BOB_RATE: number = L.BobRate
 local FACE_EPSILON: number = L.FaceEpsilon
 local BOB_PHASE_MAX: number = L.BobPhaseMax
 local WHITE = Color3.new(1, 1, 1)
+local SHELL_KIND = "Shell"
+local GLIM_KIND = "Glim"
+local BUBBLE_KIND = "Bubble"
 
 type Mover = {
 	glim: Model,
@@ -61,6 +64,9 @@ type Mover = {
 	pos: Vector3,
 	facing: Vector3,
 	phase: number,
+	-- half: ZoneUtil.nodeHalfHeight of the kind; while the visual travels in X/Z its Y never drops below
+	-- ZoneUtil.restY at its current X/Z (T70).
+	half: number,
 }
 
 type Entry = {
@@ -162,8 +168,12 @@ type Built = { visual: Instance, mover: Mover?, shellParts: { BasePart }?, cente
 local function buildShell(anchor: BasePart): Built
 	local model = Instance.new("Model")
 	model.Name = "Shell"
-	local groundY = anchor.Position.Y - Config.Spawn.AnchorSize / 2
-	local base = Vector3.new(anchor.Position.X, groundY, anchor.Position.Z)
+	-- Base = the anchor's bottom (server rests it on ZoneUtil.groundY with the footprint sampled, T70), never
+	-- below the client's own footprint sample of the same surface.
+	local ap = anchor.Position
+	local surface = ZoneUtil.footprintY(ap.X, ap.Z) + Config.Spawn.LiftMargin
+	local groundY = math.max(ap.Y - ZoneUtil.nodeHalfHeight(SHELL_KIND), surface)
+	local base = Vector3.new(ap.X, groundY, ap.Z)
 	local yaw = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
 	local center = base + Vector3.new(0, SHELL_SIZE.Y / 2, 0)
 	local parts: { BasePart } = {}
@@ -198,7 +208,14 @@ local function buildGlim(anchor: BasePart): Built
 	local model = GlimBuilder.build(str(anchor:GetAttribute("SpeciesId")), str(anchor:GetAttribute("VariantId")), 1)
 	local pos = anchor.Position
 	model:PivotTo(CFrame.new(pos))
-	local mover: Mover = { glim = model, bubble = nil, pos = pos, facing = Vector3.new(0, 0, -1), phase = rng:NextNumber(0, BOB_PHASE_MAX) }
+	local mover: Mover = {
+		glim = model,
+		bubble = nil,
+		pos = pos,
+		facing = Vector3.new(0, 0, -1),
+		phase = rng:NextNumber(0, BOB_PHASE_MAX),
+		half = ZoneUtil.nodeHalfHeight(GLIM_KIND),
+	}
 	return { visual = model, mover = mover, shellParts = nil, center = pos, glow = false }
 end
 
@@ -214,17 +231,24 @@ local function buildBubble(anchor: BasePart): Built
 	glim:PivotTo(CFrame.new(pos))
 	glim.Parent = model
 	model.PrimaryPart = bubble
-	local mover: Mover = { glim = glim, bubble = bubble, pos = pos, facing = Vector3.new(0, 0, -1), phase = rng:NextNumber(0, BOB_PHASE_MAX) }
+	local mover: Mover = {
+		glim = glim,
+		bubble = bubble,
+		pos = pos,
+		facing = Vector3.new(0, 0, -1),
+		phase = rng:NextNumber(0, BOB_PHASE_MAX),
+		half = ZoneUtil.nodeHalfHeight(BUBBLE_KIND),
+	}
 	return { visual = model, mover = mover, shellParts = nil, center = pos, glow = false }
 end
 
 local function buildFor(anchor: BasePart): Built?
 	local kind = anchor:GetAttribute("Kind")
-	if kind == "Shell" then
+	if kind == SHELL_KIND then
 		return buildShell(anchor)
-	elseif kind == "Glim" then
+	elseif kind == GLIM_KIND then
 		return buildGlim(anchor)
-	elseif kind == "Bubble" then
+	elseif kind == BUBBLE_KIND then
 		return buildBubble(anchor)
 	end
 	return nil
@@ -338,6 +362,12 @@ local function step(dt: number)
 				local flat = Vector3.new(delta.X, 0, delta.Z)
 				if flat.Magnitude > FACE_EPSILON then
 					mover.facing = flat.Unit
+					-- Travelling across the ground (Lure dart): keep the visual above the surface under it.
+					-- Sampled only while moving in X/Z, so resting nodes cost nothing.
+					local rest = ZoneUtil.restY(newPos.X, newPos.Z, mover.half)
+					if newPos.Y < rest then
+						newPos = Vector3.new(newPos.X, rest, newPos.Z)
+					end
 				end
 				mover.pos = newPos
 				e.center = newPos

@@ -30,8 +30,10 @@ Bubble.Visible = true
 function Bubble.create(node: Node)
 	local part = node.Part
 	local position = part.Position
-	local floor = ZoneUtil.floorY(node.Zone.Id, position.X, position.Z) -- tilted floor at this X/Z (T59)
-	part.Position = Vector3.new(position.X, floor + Config.Bubble.StartLift, position.Z)
+	-- The bubble's lowest point rests StartLift above the highest ground under its footprint (T70); the
+	-- surface is ZoneUtil.groundY at its own X/Z, never the zone's nominal Y.
+	local rest = ZoneUtil.restY(position.X, position.Z, ZoneUtil.nodeHalfHeight(Bubble.Kind))
+	part.Position = Vector3.new(position.X, rest + Config.Bubble.StartLift, position.Z)
 end
 
 function Bubble.step(node: Node, dt: number)
@@ -40,6 +42,8 @@ function Bubble.step(node: Node, dt: number)
 	end
 	local B = Config.Bubble
 	local part = node.Part
+	-- Bubbles only rise straight up from a rest point that is already above the ground at this X/Z, so
+	-- the Y cannot sink below the surface while moving (T70).
 	local position = part.Position + Vector3.new(0, B.RiseSpeed * dt, 0)
 	part.Position = position
 	if position.Y >= B.TopY then

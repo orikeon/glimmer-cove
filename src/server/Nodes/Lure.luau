@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Glims = require(Shared:WaitForChild("Data"):WaitForChild("Glims"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local CatchService = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("CatchService"))
 
 local ACTION_TEXT = "Scoop"
@@ -112,10 +113,12 @@ function Lure.step(node: Node, _dt: number)
 
 	-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
 	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
-	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance)
+	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance, ZoneUtil.nodeHalfHeight(Lure.Kind))
 	if point then
-		-- randomPoint samples the tilted floor at the new X/Z (T59), so the Y changes with it.
+		-- randomPoint rests the Glim on ZoneUtil.groundY at the new X/Z (footprint sampled, T70); settle
+		-- then runs the same downward-ray correction as a fresh spawn.
 		part.Position = point
+		SpawnService.settle(node)
 	end
 	state.NearSince = nil
 end

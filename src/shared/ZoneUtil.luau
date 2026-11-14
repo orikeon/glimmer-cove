@@ -266,6 +266,46 @@ function ZoneUtil.groundY(x: number, z: number): (number, string?)
 	return bestY, owner
 end
 
+-- Node resting heights (T70) -----------------------------------------------------------------
+
+local KIND_BUBBLE = "Bubble"
+local KIND_GLIM = "Glim"
+
+-- Distance from a node anchor's centre down to the lowest point of its visual (bob included).
+-- Bubble: the bubble ball; Glim: the Glim model; anything else (Shell): the anchor cube, whose bottom is the
+-- shell's base on the client.
+function ZoneUtil.nodeHalfHeight(kind: string): number
+	local V = Config.Visuals
+	if kind == KIND_BUBBLE then
+		return V.Look.BubbleDiameter / 2 + V.BobHeight
+	elseif kind == KIND_GLIM then
+		return Config.Spawn.GlimHalfHeight + V.BobHeight
+	end
+	return Config.Spawn.AnchorSize / 2
+end
+
+-- Highest groundY under a square footprint: the centre and the four corners at +-radius
+-- (default Config.Spawn.FootprintRadius). On a plane the maximum is always at a corner.
+function ZoneUtil.footprintY(x: number, z: number, radius: number?): number
+	local r = radius or Config.Spawn.FootprintRadius
+	local best = ZoneUtil.groundY(x, z)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			local y = ZoneUtil.groundY(x + sx * r, z + sz * r)
+			if y > best then
+				best = y
+			end
+		end
+	end
+	return best
+end
+
+-- Centre Y for something whose lowest point is halfHeight below its centre, resting on the surface at X/Z
+-- with its footprint above the slope plus Config.Spawn.LiftMargin.
+function ZoneUtil.restY(x: number, z: number, halfHeight: number, radius: number?): number
+	return ZoneUtil.footprintY(x, z, radius) + halfHeight + Config.Spawn.LiftMargin
+end
+
 local function inSeabedExclude(x: number, z: number): boolean
 	for _, id in Config.Spawn.SeabedExclude do
 		for _, rect in Config.World.SeaFloorOpen do

@@ -744,9 +744,17 @@ local Config = {
 	-- Seabed areas (T69, Area.Seabed in Data/Zones): a point is used only on bare sea floor (no zone piece, no
 	-- island) at least SeabedMargin studs from any piece and from the boundary walls, and outside the
 	-- SeaFloorOpen rects named in SeabedExclude (the pit behind the plots); MinSpacing there holds across all areas.
+	-- Resting height (T70): a node's centre = highest ZoneUtil.groundY over its centre and the four corners of a
+	-- FootprintRadius square, + its half height (ZoneUtil.nodeHalfHeight) + LiftMargin. A random point whose
+	-- footprint rises more than MaxFootprintRise above its centre straddles a cliff/wall and is retried.
+	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
+	-- Ray safety net: one downward ray from RayHeight above the node's lowest point onto the World folder (only
+	-- CanCollide parts); a hit above the planned floor lifts the node, and a lift over RayWarnLift warns once per area.
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
 		SeabedMargin = 2, SeabedExclude = { "back" } :: { string },
+		FootprintRadius = 2.5, LiftMargin = 0.15, MaxFootprintRise = 3, GlimHalfHeight = 1.75,
+		RayHeight = 12, RayWarnLift = 0.5,
 	},
 	-- Client node visuals and catch feedback (GDD 3.4, 9). Radii in studs, times in seconds, speeds per second.
 	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.
