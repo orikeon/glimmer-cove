@@ -808,11 +808,17 @@ local Config = {
 	-- Catching (GDD 3.4, 3.5). MaxDistance/BuddyRadius/PromptDistance in studs; MinInterval and FullToastInterval in seconds.
 	-- RestedMult: XP multiplier while profile.rested > 0. MasteryXpPerRank: XP bonus per mastery rank of the zone family.
 	Catch = { MaxDistance = 14, MinInterval = 0.25, FullToastInterval = 3, BuddyRadius = 30, RestedMult = 1.5,
-		MasteryXpPerRank = 0.01, PromptDistance = 10 },
+		MasteryXpPerRank = 0.01, PromptDistance = 10,
+		-- Families whose catch hold uses Quick Hands (HoldTime upgrades) and the equipped tool's HoldMult; every other
+		-- family uses Config.Base.HoldTime flat (T83: kelp Glims need Chime). Adding Bell = true restores the old rule.
+		HoldBonusFamilies = { Net = true } :: { [string]: boolean } },
 	-- Shy Lure nodes (GDD 3.4, Kelp Shallows). FleeRadius: horizontal studs a player must be within; FleeDelay: seconds
 	-- they must stay before the node darts; SafeDistance: min studs from every player for the new point;
 	-- PromptDistance: prompt MaxActivationDistance (studs).
-	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9 },
+	-- HoldCheck (T83): the server ignores a Lure prompt trigger unless it was held for the player's hold time of the
+	-- node's family; Tolerance = seconds of slack for network jitter.
+	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9,
+		HoldCheck = { Enabled = true, Tolerance = 0.15 } },
 	-- Rising Bubble nodes (GDD 3.4, Coral Terraces). RiseSpeed: studs/s; TopY: world Y where the bubble pops;
 	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
 	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1 },

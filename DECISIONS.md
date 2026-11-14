@@ -40,3 +40,9 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - Glims in Kelp-archetype zones spawn 1.5-4.5 x the stalk's horizontal size from a non-detail stalk 85% of the time (the Lure dart too); otherwise, or when no such spot passes the T72 checks, uniformly as before.
 - Part budget +205 (MaxWorldParts 1400 -> 1605).
 - Supersedes GDD 8 "45 kelp stalks" and the GDD 8 kelp part budget (200).
+
+## 2026-11-14: Kelp Glims need Chime
+- Quick Hands (HoldTime upgrades) and the equipped tool's HoldMult apply only to the families in `Config.Catch.HoldBonusFamilies` (Net: Shell Flats, Glass Flats). Bell-family Lure Glims (Kelp Shallows, Mangrove Maze) always take `Config.Base.HoldTime` 0.9 s. With the ~3.1-stud approach from FleeRadius 12 to the prompt, the best case (WalkMax 40) is 0.08 + 0.9 = 0.98 s, always longer than the 0.6-0.8 s flee window (FleeDelay 0.6 sampled every 0.1 s), so only Chime's charm lets a player catch them. The server checks the prompt hold time (`Config.Lure.HoldCheck`, Tolerance 0.15 s).
+- Maxed shell scooping is unchanged: 0.436 s with Quick Hands 10, 0.218 s with Feather Net.
+- Supersedes GDD 3.4 Lure row "A fast enough hold time can also beat the 0.6 s" and GDD 4.5 "Quick Hands: hold time x0.93" for Lure nodes.
+- Alternative considered: keep Quick Hands everywhere and lower FleeDelay to 0.3 (rejected: halves the shy time for every player, new ones too, and any future hold or speed bonus breaks it again). Switch back by data only: add Bell = true to HoldBonusFamilies.

@@ -85,9 +85,15 @@ end
 local function finalize(d: Derived)
 	d.BucketCap = math.max(Config.Base.BucketCapMin, math.floor(d.BucketCap))
 	d.WalkSpeed = math.clamp(d.WalkSpeed, Config.Base.WalkMin, Config.Base.WalkMax)
+	-- T83 (kelp Glims need Chime): Quick Hands (d.HoldTime) and the tool HoldMult only speed up the families in
+	-- Config.Catch.HoldBonusFamilies (Net: shell scooping); every other family takes the flat base hold.
+	-- d.HoldTime itself keeps the upgraded value for its other readers.
+	local bonusFamilies = Config.Catch.HoldBonusFamilies
 	local holdTimes: { [string]: number } = {}
 	for _, family in FAMILIES do
-		holdTimes[family] = d.HoldTime * (d.ToolHold[family] or 1)
+		holdTimes[family] = if bonusFamilies[family]
+			then d.HoldTime * (d.ToolHold[family] or 1)
+			else Config.Base.HoldTime
 	end
 	d.HoldTimes = holdTimes
 end

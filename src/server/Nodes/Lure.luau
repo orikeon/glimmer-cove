@@ -9,7 +9,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Glims = require(Shared:WaitForChild("Data"):WaitForChild("Glims"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
-local CatchService = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("CatchService"))
+local Services = script.Parent.Parent:WaitForChild("Services")
+local CatchService = require(Services:WaitForChild("CatchService"))
+-- StatService requires only DataService / StateService, so a top-level require does not cycle.
+local StatService = require(Services:WaitForChild("StatService"))
 
 local ACTION_TEXT = "Scoop"
 local ROOT_NAME = "HumanoidRootPart"
@@ -18,7 +21,25 @@ local CHARMED_ATTR = "Charmed"
 type LureState = {
 	CharmedUntil: number?,
 	NearSince: number?,
+	HoldStart: { [Player]: number }?,
 }
+
+-- At most one short-hold warning per player per session (T83).
+local warnedShortHold: { [Player]: boolean } = {}
+
+-- Every live Lure node's state, so PlayerRemoving can drop a leaving player's HoldStart entries.
+-- Entries are removed when the node's prompt is destroyed; weak keys are a safety net.
+local liveStates: { [LureState]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+Players.PlayerRemoving:Connect(function(player: Player)
+	warnedShortHold[player] = nil
+	for state in liveStates do
+		local starts = state.HoldStart
+		if starts then
+			starts[player] = nil
+		end
+	end
+end)
 
 -- Node contract from SpawnService (GDD 12.3); only the fields read here are typed.
 type Node = {
@@ -44,6 +65,37 @@ local function stateOf(node: Node): LureState
 	return node.State :: LureState
 end
 
+local function holdStarts(state: LureState): { [Player]: number }
+	local starts = state.HoldStart
+	if not starts then
+		starts = {}
+		state.HoldStart = starts
+	end
+	return starts
+end
+
+-- T83: kelp Glims need Chime. The client sets the prompt HoldDuration from stats.HoldTimes, so the server checks
+-- that the trigger really came after the player's hold time for this node's family (minus Tolerance).
+local function heldLongEnough(player: Player, node: Node, state: LureState): boolean
+	local check = Config.Lure.HoldCheck
+	if not check.Enabled then
+		return true
+	end
+	local start = holdStarts(state)[player]
+	local zone = node.Zone
+	local family = if type(zone) == "table" then zone.Family else nil
+	local holdTimes = StatService.get(player).HoldTimes
+	local need = if type(family) == "string" and holdTimes[family] then holdTimes[family] else Config.Base.HoldTime
+	if start and os.clock() - start >= need - check.Tolerance then
+		return true
+	end
+	if not warnedShortHold[player] then
+		warnedShortHold[player] = true
+		warn(`[Lure] ignored a short or unstarted hold from {player.Name}`)
+	end
+	return false
+end
+
 local function anyPlayerNear(position: Vector3, radius: number): boolean
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -59,7 +111,8 @@ local function anyPlayerNear(position: Vector3, radius: number): boolean
 end
 
 function Lure.create(node: Node)
-	stateOf(node)
+	local liveState = stateOf(node)
+	liveStates[liveState] = true
 	local species = if node.SpeciesId then Glims.ById[node.SpeciesId] else nil
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -68,12 +121,24 @@ function Lure.create(node: Node)
 	prompt.HoldDuration = Config.Base.HoldTime
 	prompt.MaxActivationDistance = Config.Lure.PromptDistance
 	prompt.RequiresLineOfSight = false
-	-- The connection dies with the prompt when SpawnService destroys the anchor Part.
+	-- The connections die with the prompt when SpawnService destroys the anchor Part.
+	prompt.PromptButtonHoldBegan:Connect(function(player: Player)
+		holdStarts(stateOf(node))[player] = os.clock()
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function(player: Player)
+		holdStarts(stateOf(node))[player] = nil
+	end)
 	prompt.Triggered:Connect(function(player: Player)
-		if not node.Alive then
+		local state = stateOf(node)
+		local ok = heldLongEnough(player, node, state)
+		holdStarts(state)[player] = nil
+		if not ok or not node.Alive then
 			return
 		end
 		CatchService.tryCatch(player, node :: any)
+	end)
+	prompt.Destroying:Connect(function()
+		liveStates[liveState] = nil
 	end)
 	prompt.Parent = node.Part
 end
