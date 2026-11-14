@@ -1514,7 +1514,7 @@
         "DECISIONS.md has a 2026-11-14 entry for the biome-material rule and the grass back ramp that names what it supersedes; the Zones.luau header comment matches.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: reading [MapAudit] / [MapProbe] in Studio (expected 0 findings and all-zero probe) and walking the back ramp, the island corners and the aprons at noon light are human steps and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
