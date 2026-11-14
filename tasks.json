@@ -1385,7 +1385,7 @@
         "Side-zone apron strips use their own zone's material; MapAudit still reports 0 steps, 0 exposed edges, 0 overlaps.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
