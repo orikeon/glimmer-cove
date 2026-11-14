@@ -350,6 +350,9 @@ local Config = {
 		RampThickness = 2,
 		PlateauTiltDeg = 1.5,
 		SeamEpsilon = 0.001,
+		-- Studs a fill block stays inside a twisted piece's footprint and under its lowest corner, so no two
+		-- visible faces are coplanar (T62).
+		FillInset = 0.05,
 		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
 		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
 		Skirt = { Thickness = 1, TopInset = 0.5 },

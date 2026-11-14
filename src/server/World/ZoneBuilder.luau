@@ -1,6 +1,7 @@
 --!strict
 -- Data-driven zone builder (GDD 7.2, 8): build creates a zone row's Slab/Ramp/Quad pieces;
 -- decorate runs the decorator registered for its Archetype in its own thread.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -24,17 +25,50 @@ local SLAB = "Slab"
 local RAMP = "Ramp"
 local QUAD = "Quad"
 
+local function tag(part: BasePart?)
+	if part then
+		CollectionService:AddTag(part, Config.World.PieceTag)
+	end
+end
+
+local function tagAll(parts: { BasePart })
+	for _, part in parts do
+		tag(part)
+	end
+end
+
+-- Twisted ramp or quad (T62): two flush triangles thick enough to reach below the lowest corner, plus a
+-- fill under them from the sea floor, kept FillInset inside the footprint and under the lowest corner so
+-- no visible faces are coplanar. No cavity remains under the surface.
+local function buildSolidQuad(piece: any, corners: { Vector3 }, style: Geometry.Style, folder: Folder)
+	local W = Config.World
+	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
+	local minY = math.min(c1.Y, c2.Y, c3.Y, c4.Y)
+	local maxY = math.max(c1.Y, c2.Y, c3.Y, c4.Y)
+	tagAll(Geometry.quad(c1, c2, c3, c4, (maxY - minY) + W.RampThickness, style, folder))
+	local minX, maxX, minZ, maxZ = ZoneUtil.pieceBounds(piece)
+	if minX and maxX and minZ and maxZ then
+		local inset = W.FillInset
+		tag(Geometry.fill(minX + inset, maxX - inset, minZ + inset, maxZ - inset, minY - inset, style, folder))
+	end
+end
+
 -- Corners come from ZoneUtil.pieceCorners (snapped onto slab tops there, T59/T60):
 -- c1 = from+side, c2 = to+side, c3 = to-side, c4 = from-side.
-local function buildRamp(corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
+local function buildRamp(piece: any, corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
 	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 	local eps = Config.World.SeamEpsilon
 	if math.abs(c1.Y - c4.Y) <= eps and math.abs(c2.Y - c3.Y) <= eps then
-		-- Both ends level across the width: one tilted block between the end mid points.
-		Geometry.ramp((c1 + c4) / 2, (c2 + c3) / 2, width, style, folder)
+		-- Both ends level across the width: a solid wedge standing on a fill down to the sea floor (T62).
+		local from, to = (c1 + c4) / 2, (c2 + c3) / 2
+		tag(Geometry.wedgeRamp(from, to, width, style, folder))
+		local minX, maxX, minZ, maxZ = ZoneUtil.pieceBounds(piece)
+		if minX and maxX and minZ and maxZ then
+			tag(Geometry.fill(minX, maxX, minZ, maxZ, math.min(from.Y, to.Y), style, folder))
+		end
 	else
 		-- An end lies on a slab edge that slopes across the ramp (island -> Kelp / Coral): two flush triangles.
-		Geometry.quad(c1, c2, c3, c4, Config.World.RampThickness, style, folder)
+		buildSolidQuad(piece, corners, style, folder)
 	end
 end
 
@@ -50,7 +84,7 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 			local loZ, hiZ = math.min(minZ, maxZ), math.max(minZ, maxZ)
 			local topAtMin = ZoneUtil.slabTop(piece, loX, loZ)
 			local topAtMax = ZoneUtil.slabTop(piece, hiX, hiZ)
-			Geometry.tiltedSlab(minX, maxX, minZ, maxZ, axis, topAtMin, topAtMax, bottom, style, folder)
+			tag(Geometry.tiltedSlab(minX, maxX, minZ, maxZ, axis, topAtMin, topAtMax, bottom, style, folder))
 			return
 		end
 	elseif piece.Kind == RAMP then
@@ -60,13 +94,13 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 		local corners = ZoneUtil.pieceCorners(piece)
 		local width = piece.Width
 		if corners and width then
-			buildRamp(corners, width, style, folder)
+			buildRamp(piece, corners, width, style, folder)
 			return
 		end
 	elseif piece.Kind == QUAD then
 		local c = ZoneUtil.pieceCorners(piece)
 		if c then
-			Geometry.quad(c[1], c[2], c[3], c[4], Config.World.RampThickness, style, folder)
+			buildSolidQuad(piece, c, style, folder)
 			return
 		end
 	end

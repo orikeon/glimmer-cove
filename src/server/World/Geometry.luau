@@ -139,6 +139,39 @@ local function wedge(size: Vector3, cframe: CFrame, style: Style, parent: Instan
 	return part
 end
 
+-- Solid ramp whose two ends are level across the width (T62): one WedgePart whose sloped face passes
+-- through both end lines, whose bottom is horizontal at the lower end height and whose vertical face
+-- stands under the higher end. Roblox wedge convention (as in Geometry.triangle): vertical face at local
+-- +Z, slope rising from the bottom edge at local -Z. With rise <= SeamEpsilon it is a level RampThickness block.
+function Geometry.wedgeRamp(from: Vector3, to: Vector3, width: number, style: Style, parent: Instance): BasePart
+	local low, high = from, to
+	if to.Y < from.Y then
+		low, high = to, from
+	end
+	local rise = high.Y - low.Y
+	local flat = Vector3.new(high.X - low.X, 0, high.Z - low.Z)
+	local run = flat.Magnitude
+	if rise <= Config.World.SeamEpsilon or run <= Config.World.SeamEpsilon then
+		-- NOTE: a ramp with no horizontal run cannot be a wedge (it would be a wall); ZoneUtil.pieceCorners
+		-- already rejects such pieces, so this branch only guards against a degenerate CFrame.
+		return Geometry.ramp(from, to, width, style, parent)
+	end
+	local dir = flat / run
+	local mid = (low + high) / 2
+	local centre = Vector3.new(mid.X, low.Y + rise / 2, mid.Z)
+	return wedge(Vector3.new(width, rise, run), CFrame.lookAt(centre, centre - dir), style, parent)
+end
+
+-- Axis-aligned solid block from Config.World.SeaFloor.Top up to `top` over the rectangle (T62).
+-- Builds nothing and returns nil when that height is within Config.World.FillInset.
+function Geometry.fill(minX: number, maxX: number, minZ: number, maxZ: number, top: number, style: Style, parent: Instance): Part?
+	local bottom = Config.World.SeaFloor.Top
+	if top - bottom <= Config.World.FillInset then
+		return nil
+	end
+	return Geometry.slab(minX, maxX, minZ, maxZ, top, bottom, style, parent)
+end
+
 -- Solid triangle whose upper face is exactly the triangle a-b-c (two WedgeParts, `thickness` below it).
 -- Used where a ramp joins a tilted slab edge, so its two ends are not parallel (a twisted quad).
 function Geometry.triangle(a: Vector3, b: Vector3, c: Vector3, thickness: number, style: Style, parent: Instance): { BasePart }
