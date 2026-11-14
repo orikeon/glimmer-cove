@@ -14,9 +14,3 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - The concave seabed corner between Shell Flats and Coral Terraces (X -150..-120, Z 112..142) is coral stone, so the coral / wet-sand border runs along X -120 and Z 142.
 - The pit behind the plots (X -110..110, Z -186..-160, sea floor with a rock skirt face) is replaced by a grass back ramp (hub ground style) from the sea floor at Z -186 up to the island top at Z -160 over X -80..80 (31.6 deg). The T64/T68 walk-outs at X +-80..110 are kept and blended into it (their inner edge follows the back ramp).
 - Supersedes the 2026-11-12 dry-sand rule for the Kelp / Coral aprons only (it said the island -> Kelp Shallows / Coral Terraces ramps use `sand_dry`); the beach ramp stays dry sand.
-
-## 2026-11-14: Tide curve: band-weighted eased level (plateau band slower, ramps/depth faster), timing unchanged
-- Playtest: the waterline flooded / dried the 1.5 deg zone plateaus at up to 20 stud/s (Spring 31.5), faster than WalkSpeed, because smoothstep put its peak speed exactly in the plateau heights.
-- Rising / Falling keep their 30 s windows (Cycle 600, Low 270, Rise 30, High 270, Fall 30, levels 4.5 / -6 / -12 unchanged). Inside a phase the level now spends time per stud of height weighted 1 in the plateau band (BandTop 4.25 .. BandBottom -5.3, the union of the zone slab tops) and 0.2 outside it (0.3 stud linear blend), with a trapezoid-velocity ease (8 % accelerate / decelerate) at the ends (`Config.Tide.Curve`, `WorldClock.tideLevel`). Expected peak waterline speed on the plateaus about 13.8 stud/s normal, 15.5 Spring.
-- `MapAudit.sweep` checks the waterline speed per spawn area (limits 15 / 17 stud/s) and that the band still matches the slab extremes. Bigger gains need more tilt per zone (zone layout rework), a separate decision.
-- Supersedes the smoothstep level curve of GDD 3.1.

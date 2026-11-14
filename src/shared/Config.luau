@@ -403,12 +403,6 @@ local Config = {
 			GridOffset = 0.37, -- studs the coverage grid is offset from the sea floor's min corner
 			MaxLines = 40, -- cap of printed findings (MapAudit and MapProbe each)
 			CreaseMinWidth = 20, -- Ramps at least this wide (studs) must be smooth (MapAudit.creases, T74)
-			-- Tide sweep (MapAudit.sweep, T75): seconds between level samples, seconds of the speed window, and the
-			-- highest allowed waterline speed (studs/s) across a spawn area for normal / Spring phases.
-			TideStep = 0.5,
-			TideWindow = 2,
-			TideMaxSpeed = 15,
-			TideSpringMaxSpeed = 17,
 			-- Ray probe over the BUILT world (server/Dev/MapProbe, T67), Studio only.
 			ProbeEnabled = true, -- run the ray probe at all
 			ProbeDelay = 3, -- seconds after Workspace.World exists before the probe starts
@@ -633,11 +627,6 @@ local Config = {
 	Tide = {
 		Cycle = 600, LowDur = 270, RiseDur = 30, HighDur = 270, FallDur = 30, SpringEvery = 3,
 		LevelHigh = 4.5, LevelLow = -6, LevelSpring = -12, WarnTide = 30, WarnSpring = 120,
-		-- Level curve inside Rising / Falling (T75, WorldClock.tideLevel): time per stud of height is weighted 1
-		-- inside the plateau band [BandBottom, BandTop] (union of the zone slab tops, checked by MapAudit 'band')
-		-- and OutsideWeight beyond Blend studs outside it (linear in between), over Samples height steps; the
-		-- result is eased with a trapezoid velocity that accelerates / decelerates over EaseFrac of the phase.
-		Curve = { BandTop = 4.25, BandBottom = -5.3, OutsideWeight = 0.2, Blend = 0.3, EaseFrac = 0.08, Samples = 256 },
 	},
 	Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 },
 	-- Seasons (GDD 6.4). RolloverInterval: seconds between season rollover checks for every loaded player.
