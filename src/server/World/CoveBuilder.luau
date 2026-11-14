@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
 local Perf = require(Shared:WaitForChild("Perf"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 
 local function hex(s: string): Color3
@@ -121,7 +122,9 @@ end
 function CoveBuilder.build(index: number): Plot
 	local center = C.Centers[index]
 	assert(center, `[CoveBuilder] no centre for plot {index}`)
-	local g = center.Y + C.PadThickness
+	-- T68: the pad is sunk into the ground, its top flush with the shared walkable surface (ZoneUtil.groundY)
+	-- plus SurfaceLift against z-fighting; everything on the plot stands on g, so it all follows.
+	local g = ZoneUtil.groundY(center.X, center.Z) + Config.World.SurfaceLift
 	local ground = Vector3.new(center.X, g, center.Z)
 	local function at(offset: Vector3): Vector3
 		return ground + Vector3.new(offset.X, 0, offset.Z)
@@ -140,7 +143,7 @@ function CoveBuilder.build(index: number): Plot
 	-- Pad: top face at g.
 	Geometry.block(
 		Vector3.new(C.PadSize, C.PadThickness, C.PadSize),
-		CFrame.new(center + Vector3.new(0, C.PadThickness / 2, 0)),
+		CFrame.new(ground - Vector3.new(0, C.PadThickness / 2, 0)),
 		SAND,
 		model,
 		true

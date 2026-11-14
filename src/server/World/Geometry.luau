@@ -172,6 +172,23 @@ function Geometry.fill(minX: number, maxX: number, minZ: number, maxZ: number, t
 	return Geometry.slab(minX, maxX, minZ, maxZ, top, bottom, style, parent)
 end
 
+-- Upright block from Config.World.SeaFloor.Top up to `top` under the horizontal segment a-b (Y ignored),
+-- `width` wide across it (T68): the vertical-sided base under one strip of a twisted ramp, so nothing leaves
+-- the piece footprint or goes below the sea floor. Builds nothing and returns nil when that height is
+-- within Config.World.FillInset or the segment / width has no length.
+function Geometry.column(a: Vector3, b: Vector3, width: number, top: number, style: Style, parent: Instance): Part?
+	local W = Config.World
+	local bottom = W.SeaFloor.Top
+	local height = top - bottom
+	local run = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local length = run.Magnitude
+	if height <= W.FillInset or length <= W.SeamEpsilon or width <= W.SeamEpsilon then
+		return nil
+	end
+	local centre = Vector3.new((a.X + b.X) / 2, bottom + height / 2, (a.Z + b.Z) / 2)
+	return Geometry.block(Vector3.new(width, height, length), CFrame.lookAt(centre, centre + run), style, parent, true)
+end
+
 -- Solid triangle whose upper face is exactly the triangle a-b-c (two WedgeParts, `thickness` below it).
 -- Used where a ramp joins a tilted slab edge, so its two ends are not parallel (a twisted quad).
 function Geometry.triangle(a: Vector3, b: Vector3, c: Vector3, thickness: number, style: Style, parent: Instance): { BasePart }

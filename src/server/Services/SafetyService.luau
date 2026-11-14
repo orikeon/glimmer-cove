@@ -1,9 +1,10 @@
 --!strict
 -- Invisible safety net (T66). Once per Config.Safety.CheckInterval every living character is checked:
--- feet more than BelowFloorDepth under the designed ground -> instant rescue; standing on bare off-map
--- sea floor (no ground owner, no zone) more than PitDepth below the nearest rescue point's ground for
--- PitSeconds without a break -> rescue. A rescue moves the character to the nearest Config.Safety.Spawns
--- entry; nothing is taken from the player (bucket, followers, pearls and progress are untouched).
+-- feet more than BelowFloorDepth under the designed ground (under a floor or in the void) -> instant rescue.
+-- Only with Config.Safety.PitRescue (off by default since T68: the walk-out ramps let players climb out):
+-- standing on bare off-map sea floor (no ground owner, no zone) more than PitDepth below the nearest rescue
+-- point's ground for PitSeconds without a break -> rescue. A rescue moves the character to the nearest
+-- Config.Safety.Spawns entry; nothing is taken from the player (bucket, followers, pearls and progress are untouched).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -96,9 +97,9 @@ local function check(player: Player, now: number, dt: number)
 		return
 	end
 
-	-- Down on bare sea floor that belongs to no zone, well below the nearest rescue point.
+	-- Down on bare sea floor that belongs to no zone, well below the nearest rescue point (opt-in, T68).
 	local inPit = false
-	if owner == nil and ZoneUtil.zoneAt(pos) == nil then
+	if S.PitRescue and owner == nil and ZoneUtil.zoneAt(pos) == nil then
 		local nearest = nearestSpawn(pos.X, pos.Z)
 		if nearest then
 			local nearestGround = ZoneUtil.groundY(nearest.X, nearest.Z)

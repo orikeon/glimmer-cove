@@ -37,15 +37,125 @@ local function tagAll(parts: { BasePart })
 	end
 end
 
--- Twisted ramp or quad (T62): two flush triangles thick enough to reach below the lowest corner, plus a
--- fill under them from the sea floor, kept FillInset inside the footprint and under the lowest corner so
--- no visible faces are coplanar. No cavity remains under the surface.
-local function buildSolidQuad(piece: any, corners: { Vector3 }, style: Geometry.Style, folder: Folder)
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- Largest skin thickness whose lowest point stays above the sea floor's underside (T68): a skin hanging
+-- under a corner at minY never shows below the map.
+local function skinLimit(minY: number): number
+	local W = Config.World
+	return math.max(minY - (W.SeaFloor.Top - W.SeaFloor.Thickness) - W.FillInset, W.FillInset)
+end
+
+-- Rectangular footprint check (T68): returns the run (c4 -> c3) and across (c4 -> c1) vectors in X/Z when
+-- c1..c4 outline a rectangle with c2 - c1 == c3 - c4 (every Ramp, and every Quad in Data/Zones), else nil.
+-- Point(t, s) = c4 + run * t + across * s, so c4 = (0,0), c3 = (1,0), c2 = (1,1), c1 = (0,1).
+local function rectFrame(c: { Vector3 }): (Vector3?, Vector3?)
+	local eps = Config.World.SeamEpsilon
+	local run = flat(c[3] - c[4])
+	local across = flat(c[1] - c[4])
+	if run.Magnitude <= eps or across.Magnitude <= eps then
+		return nil, nil
+	end
+	if (flat(c[2] - c[1]) - run).Magnitude > eps or math.abs(run.Unit:Dot(across.Unit)) > eps then
+		return nil, nil
+	end
+	return run, across
+end
+
+-- Height of the two-triangle surface (c1,c2,c3) / (c1,c3,c4) at (t, s), the split ZoneUtil.pieceTop uses;
+-- the diagonal c1-c3 is t + s = 1.
+local function surfaceAt(c: { Vector3 }, t: number, s: number): number
+	if t + s >= 1 then
+		return c[1].Y + (c[2].Y - c[1].Y) * t + (c[2].Y - c[3].Y) * (s - 1)
+	end
+	return c[4].Y + (c[3].Y - c[4].Y) * t + (c[1].Y - c[4].Y) * s
+end
+
+type Strip = { Sa: number, Sb: number, From: number, To: number }
+
+-- n strips across the piece, each with a straight base line (height From at t = 0, To at t = 1) that stays
+-- at least FillInset under the surface everywhere in the strip. The surface minus a line is linear on each
+-- triangle, so checking the strip corners and the two diagonal crossings is exact. Also returns the
+-- largest height of the surface above any base line (how thick the skin must be).
+local function planStrips(c: { Vector3 }, n: number): ({ Strip }, number)
+	local inset = Config.World.FillInset
+	local strips: { Strip } = {}
+	local maxGap = 0
+	for i = 1, n do
+		local sa, sb = (i - 1) / n, i / n
+		local points = { { 0, sa }, { 0, sb }, { 1, sa }, { 1, sb }, { 1 - sa, sa }, { 1 - sb, sb } }
+		local from = math.min(surfaceAt(c, 0, sa), surfaceAt(c, 0, sb))
+		local to = math.min(surfaceAt(c, 1, sa), surfaceAt(c, 1, sb))
+		local drop = 0
+		for _, p in points do
+			drop = math.max(drop, from + (to - from) * p[1] - surfaceAt(c, p[1], p[2]))
+		end
+		from -= drop + inset
+		to -= drop + inset
+		for _, p in points do
+			maxGap = math.max(maxGap, surfaceAt(c, p[1], p[2]) - (from + (to - from) * p[1]))
+		end
+		table.insert(strips, { Sa = sa, Sb = sb, From = from, To = to })
+	end
+	return strips, maxGap
+end
+
+-- Twisted ramp or rectangular quad (T68, replaces the T62 thick triangles that hung below the sea floor
+-- and past the footprint): per strip a WedgePart (vertical sides, horizontal bottom) on an upright column
+-- down to the sea floor, all inside the footprint (outer sides FillInset in so no faces are coplanar), plus
+-- a thin skin of the two exact surface triangles. Returns false when the footprint is not a rectangle.
+local function buildTwisted(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Folder): boolean
+	local W = Config.World
+	local run, across = rectFrame(c)
+	if not run or not across then
+		return false
+	end
+	local n = 1
+	local strips, gap = planStrips(c, n)
+	while gap > W.RampMaxGap and n < W.RampStripMax do
+		n += 1
+		strips, gap = planStrips(c, n)
+	end
+	local acrossLen = across.Magnitude
+	local edge = W.FillInset / acrossLen
+	local origin = flat(c[4])
+	for i, strip in strips do
+		local sa = if i == 1 then strip.Sa + edge else strip.Sa
+		local sb = if i == #strips then strip.Sb - edge else strip.Sb
+		local base = origin + across * ((sa + sb) / 2)
+		local width = (sb - sa) * acrossLen
+		local from = base + Vector3.new(0, strip.From, 0)
+		local to = base + run + Vector3.new(0, strip.To, 0)
+		if math.abs(strip.To - strip.From) > W.SeamEpsilon then
+			tag(Geometry.wedgeRamp(from, to, width, style, folder))
+		end
+		tag(Geometry.column(from, to, width, math.min(strip.From, strip.To), style, folder))
+	end
+	local minY = math.min(c[1].Y, c[2].Y, c[3].Y, c[4].Y)
+	local limit = skinLimit(minY)
+	if gap > limit then
+		warn(`[ZoneBuilder] {zoneId}: twisted piece skin capped at {limit} studs, base gap {gap}`)
+	end
+	tagAll(Geometry.quad(c[1], c[2], c[3], c[4], math.min(gap + W.RampSkin, limit), style, folder))
+	return true
+end
+
+-- Twisted ramp or quad. Rectangular footprints (all current data) use buildTwisted. Any other outline keeps
+-- the T62 build: two flush triangles thick enough to reach below the lowest corner (now capped by skinLimit
+-- so they never show under the sea floor), plus a fill under them from the sea floor, kept FillInset inside
+-- the footprint and under the lowest corner so no visible faces are coplanar.
+local function buildSolidQuad(zoneId: string, piece: any, corners: { Vector3 }, style: Geometry.Style, folder: Folder)
+	if buildTwisted(zoneId, corners, style, folder) then
+		return
+	end
 	local W = Config.World
 	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 	local minY = math.min(c1.Y, c2.Y, c3.Y, c4.Y)
 	local maxY = math.max(c1.Y, c2.Y, c3.Y, c4.Y)
-	tagAll(Geometry.quad(c1, c2, c3, c4, (maxY - minY) + W.RampThickness, style, folder))
+	local thickness = math.min((maxY - minY) + W.RampThickness, skinLimit(minY))
+	tagAll(Geometry.quad(c1, c2, c3, c4, thickness, style, folder))
 	local minX, maxX, minZ, maxZ = ZoneUtil.pieceBounds(piece)
 	if minX and maxX and minZ and maxZ then
 		local inset = W.FillInset
@@ -55,7 +165,7 @@ end
 
 -- Corners come from ZoneUtil.pieceCorners (snapped onto slab tops there, T59/T60):
 -- c1 = from+side, c2 = to+side, c3 = to-side, c4 = from-side.
-local function buildRamp(piece: any, corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
+local function buildRamp(zoneId: string, piece: any, corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
 	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 	local eps = Config.World.SeamEpsilon
 	if math.abs(c1.Y - c4.Y) <= eps and math.abs(c2.Y - c3.Y) <= eps then
@@ -67,8 +177,8 @@ local function buildRamp(piece: any, corners: { Vector3 }, width: number, style:
 			tag(Geometry.fill(minX, maxX, minZ, maxZ, math.min(from.Y, to.Y), style, folder))
 		end
 	else
-		-- An end lies on a slab edge that slopes across the ramp (island -> Kelp / Coral): two flush triangles.
-		buildSolidQuad(piece, corners, style, folder)
+		-- An end lies on a slab edge that slopes across the ramp (island -> Kelp / Coral, walk-outs): T68 build.
+		buildSolidQuad(zoneId, piece, corners, style, folder)
 	end
 end
 
@@ -94,13 +204,13 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 		local corners = ZoneUtil.pieceCorners(piece)
 		local width = piece.Width
 		if corners and width then
-			buildRamp(piece, corners, width, style, folder)
+			buildRamp(zone.Id, piece, corners, width, style, folder)
 			return
 		end
 	elseif piece.Kind == QUAD then
 		local c = ZoneUtil.pieceCorners(piece)
 		if c then
-			buildSolidQuad(piece, c, style, folder)
+			buildSolidQuad(zone.Id, piece, c, style, folder)
 			return
 		end
 	end

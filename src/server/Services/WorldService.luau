@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
 local Perf = require(Shared:WaitForChild("Perf"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 local WorldFolder = script.Parent.Parent:WaitForChild("World")
 local Geometry = require(WorldFolder:WaitForChild("Geometry"))
@@ -77,17 +78,26 @@ local function buildIsland(parent: Folder)
 	tagPiece(Geometry.slab(i.MinX, i.MaxX, i.MaxZ, i.MaxZ + t, top, i.Bottom, CLIFF, parent)) -- south
 end
 
+-- Top of a sunken surface (plaza) at X/Z: the shared walkable ground plus SurfaceLift (T68).
+local function surfaceY(x: number, z: number): number
+	return ZoneUtil.groundY(x, z) + W.SurfaceLift
+end
+
+-- T68: the plaza (beach slab at the island's south edge) is sunk into the island, its top flush with the
+-- ground (no side edge shows), instead of standing Thickness above it.
 local function buildPlaza(parent: Folder)
 	local p = W.Plaza
-	local base = W.Island.Top
-	Geometry.slab(p.MinX, p.MaxX, p.MinZ, p.MaxZ, base + p.Thickness, base, SAND, parent).Name = "Plaza"
+	local top = surfaceY((p.MinX + p.MaxX) / 2, (p.MinZ + p.MaxZ) / 2)
+	Geometry.slab(p.MinX, p.MaxX, p.MinZ, p.MaxZ, top, top - p.Thickness, SAND, parent).Name = "Plaza"
 end
 
 local function buildSpawn(parent: Folder)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "SpawnLocation"
 	spawn.Size = W.SpawnSize
-	spawn.CFrame = CFrame.lookAt(W.Spawn, W.Spawn + Vector3.zAxis)
+	-- Bottom on the plaza surface (T68); only X/Z of Config.World.Spawn are used.
+	local at = Vector3.new(W.Spawn.X, surfaceY(W.Spawn.X, W.Spawn.Z) + W.SpawnSize.Y / 2, W.Spawn.Z)
+	spawn.CFrame = CFrame.lookAt(at, at + Vector3.zAxis)
 	spawn.Anchored = true
 	spawn.Transparency = 1
 	spawn.CanCollide = false

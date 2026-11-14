@@ -353,6 +353,16 @@ local Config = {
 		-- Studs a fill block stays inside a twisted piece's footprint and under its lowest corner, so no two
 		-- visible faces are coplanar (T62).
 		FillInset = 0.05,
+		-- Twisted ramps / quads (T68): a vertical-sided base of strip wedges + columns stays inside the footprint,
+		-- under a thin skin of two exact triangles. Strips are added (up to RampStripMax) until the surface is at
+		-- most RampMaxGap studs above the base; the skin is that gap + RampSkin thick, but never reaches below the
+		-- sea floor's underside.
+		RampSkin = 0.5,
+		RampMaxGap = 1,
+		RampStripMax = 32,
+		-- Studs a sunken pad / plaza top sits above the ground it is flush with (T68), just over Audit.ZFightGap
+		-- so the two faces do not z-fight.
+		SurfaceLift = 0.05,
 		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
 		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
 		-- TopInset keeps the skirt top clearly under the sand aprons (0.46 below Island.Top one stud out; T63).
@@ -449,7 +459,8 @@ local Config = {
 		},
 	},
 
-	-- Cove plots (GDD 3.6, 8). Centers: pad centre (top of the island), plots 1-4 then 5-8.
+	-- Cove plots (GDD 3.6, 8). Centers: pad centre (top of the island), plots 1-4 then 5-8. Only X/Z are used:
+	-- the pad top is flush with ZoneUtil.groundY there (+ World.SurfaceLift, T68).
 	-- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
 	Cove = {
 		PadSize = 44, PadThickness = 0.4, PoolRadius = 10, ResidentRadius = 6.5,
@@ -506,6 +517,9 @@ local Config = {
 		BelowFloorDepth = 4, -- studs the feet may be under the designed ground before an instant rescue
 		PitDepth = 6, -- on bare off-map sea floor: feet more than this many studs below the nearest rescue point's ground = pit
 		PitSeconds = 15, -- unbroken seconds in a pit before the rescue (long enough to walk to a ramp)
+		-- T68: the walk-out ramps let players climb out of the pits, so the stranded rescue is off; only the
+		-- below-the-floor / void rescue runs. Set true to bring back the PitDepth / PitSeconds rescue.
+		PitRescue = false,
 		Cooldown = 3, -- seconds after a rescue during which the player is not checked
 		RayTop = 60, -- Y where the downward landing ray starts
 		RayLength = 120, -- length in studs of the downward landing ray

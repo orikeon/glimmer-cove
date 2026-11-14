@@ -13,7 +13,7 @@
 --
 -- Resulting heights at tan(1.5 deg): kelp/coral/shore plane 4.25 (Z -60) .. -0.25 (Z 112);
 -- mangrove/sunset plane 4.25 (Z -186) .. 1.27 (Z -72), joined to the kelp/coral north edge (4.25) by a
--- full-width sand bank ramp (Z -72..-60); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204) .. -5.30 (Z 290).
+-- full-width bank ramp (Z -72..-60) in the zone's own floor material (T68; sand_dry stays on the island ramps); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204) .. -5.30 (Z 290).
 -- All of it is under High (4.5) and dry at Low (-6); the shelf stays the flat sea floor (-10), dry only at
 -- Spring low (-12).
 
@@ -345,14 +345,15 @@ local Zones: { Zone } = {
 				Variant = "kelp_floor",
 			},
 			-- Full-width bank ramp up to the Kelp Shallows north edge (snaps to 1.267 -> 4.252, 14 degrees).
+			-- Drawn in the zone's own floor material (T68), not wet sand.
 			{
 				Kind = "Ramp",
 				From = Vector3.new(220, 2, -72),
 				To = Vector3.new(220, 2, -60),
 				Width = 200,
-				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Material = "Ground",
+				Color = MANGROVE_FLOOR,
+				Variant = "kelp_floor",
 			},
 			-- Bank corner between the island side and the bank ramp (Z -72..-60).
 			{
@@ -388,16 +389,34 @@ local Zones: { Zone } = {
 				Color = SAND_DRY,
 				Variant = "sand_dry",
 			},
-			-- Walk-out ramp from the pit behind the plots (sea floor -10) up to the tab edge
-			-- (4.252 / 3.885) over 30 studs: at most 25.4 degrees, no step.
+			-- Walk-out from the pit behind the plots (sea floor -10) up the whole platform edge at X 110, from
+			-- the tab's outer corner (Z -186) to the island skirt (Z -161), in the zone's floor material (T68).
+			-- Two pieces because that edge kinks at Z -172 (tab top -> hip patch): a ramp up to the tab edge
+			-- (4.252 / 3.885) over 30 studs, at most 25.4 degrees, no step...
 			{
 				Kind = "Ramp",
 				From = Vector3.new(80, -10, -179),
 				To = Vector3.new(110, 2, -179),
 				Width = 14,
-				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Material = "Ground",
+				Color = MANGROVE_FLOOR,
+				Variant = "kelp_floor",
+			},
+			-- ...and a quad up to the hip patch's pit-side edge (3.885 at Z -172 -> 5.824 at Z -161, on its line
+			-- from 3.885 to the island corner's 6 at Z -160). It stops at the skirt (Z -161) so the island's north
+			-- edge still drops onto open sea floor (Config.World.SeaFloorOpen "back"), never onto a ramp.
+			-- Corner order fixed (a rectangle: c2 - c1 == c3 - c4).
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(80, -10, -172),
+					Vector3.new(110, 2, -172),
+					Vector3.new(110, 5.824, -161),
+					Vector3.new(80, -10, -161),
+				},
+				Material = "Ground",
+				Color = MANGROVE_FLOOR,
+				Variant = "kelp_floor",
 			},
 		},
 		Areas = {
@@ -451,14 +470,15 @@ local Zones: { Zone } = {
 				Variant = "coral_stone",
 			},
 			-- Full-width bank ramp up to the Coral Terraces north edge (snaps to 1.267 -> 4.252, 14 degrees).
+			-- Drawn in the zone's own stone (T68), not wet sand.
 			{
 				Kind = "Ramp",
 				From = Vector3.new(-220, 2, -72),
 				To = Vector3.new(-220, 2, -60),
 				Width = 200,
-				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Material = "Limestone",
+				Color = SUNSET_STONE,
+				Variant = "coral_stone",
 			},
 			-- Bank corner between the island side and the bank ramp (Z -72..-60).
 			{
@@ -494,16 +514,30 @@ local Zones: { Zone } = {
 				Color = SAND_DRY,
 				Variant = "sand_dry",
 			},
-			-- Walk-out ramp from the pit behind the plots (sea floor -10) up to the tab edge
-			-- (4.252 / 3.885) over 30 studs: at most 25.4 degrees, no step.
+			-- Walk-out from the pit behind the plots up the whole platform edge at X -110 (Z -186 .. -161), in the
+			-- zone's stone (T68); mirror of the Mangrove Maze pair: a ramp up to the tab edge...
 			{
 				Kind = "Ramp",
 				From = Vector3.new(-80, -10, -179),
 				To = Vector3.new(-110, 2, -179),
 				Width = 14,
-				Material = "Sand",
-				Color = SAND_WET,
-				Variant = "sand_wet",
+				Material = "Limestone",
+				Color = SUNSET_STONE,
+				Variant = "coral_stone",
+			},
+			-- ...and a quad up to the hip patch's pit-side edge (3.885 at Z -172 -> 5.824 at Z -161), stopping at
+			-- the skirt. Corner order fixed (a rectangle: c2 - c1 == c3 - c4).
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(-80, -10, -172),
+					Vector3.new(-110, 2, -172),
+					Vector3.new(-110, 5.824, -161),
+					Vector3.new(-80, -10, -161),
+				},
+				Material = "Limestone",
+				Color = SUNSET_STONE,
+				Variant = "coral_stone",
 			},
 		},
 		Areas = {
