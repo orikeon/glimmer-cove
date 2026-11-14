@@ -314,7 +314,7 @@ function SpawnService.settle(node: Node)
 	settleOn(node, footprintRays(position.X, position.Z, ZoneUtil.nodeFootRadius(node.Kind)))
 end
 
--- Moves a node to a resting point from randomPoint (Lure dart). The ONLY other writer of a resting anchor's
+-- Moves a node to a resting point from randomPoint (Lure dart) or restPointFor (T84 Chime approach). The ONLY other writer of a resting anchor's
 -- Position besides spawnNode and settle, so every path records the same rest height.
 -- NOTE (T71): never Position = point followed by settle: settle would read the OLD RestY, treat the height
 -- difference between the old and the new spot as an intended offset and keep it (floating / buried darts).
@@ -499,6 +499,39 @@ function SpawnService.randomPoint(
 		end
 	end
 	return nil
+end
+
+-- Resting anchor centre for an existing node moved to X/Z (T84 Chime approach). Read-only: moves nothing.
+-- The same checkPoint as randomPoint (seabed / owner, footprint ring, decor, slope, footprintRest) with the node's
+-- area, zone, kind foot radius and half height; MinSpacing against the same set as randomPoint but WITHOUT this
+-- node; no player-distance rule. Nil when X/Z lies outside node.Area's rect or any rule fails.
+function SpawnService.restPointFor(node: Node, x: number, z: number): Vector3?
+	if not node.Alive or type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z then
+		return nil
+	end
+	local area = node.Area
+	if x < area.MinX or x > area.MaxX or z < area.MinZ or z > area.MaxZ then
+		return nil
+	end
+	local state = stateByArea[area]
+	local pool: { Node } = if area.Seabed == true then allNodes() elseif state then state.Nodes else {}
+	local others: { Node } = {}
+	for _, other in pool do
+		if other ~= node then
+			table.insert(others, other)
+		end
+	end
+	return checkPoint(
+		area,
+		node.Zone.Id,
+		x,
+		z,
+		ZoneUtil.nodeFootRadius(node.Kind),
+		ZoneUtil.nodeHalfHeight(node.Kind),
+		others,
+		{},
+		nil
+	)
 end
 
 local function spawnNode(state: AreaState)

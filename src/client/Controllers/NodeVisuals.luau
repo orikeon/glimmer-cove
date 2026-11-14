@@ -6,6 +6,7 @@
 -- T78: a freshly spawned shell drills up out of the sand (spin + rise) and a shell removed by the tide drills back
 -- down; both are per-frame CFrame writes from the same step(), over the small `emerging` / `sinking` sets only.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -58,6 +59,14 @@ local POP_COUNT: number = L.PopCount
 local BOB_RATE: number = L.BobRate
 local FACE_EPSILON: number = L.FaceEpsilon
 local BOB_PHASE_MAX: number = L.BobPhaseMax
+-- T84: charmed Lure Glims turn to the ringer and walk their short approach slower.
+local CHARM_TURN_SPEED: number = L.CharmTurnSpeed
+local CHARM_FOLLOW_SPEED: number = L.CharmFollowSpeed
+local CHARM_FACE_MIN: number = math.max(L.CharmFaceMinDistance, FACE_EPSILON)
+local CHARMED_ATTR = "Charmed"
+local CHARM_FROM_ATTR = "CharmFrom"
+local CHARM_BY_ATTR = "CharmBy"
+local ROOT_NAME = "HumanoidRootPart"
 local WHITE = Color3.new(1, 1, 1)
 local SHELL_KIND = "Shell"
 local GLIM_KIND = "Glim"
@@ -702,18 +711,64 @@ local function settle(e: Entry)
 	end
 end
 
+-- T84: where a charmed Glim looks: the ringer's root when that character is here, else where the Chime rang.
+local function charmTarget(anchor: BasePart): Vector3?
+	local by = anchor:GetAttribute(CHARM_BY_ATTR)
+	if type(by) == "number" and by ~= 0 then
+		local player = Players:GetPlayerByUserId(by)
+		local character = if player then player.Character else nil
+		local root = if character then character:FindFirstChild(ROOT_NAME) else nil
+		if root and root:IsA("BasePart") then
+			return root.Position
+		end
+	end
+	local from = anchor:GetAttribute(CHARM_FROM_ATTR)
+	return if typeof(from) == "Vector3" then from else nil
+end
+
+-- Turns the flat unit `facing` towards the flat direction to `target` by at most maxAngle radians (yaw slerp).
+local function turnTowards(facing: Vector3, from: Vector3, target: Vector3, maxAngle: number): Vector3
+	local dx, dz = target.X - from.X, target.Z - from.Z
+	local length = math.sqrt(dx * dx + dz * dz)
+	if length <= CHARM_FACE_MIN then
+		return facing
+	end
+	local tx, tz = dx / length, dz / length
+	local fx, fz = facing.X, facing.Z
+	-- Signed yaw from facing to target (CFrame.Angles(0, a, 0) convention: positive turns -Z towards -X).
+	local angle = math.atan2(fz * tx - fx * tz, fx * tx + fz * tz)
+	if math.abs(angle) <= maxAngle then
+		return Vector3.new(tx, 0, tz)
+	end
+	local a = if angle > 0 then maxAngle else -maxAngle
+	local c, s = math.cos(a), math.sin(a)
+	return Vector3.new(fx * c + fz * s, 0, -fx * s + fz * c)
+end
+
 local function step(dt: number)
 	local now = os.clock()
 	local alpha = 1 - math.exp(-V.FollowSpeed * dt)
+	local charmAlpha = 1 - math.exp(-CHARM_FOLLOW_SPEED * dt)
+	local maxTurn = CHARM_TURN_SPEED * dt
 	for e in active do
 		local anchor = e.anchor
 		local mover = e.mover
 		if mover then
+			local charmed = anchor:GetAttribute(CHARMED_ATTR) == true
 			if anchor.Parent then
-				local newPos = mover.pos:Lerp(anchor.Position, alpha)
+				-- Charm reactions only for Lure Glims (Bubbles never get Charmed, the Kind check keeps it that way).
+				local curious = charmed and anchor:GetAttribute("Kind") == GLIM_KIND
+				local newPos = mover.pos:Lerp(anchor.Position, if curious then charmAlpha else alpha)
 				local delta = newPos - mover.pos
 				local flat = Vector3.new(delta.X, 0, delta.Z)
-				if flat.Magnitude > FACE_EPSILON then
+				if flat.Magnitude <= FACE_EPSILON then
+					if curious then
+						local target = charmTarget(anchor)
+						if target then
+							mover.facing = turnTowards(mover.facing, newPos, target, maxTurn)
+						end
+					end
+				else
 					mover.facing = flat.Unit
 					-- Travelling across the ground (Lure dart): keep the visual above the surface under it.
 					-- Sampled only while moving in X/Z, so resting nodes cost nothing. Same height rule as the
@@ -732,7 +787,6 @@ local function step(dt: number)
 			if bubble then
 				bubble.CFrame = CFrame.new(p)
 			end
-			local charmed = anchor:GetAttribute("Charmed") == true
 			local charm = e.charm
 			if charm == nil and charmed then
 				local h = Instance.new("Highlight")

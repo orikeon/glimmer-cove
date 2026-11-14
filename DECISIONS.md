@@ -46,3 +46,8 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - Maxed shell scooping is unchanged: 0.436 s with Quick Hands 10, 0.218 s with Feather Net.
 - Supersedes GDD 3.4 Lure row "A fast enough hold time can also beat the 0.6 s" and GDD 4.5 "Quick Hands: hold time x0.93" for Lure nodes.
 - Alternative considered: keep Quick Hands everywhere and lower FleeDelay to 0.3 (rejected: halves the shy time for every player, new ones too, and any future hold or speed bonus breaks it again). Switch back by data only: add Bell = true to HoldBonusFamilies.
+
+## 2026-11-14: Chime makes kelp Glims curious
+- Every Lure Glim charmed by a Chime turns to face the player who rang (client visual, CharmTurnSpeed 8 rad/s, towards the ringer's root, else where the Chime rang) and steps up to 4 studs (Config.Lure.Approach.MaxStep) towards the ringer once per Chime, never ending closer than 6 studs (StopDistance) horizontally; no step under 1 stud (MinStep). The server tries the full step, then half of it, through the same spawn checks as a dart (own area, MinSpacing 8, footprint / slope / decor rules, T71/T72 rest height); if neither passes the Glim stays put. The step only ever shortens the distance to the ringer.
+- The flee rule after the charm is unchanged.
+- Extends GDD 3.7 (Chime charms nodes so they do not flee). Task T84.

@@ -17,6 +17,9 @@ local StatService = require(Services:WaitForChild("StatService"))
 local ACTION_TEXT = "Scoop"
 local ROOT_NAME = "HumanoidRootPart"
 local CHARMED_ATTR = "Charmed"
+-- T84: where the Chime rang (Vector3) and who rang it (UserId, 0 = unknown); the client faces the ringer.
+local CHARM_FROM_ATTR = "CharmFrom"
+local CHARM_BY_ATTR = "CharmBy"
 
 type LureState = {
 	CharmedUntil: number?,
@@ -155,6 +158,8 @@ function Lure.step(node: Node, _dt: number)
 		if now >= charmedUntil then
 			state.CharmedUntil = nil
 			node.Part:SetAttribute(CHARMED_ATTR, false)
+			node.Part:SetAttribute(CHARM_FROM_ATTR, nil)
+			node.Part:SetAttribute(CHARM_BY_ATTR, nil)
 		else
 			return
 		end
@@ -188,14 +193,50 @@ function Lure.step(node: Node, _dt: number)
 	state.NearSince = nil
 end
 
-function Lure.charm(node: Node, seconds: number)
+-- T84: one small capped step towards the ringer. Only ever shortens the horizontal distance to origin, never ends
+-- closer than Approach.StopDistance, at most Approach.MaxStep studs; tries step, then step / 2, each through
+-- SpawnService.restPointFor (every spawn rule, the node's area, MinSpacing without itself). The anchor moves only
+-- through SpawnService.moveTo.
+local function approach(node: Node, origin: Vector3)
+	local A = Config.Lure.Approach
+	if not A.Enabled then
+		return
+	end
+	local position = node.Part.Position
+	local flat = Vector3.new(origin.X - position.X, 0, origin.Z - position.Z)
+	local distance = flat.Magnitude
+	local step = math.min(A.MaxStep, distance - A.StopDistance)
+	if step ~= step or step < A.MinStep then
+		return
+	end
+	local direction = flat / distance
+	-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
+	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
+	for _, length in { step, step / 2 } do
+		local target = position + direction * length
+		local point: Vector3? = SpawnService.restPointFor(node, target.X, target.Z)
+		if point then
+			SpawnService.moveTo(node, point)
+			return
+		end
+	end
+end
+
+-- origin / userId (T84) are optional: the old two-argument call still only charms.
+function Lure.charm(node: Node, seconds: number, origin: Vector3?, userId: number?)
 	if type(seconds) ~= "number" or seconds ~= seconds or seconds <= 0 or not node.Alive then
 		return
 	end
 	local state = stateOf(node)
 	state.CharmedUntil = os.clock() + seconds
 	state.NearSince = nil
-	node.Part:SetAttribute(CHARMED_ATTR, true)
+	local part = node.Part
+	part:SetAttribute(CHARMED_ATTR, true)
+	if typeof(origin) == "Vector3" then
+		part:SetAttribute(CHARM_FROM_ATTR, origin)
+		part:SetAttribute(CHARM_BY_ATTR, if type(userId) == "number" then userId else 0)
+		approach(node, origin)
+	end
 end
 
 return Lure

@@ -817,8 +817,12 @@ local Config = {
 	-- PromptDistance: prompt MaxActivationDistance (studs).
 	-- HoldCheck (T83): the server ignores a Lure prompt trigger unless it was held for the player's hold time of the
 	-- node's family; Tolerance = seconds of slack for network jitter.
+	-- Approach (T84, Chime makes kelp Glims curious): each Chime charm steps the Glim towards the ringer once.
+	-- MaxStep: studs of the longest step; StopDistance: horizontal studs it never ends closer than to the ringer;
+	-- MinStep: studs below which no step is taken. Targets tried at step, then step / 2 (same spawn checks).
 	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9,
-		HoldCheck = { Enabled = true, Tolerance = 0.15 } },
+		HoldCheck = { Enabled = true, Tolerance = 0.15 },
+		Approach = { Enabled = true, MaxStep = 4, StopDistance = 6, MinStep = 1 } },
 	-- Rising Bubble nodes (GDD 3.4, Coral Terraces). RiseSpeed: studs/s; TopY: world Y where the bubble pops;
 	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
 	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1 },
@@ -916,6 +920,10 @@ local Config = {
 			PopCount = 10, BobRate = 2.5, FaceEpsilon = 0.005,
 			-- BobPhaseMax: upper bound of the random bob phase (radians) so nearby Glims don't bob in sync.
 			BobPhaseMax = 10,
+			-- T84 charmed Lure Glims: CharmTurnSpeed = radians/s a resting charmed Glim turns to face the ringer;
+			-- CharmFollowSpeed = exponential follow rate used instead of FollowSpeed while charmed (the approach reads
+			-- as a ~0.7 s walk); CharmFaceMinDistance = horizontal studs to the ringer below which it does not turn.
+			CharmTurnSpeed = 8, CharmFollowSpeed = 4, CharmFaceMinDistance = 0.5,
 		},
 		-- Catch/deliver reveal card (GDD 9, 12.5). UI units. Gap: above the bucket bar; LineFrac: name line share of
 		-- the inner height (the other two lines split the rest); FloatAbove: studs above the root for "+XP";

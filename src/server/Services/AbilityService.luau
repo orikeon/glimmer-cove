@@ -38,7 +38,7 @@ export type Numbers = {
 	Velocity: number?,
 }
 
-type LureModule = { charm: (node: any, seconds: number) -> () }
+type LureModule = { charm: (node: any, seconds: number, origin: Vector3?, userId: number?) -> () }
 
 local ROOT_NAME = "HumanoidRootPart"
 local RATE_KEY = "ability"
@@ -206,7 +206,8 @@ function AbilityService.resync(player: Player)
 	StateService.sync(player, STATE_KEY)
 end
 
-local function chime(root: BasePart, zoneId: string, radius: number, duration: number)
+-- T84: the ringer's root position and UserId go to Lure.charm, so charmed Glims face and step towards them.
+local function chime(player: Player, root: BasePart, zoneId: string, radius: number, duration: number)
 	local behaviour = lure
 	if not behaviour then
 		return
@@ -217,7 +218,7 @@ local function chime(root: BasePart, zoneId: string, radius: number, duration: n
 			continue
 		end
 		if (node.Part.Position - origin).Magnitude <= radius then
-			local ok, err = pcall(behaviour.charm, node, duration)
+			local ok, err = pcall(behaviour.charm, node, duration, origin, player.UserId)
 			if not ok then
 				warn(`[AbilityService] charm failed: {tostring(err)}`)
 			end
@@ -273,7 +274,7 @@ local function onUseAbility(player: Player, ...: any)
 	elseif nums.Id == CHIME then
 		local zone = ZoneUtil.zoneAt(position)
 		if zone and nums.Radius and nums.Duration then
-			chime(root, zone.Id, nums.Radius, nums.Duration)
+			chime(player, root, zone.Id, nums.Radius, nums.Duration)
 		end
 	end
 	-- Updraft: no server-side movement, the client sets its own velocity (GDD 3.7).
