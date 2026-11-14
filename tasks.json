@@ -1472,6 +1472,23 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: running NodeAudit in Studio at spring low / normal low / high in Mangrove Maze is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T73",
+      "title": "Keep carried-Glim follower bubbles above the ground under each follower",
+      "description": "Playtest after T72: at the seam where the Mangrove Maze floor meets the island's east sand apron (Ramp From (110,6,-116) To (120,2,-116), ~20 deg), a small Glim-in-a-bubble next to the player sits half inside the sand while a second one beside it is fine. Diagnosis (read-only, 2026-11-14): these are NOT catch nodes. They are the player's carried-Glim FOLLOWERS (client/Controllers/CoveVisuals.luau, Config.Visuals.Follower: BubbleDiameter 2.6, Lift 1.5, FollowerSpacing 3, FollowerScale 0.6), which is why SpawnService / NodeAudit / T70-T72 never touched them. Catch-node bubbles only exist in Coral Terraces and Sunset Reef (CatchType Bubble); Mangrove Maze is a Lure zone.\nCause: CoveVisuals.followY (line ~485) returns ONE height for the whole chain, the player's feet (root.Y - root.Size.Y/2 - HipHeight) + FL.Lift, and stepFollowers (~654-686) forces every follower's target to that Y (target = Vector3.new(target.X, y, target.Z)) and syncFollowers (~552) spawns them at it, wherever their own X/Z is. Each follower trails 3 studs behind the previous one. When the player stands on the lower Mangrove floor and a follower trails onto the higher sand apron, the ground under that follower is 0.4-1.5+ studs above the player's feet, while the bubble bottom is only Lift - radius = 0.2 above the feet, so it sinks. The one closer to the player or on lower ground is fine. The same rule explains the T71 report of 'a row of bubbles hanging in the air at ONE common height beside the ramp': followers of a player standing higher than the ground under them.\n\nFIX (client only, CoveVisuals.luau + Config):\nA) New local helper groundAt(x, z, fromY): one downward Workspace:Raycast from fromY + Config.Visuals.Follower.RayUp (new, 6) down by Config.Visuals.Follower.RayDepth (new, 40), RaycastParams Include = { Workspace:FindFirstChild(\"World\") } (the map folder Geometry.root builds; plots/coves live under it too), RespectCanCollide = true (skips kelp, client water, nodes, characters). If the folder is missing or nothing is hit (streaming), fall back to ZoneUtil.groundY(x, z) (require Shared.ZoneUtil). Reuse one RaycastParams; refresh FilterDescendantsInstances only when the folder instance changes.\nB) Per-follower height in stepFollowers: for each follower, compute its X/Z target as now, then its Y = ground + FL.Lift where ground = groundAt(target.X, target.Z, feetY). While the humanoid is not on the floor (Humanoid.FloorMaterial == Air, or state Swimming/Jumping/Freefall) use math.max(feetY + FL.Lift, ground + FL.Lift), so followers still rise with a swimming or jumping player but never go below their own ground. Same rule for the spawn point in syncFollowers. Lerp as today (FollowSpeed), so steps over a seam stay smooth.\nC) Cost: at most MaxFollowers (6) rays per local player per Heartbeat is fine; for OTHER players' followers raycast only every Config.Visuals.Follower.RayInterval (new, 0.1 s) per follower and reuse the last ground in between.\nD) Keep FL.Lift 1.5 (sphere radius 1.3 stays clear of slopes up to ~30 deg with a centre ray), and note this in the Config comment.\n\nDo not change SpawnService, NodeAudit, node placement (T71/T72), tide, tilt or follower counts/spacing.",
+      "files": [
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "followY no longer sets one shared Y for the chain: each follower's target Y is the ground under its own X/Z (downward ray on Workspace.World, fallback ZoneUtil.groundY) + Follower.Lift; spawn uses the same rule.",
+        "While the player is airborne or swimming, a follower's Y is max(player feet + Lift, own ground + Lift); it is never below its own ground + Lift.",
+        "Remote players' followers raycast at most once per Follower.RayInterval each; local player's at most once per follower per frame.",
+        "Public APIs stay compatible. The reviewer cannot see the world: walking along the Mangrove/island sand seam and the bank ramp with 6 carried Glims in Studio is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }
