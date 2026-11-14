@@ -746,16 +746,18 @@ local Config = {
 	-- Seabed areas (T69, Area.Seabed in Data/Zones): a point is used only on bare sea floor (no zone piece, no
 	-- island) at least SeabedMargin studs from any piece and from the boundary walls, and outside the
 	-- SeaFloorOpen rects named in SeabedExclude (the pit behind the plots); MinSpacing there holds across all areas.
-	-- Resting height (T70): a node's centre = highest ZoneUtil.groundY over its centre and the four corners of a
-	-- FootprintRadius square, + its half height (ZoneUtil.nodeHalfHeight) + LiftMargin. A random point whose
-	-- footprint rises more than MaxFootprintRise above its centre straddles a cliff/wall and is retried.
+	-- Resting height (T71, replaces the T70 footprint maximum): a node's centre = the surface under its own centre
+	-- (server: the surface ray below; client: ZoneUtil.groundY, which matches it) + its half height
+	-- (ZoneUtil.nodeHalfHeight) + LiftMargin (ZoneUtil.nodeRestY). A random point whose FootprintRadius square
+	-- rises more than MaxFootprintRise above its centre straddles a cliff/wall and is retried.
 	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
 	-- Surface ray (T71, replaces the T70 lift-only ray): one downward ray from RayStartHeight above ZoneUtil.groundY
 	-- through the whole map down to RayEndDepth under the sea floor's underside, onto the World folder only (CanCollide
 	-- parts; nodes, players and the client water are never in it). The node rests on the hit (up AND down); a
 	-- correction over RayWarnLift warns once per area, a ray that hits nothing warns once per area.
 	-- DecorTolerance: a spawn point whose ray hits non-map decor (rock, mesa) more than this above groundY is retried.
-	-- WorldWaitTimeout: seconds SpawnService waits for ZoneBuilder (pieces + decorators) before spawning anyway.
+	-- WorldWaitTimeout: wait chunk (seconds) for ZoneBuilder (pieces + decorators); SpawnService warns after each
+	-- chunk and keeps waiting, it never spawns before the world is built.
 	-- RestAttribute: anchor attribute holding the resting centre Y (a Bubble rises above it; NodeAudit reads it).
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,

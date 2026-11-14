@@ -1,8 +1,9 @@
 --!strict
 -- Scoop node behaviour (GDD 3.4, Shell Flats): a hidden shell caught with a hold prompt.
 -- The species is rolled by CatchService at catch time, so the node carries no SpeciesId.
--- Placement (T70): the anchor never moves after SpawnService.randomPoint rests it on ZoneUtil.groundY
--- (footprint sampled) and SpawnService.settle runs the ray check; the client draws the shell at its bottom.
+-- Placement (T71): Scoop never writes the anchor's Position. SpawnService.randomPoint rests it on the downward
+-- map ray under its centre (ZoneUtil.nodeRestY), SpawnService.settle re-checks it, and the client draws the
+-- shell at the anchor's bottom.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))

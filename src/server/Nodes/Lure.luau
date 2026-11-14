@@ -115,10 +115,10 @@ function Lure.step(node: Node, _dt: number)
 	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
 	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance, ZoneUtil.nodeHalfHeight(Lure.Kind))
 	if point then
-		-- randomPoint rests the Glim on ZoneUtil.groundY at the new X/Z (footprint sampled, T70); settle
-		-- then runs the same downward-ray correction as a fresh spawn.
-		part.Position = point
-		SpawnService.settle(node)
+		-- randomPoint already rests the Glim on the downward map ray at the new X/Z, the same height a fresh
+		-- spawn gets (T71). moveTo writes it together with the RestY attribute; the old Position + settle pair
+		-- kept the old spot's RestY and so carried the height difference over as an offset.
+		SpawnService.moveTo(node, point)
 	end
 	state.NearSince = nil
 end

@@ -65,7 +65,7 @@ type Mover = {
 	facing: Vector3,
 	phase: number,
 	-- half: ZoneUtil.nodeHalfHeight of the kind; while the visual travels in X/Z its Y never drops below
-	-- ZoneUtil.restY at its current X/Z (T70).
+	-- ZoneUtil.nodeRestY(groundY) at its current X/Z, the server's rest rule (T71).
 	half: number,
 }
 
@@ -168,10 +168,11 @@ type Built = { visual: Instance, mover: Mover?, shellParts: { BasePart }?, cente
 local function buildShell(anchor: BasePart): Built
 	local model = Instance.new("Model")
 	model.Name = "Shell"
-	-- Base = the anchor's bottom (server rests it on ZoneUtil.groundY with the footprint sampled, T70), never
-	-- below the client's own footprint sample of the same surface.
+	-- Base = the anchor's bottom (the server rests it LiftMargin above the downward map ray under its centre,
+	-- T71), never below ZoneUtil.groundY at the same X/Z, which that ray matches on every map piece. T70 used
+	-- the footprint maximum here, which lifted shells on ramps above the server's rest height.
 	local ap = anchor.Position
-	local surface = ZoneUtil.footprintY(ap.X, ap.Z) + Config.Spawn.LiftMargin
+	local surface = ZoneUtil.groundY(ap.X, ap.Z) + Config.Spawn.LiftMargin
 	local groundY = math.max(ap.Y - ZoneUtil.nodeHalfHeight(SHELL_KIND), surface)
 	local base = Vector3.new(ap.X, groundY, ap.Z)
 	local yaw = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
@@ -363,8 +364,9 @@ local function step(dt: number)
 				if flat.Magnitude > FACE_EPSILON then
 					mover.facing = flat.Unit
 					-- Travelling across the ground (Lure dart): keep the visual above the surface under it.
-					-- Sampled only while moving in X/Z, so resting nodes cost nothing.
-					local rest = ZoneUtil.restY(newPos.X, newPos.Z, mover.half)
+					-- Sampled only while moving in X/Z, so resting nodes cost nothing. Same height rule as the
+					-- server (surface under the centre, T71), not the footprint maximum that floated on ramps.
+					local rest = ZoneUtil.nodeRestY((ZoneUtil.groundY(newPos.X, newPos.Z)), mover.half)
 					if newPos.Y < rest then
 						newPos = Vector3.new(newPos.X, rest, newPos.Z)
 					end

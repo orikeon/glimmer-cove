@@ -7,7 +7,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local CatchService = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("CatchService"))
 
 local ROOT_NAME = "HumanoidRootPart"
@@ -30,9 +29,12 @@ Bubble.Visible = true
 function Bubble.create(node: Node)
 	local part = node.Part
 	local position = part.Position
-	-- The bubble's lowest point rests StartLift above the highest ground under its footprint (T70); the
-	-- surface is ZoneUtil.groundY at its own X/Z, never the zone's nominal Y.
-	local rest = ZoneUtil.restY(position.X, position.Z, ZoneUtil.nodeHalfHeight(Bubble.Kind))
+	-- The bubble starts StartLift above its rest height (T71): SpawnService records the rest (the downward map
+	-- ray under its centre, ZoneUtil.nodeRestY) in the RestY attribute before create and settle keeps this
+	-- offset. T70 recomputed the rest from the footprint maximum here (floating on ramps) and settle then
+	-- dropped the StartLift again.
+	local stored = part:GetAttribute(Config.Spawn.RestAttribute)
+	local rest = if type(stored) == "number" then stored else position.Y
 	part.Position = Vector3.new(position.X, rest + Config.Bubble.StartLift, position.Z)
 end
 

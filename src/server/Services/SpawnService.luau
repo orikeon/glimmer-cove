@@ -12,6 +12,7 @@ local ZonesData = require(Shared:WaitForChild("Data"):WaitForChild("Zones"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Roll = require(script.Parent.Parent:WaitForChild("Roll"))
 local Geometry = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Geometry"))
+local ZoneBuilder = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("ZoneBuilder"))
 
 type ZoneRow = ZonesData.Zone
 type AreaRow = ZonesData.Area
@@ -222,12 +223,20 @@ end
 
 -- Moves a node to a resting point from randomPoint (Lure dart). The ONLY other writer of a resting anchor's
 -- Position besides spawnNode and settle, so every path records the same rest height.
+-- NOTE (T71): never Position = point followed by settle: settle would read the OLD RestY, treat the height
+-- difference between the old and the new spot as an intended offset and keep it (floating / buried darts).
 function SpawnService.moveTo(node: Node, point: Vector3)
 	if not node.Alive then
 		return
 	end
 	node.Part.Position = point
 	setRest(node.Part, point.Y)
+end
+
+-- Resting anchor centre Y of a node (RestY attribute; the anchor Y when it has none). Bubbles rise above it.
+function SpawnService.restOf(node: Node): number
+	local rest = node.Part:GetAttribute(Config.Spawn.RestAttribute)
+	return if type(rest) == "number" then rest else node.Part.Position.Y
 end
 
 -- Removes a node without touching the area's respawn timer.
@@ -374,6 +383,9 @@ local function spawnNode(state: AreaState)
 	part.CanQuery = false
 	part.CastShadow = false
 	part.Position = point
+	-- Rest height recorded before create, so a behaviour that lifts the anchor (Bubble StartLift) keeps its
+	-- offset through settle instead of having it read as the rest height and dropped.
+	setRest(part, point.Y)
 	part:SetAttribute("Kind", behaviour.Kind)
 	part:SetAttribute("ZoneId", zone.Id)
 	part:SetAttribute("Tier", tier)
@@ -484,6 +496,29 @@ function SpawnService.nodesInZone(zoneId: string): { Node }
 	return out
 end
 
+-- Re-places every alive node on the built map (T71). start() no longer spawns before ZoneBuilder is built, so
+-- nothing calls this automatically; it is a public tool for anything that rebuilds or edits the map geometry
+-- at runtime (and for Studio debugging) to put existing nodes back on the current surface. A node a rock
+-- now covers is removed (its area respawns it on the next tick, respawn timer untouched); every other node is
+-- settled up or down onto the surface ray. Safe to call at any time.
+function SpawnService.resettleAll()
+	for _, node in allNodes() do
+		if not node.Alive then
+			continue
+		end
+		local position = node.Part.Position
+		local surface, hit = SpawnService.surfaceAt(position.X, position.Z)
+		if onDecor(position.X, position.Z, surface, hit) then
+			removeNode(node)
+			continue
+		end
+		local ok, err = pcall(SpawnService.settle, node)
+		if not ok then
+			warn(`[SpawnService] resettle failed: {tostring(err)}`)
+		end
+	end
+end
+
 function SpawnService.init() end
 
 function SpawnService.start()
@@ -491,6 +526,16 @@ function SpawnService.start()
 	getFolder()
 
 	task.spawn(function()
+		-- No node before the world exists (T71): WorldService.start runs the decorators in their own threads
+		-- and they yield on mesh loads, so the first tick used to place nodes before the collidable rocks /
+		-- mesas were built: nodes ended up inside them, and nothing ever re-placed them afterwards.
+		-- Never spawn before the build: keep waiting in WorldWaitTimeout-sized chunks, warning after each one,
+		-- so a slow/stuck build is visible in Output instead of nodes landing on the designed ground.
+		local waited = 0
+		while not ZoneBuilder.waitBuilt(Config.Spawn.WorldWaitTimeout) do
+			waited += Config.Spawn.WorldWaitTimeout
+			warn(`[SpawnService] world not built after {waited}s; still waiting before the first node spawn`)
+		end
 		while true do
 			local ok, err = pcall(tick)
 			if not ok then
