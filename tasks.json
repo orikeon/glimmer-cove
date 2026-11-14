@@ -1405,7 +1405,7 @@
         "Nodes sit on the real floor height and the total node count stays within the budget.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
