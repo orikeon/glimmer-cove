@@ -1149,6 +1149,25 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the screen: final visual confirmation on the real iPhone is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T57",
+      "title": "Fix phone HUD: narrow tide card, two-column drawer",
+      "description": "Fix on top of T56 (already applied: on the phone layout the tide card was scaled x2 in every dimension through Config.Hud.TideCardScalePhone and the side-tab buttons, drawer handle and Level/Home chips were made 20% larger through Config.Responsive.PhoneButtonScale). Read the T56 result in the code first (git log, Hud.luau, Responsive.luau, Panel.luau, Config) and keep the +20% buttons as they are.\n\n1) TIDE CARD: the card became too wide. The intent of T56 was that the TEXT is twice as large for readability, not the whole card. On the phone layout set the card WIDTH back to its original (pre-T56, x1) width and keep the text (Tide, Spring, Lighthouse labels) at x2. Height, bar height and padding stay as needed for the x2 text. Replace the single TideCardScalePhone with two Config numbers: Config.Hud.TideTextScalePhone = 2 (text) and Config.Hud.TideWidthScalePhone = 1 (width multiplier of the original width), and remove the old one if nothing else uses it. If a line does not fit at x2 in the original width, shorten the string format on phone (for example 'Low 2:47', 'Spring 8:17', 'Lighthouse 0/55') instead of shrinking the text; use truncation only as a safety net so nothing spills out. Desktop is unchanged.\n\n2) DRAWER IN TWO COLUMNS: in the pull-out drawer put the tab buttons in rows of TWO (UIGridLayout with 2 columns, Config.SideMenu.DrawerColumns = 2), inside the same vertical ScrollingFrame, in Config.Panel.SideOrder order row by row. The strip gets wider accordingly (keep the Config padding trail from the edge, handle and summary badge behaviour as they are) and must keep clear of the pill, goal card, tide card and the thumbstick zone; if the narrower tide card now leaves room, keep the handle under it, otherwise adjust the handle/strip position via Config.\n\nRe-run LayoutAudit / LayoutProbe on 896x414, 667x375 and 915x412 touch viewports and on 1280x720 and 1920x1080 desktop: no overlaps. Do not touch gameplay, sounds or desktop sizes.",
+      "files": [
+        "src/client/Controllers/Hud.luau",
+        "src/client/Lib/Responsive.luau",
+        "src/client/Lib/Panel.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "On the phone layout the tide card has its original width with text twice as large, nothing spilling out; desktop unchanged.",
+        "The drawer lists the tab buttons in rows of two inside the scrolling list; the +20% button sizes from T56 are kept.",
+        "LayoutAudit reports no overlaps for 896x414, 667x375, 915x412 touch and 1280x720, 1920x1080 desktop viewports; the drawer stays out of the thumbstick zone.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the screen: final visual confirmation on the real iPhone is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }
