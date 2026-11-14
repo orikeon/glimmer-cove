@@ -1322,7 +1322,7 @@
         "No rbxassetid:// is added; glass_sand is used only as a variant name through the existing Geometry.style / MaterialLib path, and src/shared/Materials.luau is not edited by hand",
         "Only src/shared/Data/Zones.luau and src/server/World/ZoneBuilder.luau change. Visual confirmation in Studio is a human step and must not block the review"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T66",
