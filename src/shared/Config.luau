@@ -642,14 +642,15 @@ local Config = {
 		-- WetColor when the tide level is above the surface; Sound (name, "" = silent) at SoundVolume within
 		-- SoundRadius, at most MaxSoundsPerSecond. LockPrompt: the client disables the node's prompt until PromptAt
 		-- of the progress. Clip: hide the shell while it is fully under the surface. Below graphics level MinQuality
-		-- there is no spin, ring or sound and Duration is scaled by LowQualityScale. Sink: a shell removed within
+		-- (Enum.SavedQualitySetting level 1..10 (UserGameSettings.SavedQualityLevel); Automatic counts as 1 on
+		-- touch-only devices, 10 otherwise) there is no spin, ring or sound and Duration is scaled by LowQualityScale. Sink: a shell removed within
 		-- SinkWindow of a tide group / Spring change drills back down over SinkDuration (SinkTurns turns).
 		ShellNodeEmerge = {
 			Enabled = true, Duration = 1.0, SpinTurns = 1.5, Depth = 2.4, Overshoot = 0.25, RiseFrac = 0.7, Window = 1.5,
 			JoinMax = 0.5, Radius = 90, MaxActive = 12, PromptAt = 0.6, LockPrompt = true, Clip = false,
 			BurstCount = 8, RingRadius = 1.8, RingTime = 0.35, SandColor = hex("#E8CFA0"), WetColor = hex("#BFEFFF"),
 			Sound = "", SoundVolume = 0.35, SoundRadius = 40, MaxSoundsPerSecond = 2,
-			MinQuality = 4, LowQualityScale = 0.6,
+			MinQuality = 2, LowQualityScale = 0.6,
 			Sink = true, SinkDuration = 0.5, SinkTurns = 0.75, SinkWindow = 3,
 		},
 	},
