@@ -380,7 +380,21 @@ local Config = {
 			MaxStep = 0.5, -- largest height difference (studs) a Humanoid may meet without a ramp
 			Grid = 2, -- studs between coverage grid points
 			GridOffset = 0.37, -- studs the coverage grid is offset from the sea floor's min corner
-			MaxLines = 40, -- cap of printed findings
+			MaxLines = 40, -- cap of printed findings (MapAudit and MapProbe each)
+			-- Ray probe over the BUILT world (server/Dev/MapProbe, T67), Studio only.
+			ProbeEnabled = true, -- run the ray probe at all
+			ProbeDelay = 3, -- seconds after Workspace.World exists before the probe starts
+			ProbeGrid = 4, -- studs between downward surface rays (grid starts at GridOffset)
+			RayTop = 60, -- Y every downward surface ray starts at
+			RayLength = 120, -- studs a downward surface ray travels
+			Tolerance = 0.3, -- studs a hit may differ from the designed height (also the min drop that gets void rays)
+			EdgeSkip = 0.5, -- a surface sample also passes when it matches the design this far away along +-X / +-Z
+			VoidStart = 1, -- studs outside an edge where a horizontal void ray starts
+			VoidDepth = 1, -- studs behind the edge plane within which a wall must be hit
+			VoidStep = 1, -- vertical spacing (studs) of the void rays under one edge sample
+			ZFightGap = 0.02, -- two faces closer than this (studs) with parallel normals count as z-fighting
+			ZFightDot = 0.999, -- minimum dot product of the two normals for z-fighting
+			YieldEvery = 2000, -- rays between task.wait() calls
 		},
 		Plaza = { MinX = -60, MaxX = 60, MinZ = -20, MaxZ = 50, Thickness = 0.4 },
 		WallHeight = 122,

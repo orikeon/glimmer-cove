@@ -137,7 +137,22 @@ local function edgeSpecs(p: Platform): { EdgeSpec }
 	}
 end
 
-local function walkEdge(p: Platform, e: EdgeSpec, out: { Finding })
+-- One sample of a platform edge (T67): Inner = the point Probe inside the edge at the platform's top
+-- (hIn), Outer = the point Probe outside it at the designed ground height there (hOut), Normal = the
+-- horizontal unit vector pointing out of the platform. Along = the coordinate along the edge.
+export type EdgeSample = {
+	Owner: string,
+	Piece: number,
+	Edge: string,
+	Along: number,
+	Inner: Vector3,
+	Outer: Vector3,
+	Normal: Vector3,
+}
+
+-- Appends the samples of one edge; points where the platform has no top (outside a non-rectangular
+-- footprint) are skipped.
+local function sampleEdge(p: Platform, e: EdgeSpec, out: { EdgeSample })
 	local audit = W.Audit
 	local probe, sample = audit.Probe, audit.Sample
 	local lo, hi = e.Lo + probe, e.Hi - probe
@@ -146,48 +161,80 @@ local function walkEdge(p: Platform, e: EdgeSpec, out: { Finding })
 	end
 	local inFixed = e.Fixed - e.Out * probe
 	local outFixed = e.Fixed + e.Out * probe
-	local current: Finding? = nil
+	local normal = if e.AlongX then Vector3.new(0, 0, e.Out) else Vector3.new(e.Out, 0, 0)
 	local steps = math.ceil((e.Hi - e.Lo) / sample)
 	for i = 0, steps do
 		local c = math.clamp(e.Lo + i * sample, lo, hi)
 		local inX, inZ = if e.AlongX then c else inFixed, if e.AlongX then inFixed else c
 		local outX, outZ = if e.AlongX then c else outFixed, if e.AlongX then outFixed else c
 		local hIn = p.Top(inX, inZ)
-		local kind: string?, other: string? = nil, nil
-		local drop = 0
 		if hIn then
-			local hOut, owner = ZoneUtil.groundY(outX, outZ)
-			drop = hIn - hOut
-			kind, other = classify(drop, owner, outX, outZ)
-		end
-		if kind then
-			if current and current.Kind == kind and current.Other == other then
-				current.To = c
-				current.Drop = math.max(current.Drop, drop)
-			else
-				current = {
-					Kind = kind,
-					Owner = p.Owner,
-					Piece = p.Piece,
-					Edge = e.Name,
-					From = c,
-					To = c,
-					Drop = drop,
-					Other = other,
-				}
-				table.insert(out, current :: Finding)
-			end
-		else
-			current = nil
+			local hOut = ZoneUtil.groundY(outX, outZ)
+			table.insert(out, {
+				Owner = p.Owner,
+				Piece = p.Piece,
+				Edge = e.Name,
+				Along = c,
+				Inner = Vector3.new(inX, hIn, inZ),
+				Outer = Vector3.new(outX, hOut, outZ),
+				Normal = normal,
+			})
 		end
 	end
 end
 
-function MapAudit.edges(): { Finding }
-	local out: { Finding } = {}
+-- Every edge sample of every platform, in platform / edge / along order. Pure: no Instances, no yields.
+function MapAudit.edgeSamples(): { EdgeSample }
+	local out: { EdgeSample } = {}
 	for _, p in platforms() do
 		for _, e in edgeSpecs(p) do
-			walkEdge(p, e, out)
+			sampleEdge(p, e, out)
+		end
+	end
+	return out
+end
+
+function MapAudit.edges(): { Finding }
+	local out: { Finding } = {}
+	-- Two samples of one edge are consecutive when no sample was skipped between them (spacing <= Sample).
+	local maxGap = W.Audit.Sample + W.SeamEpsilon
+	local current: Finding? = nil
+	local prev: EdgeSample? = nil
+	for _, s in MapAudit.edgeSamples() do
+		local last = prev
+		local sameRun = last ~= nil
+			and last.Owner == s.Owner
+			and last.Piece == s.Piece
+			and last.Edge == s.Edge
+			and s.Along - last.Along <= maxGap
+		if not sameRun then
+			current = nil
+		end
+		prev = s
+		local _, owner = ZoneUtil.groundY(s.Outer.X, s.Outer.Z)
+		local drop = s.Inner.Y - s.Outer.Y
+		local kind, other = classify(drop, owner, s.Outer.X, s.Outer.Z)
+		if kind then
+			local run = current
+			if run and run.Kind == kind and run.Other == other then
+				run.To = s.Along
+				run.Drop = math.max(run.Drop, drop)
+			else
+				local finding: Finding = {
+					Kind = kind,
+					Owner = s.Owner,
+					Piece = s.Piece,
+					Edge = s.Edge,
+					From = s.Along,
+					To = s.Along,
+					Drop = drop,
+					Other = other,
+				}
+				current = finding
+				table.insert(out, finding)
+			end
+		else
+			current = nil
 		end
 	end
 	return out
