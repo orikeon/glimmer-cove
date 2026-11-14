@@ -1304,7 +1304,7 @@
         "The maze and reef areas end at MaxZ -76; Rects, node counts, Params and all other rows are unchanged",
         "Only src/shared/Data/Zones.luau changes; no service, builder or node code is edited. Visual confirmation of the tide sweep and of the ramps in Studio is a human step and must not block the review"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T65",
