@@ -2,6 +2,7 @@
 -- HUD (GDD 9): pearl pill, tide card, bucket bar, XP bar, level chip, Home chip, settings gear (top-right, T54).
 -- The ScreenGui "HUD" is built in init (the loading screen waits for it); values are wired in start.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -30,6 +31,14 @@ local PHASE_TEXT: { [string]: string } = {
 	Falling = "Tide falling",
 }
 
+-- T57: short phase words for the phone tide card when the full line does not fit at x2 text.
+local PHASE_SHORT: { [string]: string } = {
+	Low = "Low",
+	Rising = "Rising",
+	High = "High",
+	Falling = "Falling",
+}
+
 type Bar = { back: Frame, fill: Frame }
 
 local Hud = {}
@@ -55,6 +64,8 @@ local springLabel: TextLabel
 local lighthouseLabel: TextLabel
 local lighthouseBar: Bar
 local lighthouseShown = false
+local cardTextSize = 0 -- T57: fixed phone text size of the card rows (UI units)
+local cardTexts: { [TextLabel]: { string } } = {} -- current formats per row, longest first
 
 -- Bottom stack
 local bucketBar: Bar
@@ -101,28 +112,56 @@ end
 
 -- Layout ------------------------------------------------------------------------------------
 
+-- T57: sets the first format (longest first) that fits the label's width at the fixed phone text size; on
+-- desktop always the first (full) one, as before. The last format is used even if it does not fit (the
+-- label truncates it).
+local function applyTideText(label: TextLabel, formats: { string })
+	cardTexts[label] = formats
+	local count = #formats
+	if count == 0 then
+		label.Text = ""
+		return
+	end
+	local chosen = formats[1]
+	if Responsive.isTouch() and count > 1 then
+		local width = label.Size.X.Offset
+		local bounds = Vector2.new(math.huge, math.huge)
+		for i, text in formats do
+			chosen = text
+			local ok, measured = pcall(TextService.GetTextSize, TextService, text, cardTextSize, label.Font, bounds)
+			if i == count or (ok and measured.X <= width) then
+				break
+			end
+		end
+	end
+	label.Text = chosen
+end
+
 local function layoutCard()
 	local size = Responsive.goalSize()
 	card.Position = Responsive.goalPosition()
 	card.Size = UDim2.fromOffset(size.X, size.Y)
 
-	-- T56: one factor (Config.Hud.TideCardScalePhone on the phone layout, 1 on desktop) scales the card size
-	-- (via goalSize), padding, bar height, row gap and corner; the TextScaled rows grow with their height.
-	local k = Responsive.tideCardScale()
-	local pad = G.Pad * k
+	-- T57: the text scale (Config.Hud.TideTextScalePhone on the phone layout, 1 on desktop) sets the row
+	-- heights and with them the card height (via goalSize), vertical padding, bar height, row gap and corner.
+	-- The width stays the original one (TideWidthScalePhone = 1) and the horizontal padding stays G.Pad, so
+	-- the larger text keeps as much of that width as possible.
+	local k = Responsive.tideTextScale()
+	local padY = G.Pad * k
+	local padX = G.Pad
 	local barH = H.TideBarHeight * k
 	local rowGap = H.TideRowGap * k
 	cardCorner.CornerRadius = UDim.new(0, Config.Ui.CornerRadius * k)
-	local inner = size.Y - 2 * pad
-	local width = size.X - 2 * pad
+	local inner = size.Y - 2 * padY
+	local width = math.max(0, size.X - 2 * padX)
 	local texts = if lighthouseShown then 3 else 2
 	local bars = if lighthouseShown then 2 else 1
 	local gaps = texts + bars - 1
 	local textH = math.max(0, (inner - bars * barH - gaps * rowGap) / texts)
 
-	local y = pad
+	local y = padY
 	local function place(obj: GuiObject, h: number)
-		obj.Position = UDim2.fromOffset(pad, y)
+		obj.Position = UDim2.fromOffset(padX, y)
 		obj.Size = UDim2.fromOffset(width, h)
 		y += h + rowGap
 	end
@@ -134,6 +173,22 @@ local function layoutCard()
 	if lighthouseShown then
 		place(lighthouseLabel, textH)
 		place(lighthouseBar.back, barH)
+	end
+
+	-- Phone: fixed text size = row height (x2 of the original rows), never shrunk; a line that does not fit
+	-- takes a shorter format (applyTideText) and AtEnd truncation is only the safety net. Desktop keeps the
+	-- original TextScaled rows.
+	local phone = Responsive.isTouch()
+	cardTextSize = math.floor(textH)
+	for _, label in { tideLabel, springLabel, lighthouseLabel } do
+		label.TextScaled = not phone
+		label.TextTruncate = if phone then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
+		if phone then
+			label.TextSize = cardTextSize
+		end
+	end
+	for label, formats in cardTexts do
+		applyTideText(label, formats)
 	end
 end
 
@@ -406,17 +461,22 @@ end
 local function refreshTide()
 	local now = WorldClock.now()
 	local tide = WorldClock.tide(now)
-	local text = `{PHASE_TEXT[tide.Phase] or tide.Phase} {Format.time(tide.EndsAt - now)}`
+	-- Formats longest first; desktop always shows the first, the phone the first that fits (applyTideText).
+	local left = Format.time(tide.EndsAt - now)
+	local base = `{PHASE_TEXT[tide.Phase] or tide.Phase} {left}`
+	local short = `{PHASE_SHORT[tide.Phase] or tide.Phase} {left}`
 	if WorldClock.isNight(now) then
-		text ..= " (night)"
+		applyTideText(tideLabel, { base .. " (night)", base, short })
+	else
+		applyTideText(tideLabel, { base, short })
 	end
-	tideLabel.Text = text
 	tideBar.fill.Size = UDim2.fromScale(math.clamp(tide.Progress, 0, 1), 1)
 
 	if WorldClock.springActive(now) then
-		springLabel.Text = "Spring Tide now!"
+		applyTideText(springLabel, { "Spring Tide now!", "Spring now!" })
 	else
-		springLabel.Text = `Spring Tide in {Format.time(tide.NextSpringAt - now)}`
+		local spring = Format.time(tide.NextSpringAt - now)
+		applyTideText(springLabel, { `Spring Tide in {spring}`, `Spring {spring}` })
 	end
 
 	local goal = Workspace:GetAttribute("LighthouseGoal")
@@ -428,7 +488,7 @@ local function refreshTide()
 	if show then
 		local g = goal :: number
 		local progress = num(Workspace:GetAttribute("LighthouseProgress"))
-		lighthouseLabel.Text = `Lighthouse {math.floor(progress)}/{math.floor(g)}`
+		applyTideText(lighthouseLabel, { `Lighthouse {math.floor(progress)}/{math.floor(g)}` })
 		lighthouseBar.fill.Size = UDim2.fromScale(fraction(progress, g), 1)
 	end
 end

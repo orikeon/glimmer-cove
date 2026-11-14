@@ -288,10 +288,15 @@ function Responsive.goalPosition(): UDim2
 	return Config.Goal.Position
 end
 
--- T56: tide card scale. Desktop 1. Phone: Config.Hud.TideCardScalePhone, lowered only as far as needed to
--- keep TideCardPillGap units between the card and the centred pill, never below TideCardScaleMinPhone.
--- Final factors on the probe sizes: 896x414 -> 2, 915x412 -> 2, 667x375 -> ~1.88.
-function Responsive.tideCardScale(): number
+-- T57: tide card TEXT scale. Desktop 1, phone Config.Hud.TideTextScalePhone. The card height, vertical
+-- padding, bar height, row gap and corner follow it; the width does not (see tideWidthScale).
+function Responsive.tideTextScale(): number
+	return if Responsive.isTouch() then HUD.TideTextScalePhone else 1
+end
+
+-- T57: tide card WIDTH multiplier of the original width. Desktop 1. Phone: Config.Hud.TideWidthScalePhone,
+-- capped so TideCardPillGap units stay free between the card and the centred pill.
+function Responsive.tideWidthScale(): number
 	if not Responsive.isTouch() then
 		return 1
 	end
@@ -299,12 +304,20 @@ function Responsive.tideCardScale(): number
 	local insets = Responsive.safeInsets()
 	local guiWidth = (vp.X - insets.left - insets.right) / Responsive.scale()
 	local room = guiWidth / 2 - Responsive.pillSize().X / 2 - HUD.TideCardPillGap - R.GoalXTouch
-	local fit = room / R.GoalSizeTouch.X
-	return math.clamp(fit, HUD.TideCardScaleMinPhone, HUD.TideCardScalePhone)
+	return math.min(HUD.TideWidthScalePhone, room / R.GoalSizeTouch.X)
+end
+
+-- Kept for compatibility (T56 API): the factor the tide card's text and vertical sizes use.
+function Responsive.tideCardScale(): number
+	return Responsive.tideTextScale()
 end
 
 function Responsive.goalSize(): Vector2
-	return if Responsive.isTouch() then R.GoalSizeTouch * Responsive.tideCardScale() else Config.Goal.Size
+	if Responsive.isTouch() then
+		local base = R.GoalSizeTouch
+		return Vector2.new(base.X * Responsive.tideWidthScale(), base.Y * Responsive.tideTextScale())
+	end
+	return Config.Goal.Size
 end
 
 function Responsive.sideRowTop(): number
@@ -333,7 +346,8 @@ function Responsive.leftColumnRight(): number
 end
 
 -- Top (UI units, in the side-menu gui) of the drawer handle on the touch layout: under the tide card
--- (follows the T56 card scale, so the handle/strip move down with the larger card).
+-- (follows the card height, which grows with the T57 text scale). The two-column strip is wider than the
+-- card, so the handle and strip stay below it.
 function Responsive.drawerTop(): number
 	return Responsive.goalPosition().Y.Offset + Responsive.goalSize().Y + R.Drawer.HandleGap
 end

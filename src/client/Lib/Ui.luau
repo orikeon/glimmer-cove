@@ -165,7 +165,8 @@ end
 -- Desktop: a vertical column of buttons centred on the left edge (unchanged).
 -- Touch/phone layout (Responsive.isTouch): a pull-out drawer. A small arrow handle sits on the left edge
 -- under the tide card; pressing it slides out a vertical strip (ScrollingFrame) holding every tab in
--- SideOrder. The strip stops above the thumbstick zone and scrolls when the tabs do not fit. Choosing a tab,
+-- SideOrder, in rows of Config.SideMenu.DrawerColumns (T57, UIGridLayout). The strip stops above the
+-- thumbstick zone and scrolls when the tabs do not fit. Choosing a tab,
 -- opening any panel or pressing the handle again closes it. The tab container is always
 -- PlayerGui.SideMenu.Buttons (Frame on desktop, ScrollingFrame on touch), so lookups by path keep working.
 
@@ -217,8 +218,16 @@ local function sideRowLeft(): number
 	return SIDE.X + Config.Ui.StrokeThickness + popOverhang
 end
 
+-- T57: the phone drawer lists the tabs in rows of SIDE.DrawerColumns (UIGridLayout).
+-- NOTE: the task lists Panel.luau, but the drawer is built here (see the T56 note above), so the grid lives here.
+local function drawerColumns(): number
+	return math.max(1, math.floor(SIDE.DrawerColumns))
+end
+
 local function stripWidth(): number
-	return (DRAWER.TrailPad * 2 + DRAWER.ButtonSize.X) * drawerScale() + Config.Panel.ScrollBarThickness
+	local cols = drawerColumns()
+	local inner = cols * DRAWER.ButtonSize.X + (cols - 1) * DRAWER.ButtonGap
+	return (DRAWER.TrailPad * 2 + inner) * drawerScale() + Config.Panel.ScrollBarThickness
 end
 
 local function sideCount(container: Instance): number
@@ -236,7 +245,18 @@ local function contentHeight(count: number): number
 	if count <= 0 then
 		return DRAWER.TrailPad * 2 * k
 	end
-	return (DRAWER.TrailPad * 2 + count * DRAWER.ButtonSize.Y + (count - 1) * DRAWER.ButtonGap) * k
+	local rows = math.ceil(count / drawerColumns())
+	return (DRAWER.TrailPad * 2 + rows * DRAWER.ButtonSize.Y + (rows - 1) * DRAWER.ButtonGap) * k
+end
+
+-- Phone grid cell = the scaled drawer button, gaps both ways = the scaled ButtonGap.
+local function styleGrid(grid: UIGridLayout)
+	local k = drawerScale()
+	local cell = DRAWER.ButtonSize * k
+	local gap = DRAWER.ButtonGap * k
+	grid.CellSize = UDim2.fromOffset(cell.X, cell.Y)
+	grid.CellPadding = UDim2.fromOffset(gap, gap)
+	grid.FillDirectionMaxCells = drawerColumns()
 end
 
 local function currentContainer(screen: ScreenGui): GuiObject?
@@ -246,9 +266,22 @@ end
 
 local function makeContainer(phone: boolean): GuiObject
 	local container: GuiObject
-	local layout = Instance.new("UIListLayout")
+	local layout: UIGridStyleLayout
+	if phone then
+		-- T57: rows of DrawerColumns, filled left to right then top to bottom in LayoutOrder (SideOrder).
+		local grid = Instance.new("UIGridLayout")
+		grid.FillDirection = Enum.FillDirection.Horizontal
+		grid.StartCorner = Enum.StartCorner.TopLeft
+		grid.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		grid.VerticalAlignment = Enum.VerticalAlignment.Top
+		styleGrid(grid)
+		layout = grid
+	else
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Vertical
+		layout = list
+	end
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.FillDirection = Enum.FillDirection.Vertical
 	if phone then
 		local strip = Instance.new("ScrollingFrame")
 		strip.BackgroundColor3 = Ui.colors.Panel
@@ -268,7 +301,6 @@ local function makeContainer(phone: boolean): GuiObject
 		padding.PaddingBottom = UDim.new(0, pad)
 		padding.PaddingRight = UDim.new(0, pad + Config.Panel.ScrollBarThickness)
 		padding.Parent = strip
-		layout.Padding = UDim.new(0, DRAWER.ButtonGap * k)
 		container = strip
 	else
 		local frame = Instance.new("Frame")
@@ -366,6 +398,10 @@ local function placeDrawer(screen: ScreenGui, container: GuiObject, animate: boo
 	container.Size = UDim2.fromOffset(width, height)
 	if container:IsA("ScrollingFrame") then
 		container.CanvasSize = UDim2.fromOffset(0, content)
+	end
+	local grid = container:FindFirstChildOfClass("UIGridLayout")
+	if grid then
+		styleGrid(grid)
 	end
 	handle.Size = UDim2.fromOffset(handleSize.X, handleSize.Y)
 	handle.TextSize = DRAWER.HandleTextSize * k

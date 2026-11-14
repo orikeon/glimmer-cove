@@ -63,11 +63,13 @@ local Config = {
 		XpBarHeight = 8, XpBarGap = 2, XpColor = hex("#7FD3FF"),
 		LevelChipSize = Vector2.new(72, 34), HomeChipSize = Vector2.new(84, 44), ChipGap = 8, ChipNarrowAbove = 48,
 		HomeTick = 0.2,
-		-- T56 phone tide card: everything in the card (size, padding, text, bar height, row gap, corner) is
-		-- multiplied by TideCardScalePhone on the touch/phone layout. If the card would reach the centred pill
-		-- (TideCardPillGap units of air kept), the factor drops to what fits, never below TideCardScaleMinPhone.
-		-- Final factors (Responsive.tideCardScale): 896x414 = 2, 915x412 = 2, 667x375 = ~1.88. Desktop = 1.
-		TideCardScalePhone = 2, TideCardScaleMinPhone = 1.6, TideCardPillGap = 8,
+		-- T57 phone tide card (replaces T56's single TideCardScalePhone): the TEXT rows (Tide, Spring,
+		-- Lighthouse) are TideTextScalePhone times taller, and the card height, vertical padding, bar height,
+		-- row gap and corner follow that factor; the card WIDTH is TideWidthScalePhone times the original
+		-- (Config.Responsive.GoalSizeTouch.X), capped so TideCardPillGap units stay free beside the centred pill.
+		-- Lines that do not fit at that size switch to a shorter format ('Low 2:47', 'Spring 8:17'); truncation
+		-- is only a safety net. Desktop = 1 / 1 (unchanged).
+		TideTextScalePhone = 2, TideWidthScalePhone = 1, TideCardPillGap = 8,
 	},
 
 	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },
@@ -77,6 +79,9 @@ local Config = {
 		TweenTime = 0.2, ClosedScale = 0.8, ShakeOffset = 6, ShakeStep = 0.04,
 		BadgeOffset = Vector2.new(-4, 4), BadgeZIndexBoost = 5,
 		Padding = 16, TitleHeight = 40, RowHeight = 36, RowGap = 6, RowsTop = 56, ActionHeight = 56, CloseButtonSize = 36,
+		-- T57: the phone pull-out drawer lists the tabs in rows of DrawerColumns (UIGridLayout, SideOrder order
+		-- row by row) inside its vertical ScrollingFrame; the strip widens to fit the columns.
+		DrawerColumns = 2,
 	},
 
 	-- Shared panel helper (client/Lib/Panel) and the panels built on it. Sizes in UI units.
