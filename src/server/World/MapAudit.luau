@@ -1,7 +1,8 @@
 --!strict
 -- Map audit (T61): a pure data check over Config.World and Config.Zones (through ZoneUtil). Lists every
 -- platform edge with an exposed side, overlapping platforms, uncovered sea floor, wrongly tilted slabs and
--- creased wide twisted ramps (T74), valleys between slabs of different tilt direction (T76).
+-- creased wide twisted ramps (T74), valleys between slabs of different tilt direction (T76), and the tide
+-- sweep (T77): peak waterline speed across every zone area and the tide curve band vs the slab extremes.
 -- Creates no Instances and never yields. Ridge rule (T76, Data/Zones header): every slab descends away from the
 -- Z -60 ridge, in the direction Config.World.SeawardByZone gives its zone (default "+Z").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 
 export type Finding = {
 	Kind: string,
@@ -43,6 +45,11 @@ local KIND_OVERLAP = "Overlap"
 local KIND_UNCOVERED = "Uncovered"
 local KIND_TILT = "Tilt"
 local KIND_CREASE = "Crease"
+local KIND_SWEEP = "sweep"
+local KIND_BAND = "band"
+local TIDE_OWNER = "tide"
+local EDGE_BAND_TOP = "BandTop"
+local EDGE_BAND_BOTTOM = "BandBottom"
 local RAMP = "Ramp"
 local EDGE_X = "X"
 local EDGE_FACET = "facet"
@@ -341,15 +348,22 @@ local function slabRefs(): { SlabRef }
 	return list
 end
 
--- Highest point of a slab's tilted top (a plane, so the maximum is at a corner).
-local function highestTop(s: SlabRef): number
-	local best = -math.huge
+-- Lowest and highest point of a slab's tilted top (a plane, so both are at corners).
+local function topRange(s: SlabRef): (number, number)
+	local low, high = math.huge, -math.huge
 	for _, x in { s.MinX, s.MaxX } do
 		for _, z in { s.MinZ, s.MaxZ } do
-			best = math.max(best, ZoneUtil.slabTop(s.Data, x, z))
+			local y = ZoneUtil.slabTop(s.Data, x, z)
+			low, high = math.min(low, y), math.max(high, y)
 		end
 	end
-	return best
+	return low, high
+end
+
+-- Highest point of a slab's tilted top.
+local function highestTop(s: SlabRef): number
+	local _, high = topRange(s)
+	return high
 end
 
 -- The edge segment two footprints share (touching within SeamEpsilon, overlapping by more than SeamEpsilon
@@ -479,9 +493,194 @@ function MapAudit.creases(): { Finding }
 	return out
 end
 
+-- Tide sweep (T77) ------------------------------------------------------------------------------
+
+-- One tide phase the sweep measures: a name, the explicit `now` it starts at, its length and whether it is
+-- a Spring phase (falling into / rising out of a Spring low).
+type SweepPhase = { Name: string, Start: number, Dur: number, Spring: boolean }
+
+-- Crossing time (s) and peak waterline speed (studs/s) of one zone area in one phase.
+export type SweepStat = {
+	Owner: string,
+	Piece: number,
+	Area: string,
+	Phase: string,
+	Crossing: number,
+	Peak: number,
+	Limit: number,
+}
+
+local function isSpring(cycle: number): boolean
+	return WorldClock.tide(cycle * Config.Tide.Cycle).Spring
+end
+
+-- First cycle >= 1 whose Rising starts from (or whose Falling ends in) a Spring low exactly when `spring`.
+local function pickCycle(spring: boolean, falling: boolean): number
+	for cycle = 1, Config.Tide.SpringEvery + 1 do
+		local low = if falling then isSpring(cycle + 1) else isSpring(cycle)
+		if low == spring then
+			return cycle
+		end
+	end
+	return 1
+end
+
+-- The four measured phases, built from Config.Tide (explicit `now` values for WorldClock.tide).
+local function sweepPhases(): { SweepPhase }
+	local T = Config.Tide
+	local riseAt = T.LowDur
+	local fallAt = T.LowDur + T.RiseDur + T.HighDur
+	local function at(cycle: number, offset: number): number
+		return cycle * T.Cycle + offset
+	end
+	return {
+		{ Name = "Falling", Start = at(pickCycle(false, true), fallAt), Dur = T.FallDur, Spring = false },
+		{ Name = "Rising", Start = at(pickCycle(false, false), riseAt), Dur = T.RiseDur, Spring = false },
+		{ Name = "SpringFalling", Start = at(pickCycle(true, true), fallAt), Dur = T.FallDur, Spring = true },
+		{ Name = "SpringRising", Start = at(pickCycle(true, false), riseAt), Dur = T.RiseDur, Spring = true },
+	}
+end
+
+-- Water level of every sample of a phase (TideStep apart, last one at the phase end).
+local function phaseLevels(p: SweepPhase): { number }
+	local step = W.Audit.TideStep
+	local count = math.max(1, math.ceil(p.Dur / step))
+	local levels: { number } = table.create(count + 1)
+	for i = 0, count do
+		levels[i + 1] = WorldClock.tide(p.Start + math.min(i * step, p.Dur)).Level
+	end
+	return levels
+end
+
+-- Surface heights along the line X = area mid, Z MinZ..MaxZ in Sample steps.
+local function areaLine(area: ZoneUtil.AreaRow): { number }
+	local sample = W.Audit.Sample
+	local x = (area.MinX + area.MaxX) / 2
+	local steps = math.floor((area.MaxZ - area.MinZ) / sample)
+	local ys: { number } = table.create(steps + 1)
+	for i = 0, steps do
+		ys[i + 1] = (ZoneUtil.groundY(x, math.min(area.MinZ + i * sample, area.MaxZ)))
+	end
+	return ys
+end
+
+local function dryLength(line: { number }, level: number): number
+	local n = 0
+	for _, y in line do
+		if y > level then
+			n += 1
+		end
+	end
+	return n * W.Audit.Sample
+end
+
+-- Per zone / non-Seabed area / phase: crossing time (first change of the dry length until its final value)
+-- and peak waterline speed |dry(t + TideWindow) - dry(t)| / TideWindow. Pure: WorldClock.tide with explicit
+-- `now` values and ZoneUtil.groundY only.
+function MapAudit.sweepStats(): { SweepStat }
+	local audit = W.Audit
+	local step, window = audit.TideStep, audit.TideWindow
+	local lag = math.max(1, math.round(window / step))
+	local phases = sweepPhases()
+	local levels: { { number } } = {}
+	for i, p in phases do
+		levels[i] = phaseLevels(p)
+	end
+	local out: { SweepStat } = {}
+	for _, zone in Config.Zones do
+		for index, area in zone.Areas do
+			if area.Seabed then
+				continue
+			end
+			local line = areaLine(area)
+			for i, p in phases do
+				local dry: { number } = {}
+				for k, level in levels[i] do
+					dry[k] = dryLength(line, level)
+				end
+				local n = #dry
+				local first, final = dry[1], dry[n]
+				local startAt: number? = nil
+				local endAt = 0
+				for k = 1, n do
+					if startAt == nil and dry[k] ~= first then
+						startAt = (k - 1) * step
+					end
+					if dry[k] ~= final then
+						endAt = k * step
+					end
+				end
+				local crossing = if startAt then math.max(0, math.min(endAt, p.Dur) - startAt) else 0
+				local peak = 0
+				for k = 1, n - lag do
+					peak = math.max(peak, math.abs(dry[k + lag] - dry[k]) / (lag * step))
+				end
+				table.insert(out, {
+					Owner = zone.Id,
+					Piece = index,
+					Area = area.Id,
+					Phase = p.Name,
+					Crossing = crossing,
+					Peak = peak,
+					Limit = if p.Spring then audit.TideSpringMaxSpeed else audit.TideMaxSpeed,
+				})
+			end
+		end
+	end
+	return out
+end
+
+-- A 'band' finding when a configured band edge is more than Audit.Tolerance from the measured slab extreme.
+local function bandCheck(out: { Finding }, edge: string, configured: number, measured: number)
+	local diff = math.abs(configured - measured)
+	if diff > W.Audit.Tolerance then
+		table.insert(out, {
+			Kind = KIND_BAND,
+			Owner = TIDE_OWNER,
+			Piece = 0,
+			Edge = edge,
+			From = configured,
+			To = measured,
+			Drop = diff,
+		})
+	end
+end
+
+-- Tide sweep check (T77): a 'sweep' finding per zone area / phase whose peak waterline speed exceeds the
+-- limit (From = crossing seconds, To = peak speed, Drop = limit), and a 'band' finding when
+-- Config.Tide.Curve.BandTop / BandBottom drift more than Audit.Tolerance from the highest / lowest slab top.
+function MapAudit.sweep(): { Finding }
+	local out: { Finding } = {}
+	for _, s in MapAudit.sweepStats() do
+		if s.Peak > s.Limit then
+			table.insert(out, {
+				Kind = KIND_SWEEP,
+				Owner = s.Owner,
+				Piece = s.Piece,
+				Edge = s.Phase,
+				From = s.Crossing,
+				To = s.Peak,
+				Drop = s.Limit,
+				Other = s.Area,
+			})
+		end
+	end
+	local low, high = math.huge, -math.huge
+	for _, s in slabRefs() do
+		local a, b = topRange(s)
+		low, high = math.min(low, a), math.max(high, b)
+	end
+	local curve = Config.Tide.Curve
+	bandCheck(out, EDGE_BAND_TOP, curve.BandTop, high)
+	bandCheck(out, EDGE_BAND_BOTTOM, curve.BandBottom, low)
+	return out
+end
+
 function MapAudit.run(): { Finding }
 	local all: { Finding } = {}
-	for _, part in { MapAudit.edges(), MapAudit.overlaps(), MapAudit.coverage(), MapAudit.tilt(), MapAudit.creases() } do
+	for _, part in
+		{ MapAudit.edges(), MapAudit.overlaps(), MapAudit.coverage(), MapAudit.tilt(), MapAudit.creases(), MapAudit.sweep() }
+	do
 		table.move(part, 1, #part, #all + 1, all)
 	end
 	return all
@@ -510,6 +709,22 @@ function MapAudit.report(): number
 	local n = #findings
 	for i = 1, math.min(n, W.Audit.MaxLines) do
 		warn(describe(findings[i]))
+	end
+	-- Tide sweep summary (T77): one line per zone / area / phase, outside the MaxLines findings cap.
+	for _, s in MapAudit.sweepStats() do
+		print(
+			string.format(
+				"%s tide %s#%d %s %s: crossing %.1f s, peak %.1f studs/s (limit %.1f)",
+				LOG_PREFIX,
+				s.Owner,
+				s.Piece,
+				s.Area,
+				s.Phase,
+				s.Crossing,
+				s.Peak,
+				s.Limit
+			)
+		)
 	end
 	if n > 0 then
 		warn(`{LOG_PREFIX} {n} findings`)

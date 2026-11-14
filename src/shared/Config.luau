@@ -407,6 +407,13 @@ local Config = {
 			GridOffset = 0.37, -- studs the coverage grid is offset from the sea floor's min corner
 			MaxLines = 40, -- cap of printed findings (MapAudit and MapProbe each)
 			CreaseMinWidth = 20, -- Ramps at least this wide (studs) must be smooth (MapAudit.creases, T74)
+			-- Tide sweep (MapAudit.sweep, T77): seconds between level samples of one phase, seconds of the window
+			-- the waterline speed is measured over, and the largest allowed peak waterline speed (studs/s) across
+			-- a zone area for normal and Spring phases (WalkSpeed is 16).
+			TideStep = 0.5,
+			TideWindow = 2,
+			TideMaxSpeed = 15,
+			TideSpringMaxSpeed = 17,
 			-- Ray probe over the BUILT world (server/Dev/MapProbe, T67), Studio only.
 			ProbeEnabled = true, -- run the ray probe at all
 			ProbeDelay = 3, -- seconds after Workspace.World exists before the probe starts
@@ -631,6 +638,13 @@ local Config = {
 	Tide = {
 		Cycle = 600, LowDur = 270, RiseDur = 30, HighDur = 270, FallDur = 30, SpringEvery = 3,
 		LevelHigh = 4.5, LevelLow = -6, LevelSpring = -12, WarnTide = 30, WarnSpring = 120,
+		-- Band-weighted eased tide curve (T77, WorldClock.tideLevel). Inside the plateau band BandBottom..BandTop
+		-- (Y, union of all zone slab tops, checked by MapAudit.sweep) every stud of level takes weight 1, more than
+		-- Blend studs outside it OutsideWeight (linear in between), so the level spends about 1 / OutsideWeight
+		-- more time per stud on the plateaus and rushes over ramp tops and seabed depth. Phase timing is unchanged.
+		-- EaseFrac: fraction of a phase spent accelerating (and decelerating) in the trapezoid ease; 0 = linear.
+		-- Samples: height steps of the memoised cumulative-weight table per (from, to) level pair.
+		Curve = { BandTop = 4.25, BandBottom = -5.3, OutsideWeight = 0.2, Blend = 0.3, EaseFrac = 0.08, Samples = 256 },
 	},
 	Day = { Cycle = 2400, DayDur = 1680, ClockStart = 6, ClockEnd = 18 },
 	-- Seasons (GDD 6.4). RolloverInterval: seconds between season rollover checks for every loaded player.
