@@ -1428,6 +1428,30 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio on slopes and on ramps is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T71",
+      "title": "Diagnose and fix Mangrove Maze nodes floating or buried on slopes",
+      "description": "T70 was committed but did not fix it. Playtest at full low tide in Mangrove Maze: (a) a row of node bubbles hangs in the air at ONE common height beside the ramp/wall, with the ground far below them; (b) on the slope nearby one bubble is half buried and another is completely under the surface. No warning from the T70 raycast correction appeared in Output. So either the correction never runs, runs before the geometry exists (ray hits nothing and exits silently), samples a different surface than what the player walks on, or the nodes are not placed by the code T70 changed.\n\nFirst DIAGNOSE with a Studio dev script (src/server/Dev/NodeAudit.server.luau, runs only when workspace attribute NodeAudit is true or Config.Dev flag set, default off): for every live node of every area print area id, node id, anchor position, ZoneUtil.groundY(x, z) at that X/Z, and the Y of a downward Raycast against the real map geometry (only the map folder from Geometry.root, ignore nodes/players/water) at that X/Z; print the deltas and flag |anchor-bottom - rayY| > 0.2. Also print which piece (Slab, Ramp, Quad) groundY used. Run it mentally against Mangrove Maze (zone 'maze', MinX 128..312, MinZ -178..-68, south-descending plane, the bank ramp at Z -72..-60, walk-out ramps behind the plots).\n\nThen FIX the real cause(s), likely candidates: (1) nodes placed before ZoneBuilder finished building (wait for the builder's done signal/attribute before the first spawn and re-place existing nodes after); (2) groundY returns the wrong piece where a ramp or the bank ramp overlaps the zone slab (it takes the highest top; the walked surface may be the lower one, or vice versa): make the helper return the surface the player can actually stand on, consistent with the raycast; (3) the raycast correction only looks UP/limited range or exits when it hits nothing: it must cast from well above the node (Config.Spawn.RayStartHeight) downwards through the full range, correct the node in both directions (up AND down), and warn when it hits nothing; (4) a second code path that places or moves nodes (respawn, re-roll after catch, tide change re-position, Lure/Bubble movers, client NodeVisuals) that still uses the old height; grep every writer of a node's anchor Position/CFrame. (5) tide-driven repositioning at low tide that keeps the nodes at the previous Y while the zone is exposed.\n\nAfter the fix, the audit must show max |delta| < 0.2 studs for all nodes in all zones, at spring low, normal low and high tide, including on ramps and the bank ramp. Write the audit result summary (counts per zone, worst delta) to Output once at start of the audit run. Keep the T70 behaviour that is already correct.",
+      "files": [
+        "src/server/Dev/NodeAudit.server.luau",
+        "src/server/Services/SpawnService.luau",
+        "src/server/Nodes/Bubble.luau",
+        "src/server/Nodes/Lure.luau",
+        "src/server/Nodes/Scoop.luau",
+        "src/shared/ZoneUtil.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "NodeAudit dev script exists, is off by default, and lists per node the anchor, groundY, raycast Y and delta; the raycast correction warns when it hits nothing.",
+        "Nodes are placed only after the world geometry exists; every path that writes a node position uses the same corrected height.",
+        "The groundY helper and the downward raycast agree on ramps, the bank ramp and slabs (the code comments say which surface is used and why).",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the world: running NodeAudit in Studio and checking Mangrove Maze at low tide is a human step and must not block the review."
+      ],
+      "status": "done"
     }
   ]
 }
