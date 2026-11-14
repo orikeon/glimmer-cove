@@ -1671,7 +1671,7 @@
         "Every touched file starts with --!strict; task.* only.",
         "Studio (manual, report in the PR): a test profile at level 10 with XP to reach 11 -> LevelUp banner shows 'Dash: +1 charge', the Dash button shows 2 pips (both full), two Dashes in a row work, the third waits; a profile set to level 21 shows 3 pips for each ability. The reviewer cannot see the screen: the visual check is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
