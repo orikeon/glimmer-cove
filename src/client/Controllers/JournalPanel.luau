@@ -19,7 +19,7 @@ local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
 local Responsive = require(Lib:WaitForChild("Responsive"))
-local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+local GlimIcon = require(Lib:WaitForChild("GlimIcon"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -46,7 +46,6 @@ type Cell = {
 	count: TextLabel,
 	known: boolean?,
 	viewport: ViewportFrame?,
-	building: boolean,
 }
 
 type Section = { zone: typeof(Config.Zones[1]), title: TextLabel }
@@ -183,35 +182,13 @@ local function updateDetail()
 end
 
 local function buildViewport(cell: Cell)
-	if cell.viewport ~= nil or cell.building then
+	if cell.viewport ~= nil then
 		return
 	end
-	cell.building = true
-	task.spawn(function()
-		local viewport = Instance.new("ViewportFrame")
-		viewport.Name = "Viewport"
-		viewport.BackgroundTransparency = 1
-		viewport.BorderSizePixel = 0
-		viewport.Size = UDim2.fromScale(1, 1)
-
-		local model = GlimBuilder.build(cell.id, NORMAL, P.JournalGlimScale)
-		local center = model:GetBoundingBox().Position
-		local yaw = math.rad(P.JournalCamYaw)
-		local pitch = math.rad(P.JournalCamPitch)
-		local d = P.JournalCamDistance
-		-- Front is -Z; yaw swings the camera towards +X (front-right), pitch lifts it.
-		local offset = Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)) * d
-		local camera = Instance.new("Camera")
-		camera.CFrame = CFrame.lookAt(center + offset, center)
-		camera.Parent = viewport
-		viewport.CurrentCamera = camera
-		model.Parent = viewport
-
-		cell.viewport = viewport
-		cell.building = false
-		viewport.Visible = cell.known == true
-		viewport.Parent = cell.icon
-	end)
+	-- The model is filled in asynchronously by GlimIcon; the empty viewport is transparent meanwhile.
+	local viewport = GlimIcon.create(cell.id, NORMAL, cell.icon, GlimIcon.JournalView)
+	viewport.Visible = cell.known == true
+	cell.viewport = viewport
 end
 
 local function setKnown(cell: Cell, known: boolean)
@@ -331,7 +308,6 @@ local function buildCell(grid: Frame, sp: GlimInfo.SpeciesRow, order: number): C
 		count = count,
 		known = nil,
 		viewport = nil,
-		building = false,
 	}
 	button.Activated:Connect(function()
 		selectSpecies(sp.Id)

@@ -13,6 +13,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
+local GlimIcon = require(Lib:WaitForChild("GlimIcon"))
 local Responsive = require(Lib:WaitForChild("Responsive"))
 local Sound = require(Lib:WaitForChild("Sound"))
 local Ui = require(Lib:WaitForChild("Ui"))
@@ -33,6 +34,13 @@ local MAX_BOND = #Config.Glims.Bond.Thresholds
 local RARE_ORDER = Config.Glims.Rarity.Rare.Order
 local FLOAT_ABOVE: number = C.FloatAbove
 local LEVEL_BANNER_TIME: number = C.LevelBannerTime
+local ICON_VIEW: GlimIcon.View = {
+	Scale = C.IconGlimScale,
+	Yaw = C.IconYaw,
+	Pitch = C.IconPitch,
+	Distance = C.IconDistance,
+}
+local NORMAL = "normal"
 
 local J = Config.Juice
 local PLOT_TAG = "CovePlot"
@@ -52,6 +60,7 @@ local icon: Frame
 local line1: TextLabel
 local line2: TextLabel
 local line3: TextLabel
+local iconViewport: ViewportFrame? = nil
 local cardGen = 0
 local started = false
 
@@ -143,10 +152,29 @@ local function buildGlow()
 	glowStroke = s
 end
 
-local function showCard(color: Color3, title: string, detail: string, reward: string, duration: number)
+local function clearIcon()
+	local viewport = iconViewport
+	iconViewport = nil
+	if viewport then
+		viewport:Destroy()
+	end
+end
+
+-- NOTE: the "catch toast" is this reveal card (raised here on CatchResult), not Toasts.show: no generic
+-- toast is sent for a catch, so the Glim picture goes into the card's existing icon slot.
+-- `glim` = species/variant ids to draw in the icon slot (catches); nil keeps the plain colour square (deliveries).
+local function showCard(color: Color3, title: string, detail: string, reward: string, duration: number,
+	glim: { species: string, variant: string }?)
 	cardGen += 1
 	local gen = cardGen
-	icon.BackgroundColor3 = color
+	clearIcon()
+	if glim then
+		icon.BackgroundColor3 = C.IconBg
+		-- GlimIcon builds the model in its own thread, so the card appears without waiting for it.
+		iconViewport = GlimIcon.create(glim.species, glim.variant, icon, ICON_VIEW)
+	else
+		icon.BackgroundColor3 = color
+	end
 	stroke.Color = color
 	line1.Text = title
 	line1.TextColor3 = color
@@ -157,6 +185,7 @@ local function showCard(color: Color3, title: string, detail: string, reward: st
 	task.delay(duration, function()
 		if cardGen == gen then
 			card.Visible = false
+			clearIcon()
 		end
 	end)
 end
@@ -253,8 +282,16 @@ local function onCatch(payload: any)
 	local rare = rarity ~= nil and rarity.Order >= RARE_ORDER
 
 	local detail = if isNew then `{rarityName} NEW!` else `{rarityName} Bond {bond}/{MAX_BOND}`
-	local name = GlimInfo.displayName(GlimInfo.key(speciesId, if variantId ~= "" then variantId else "normal"))
-	showCard(color, name, detail, `+{Format.number(xp)} XP`, if rare then V.CardTimeRare else V.CardTime)
+	local variant = if variantId ~= "" then variantId else NORMAL
+	local name = GlimInfo.displayName(GlimInfo.key(speciesId, variant))
+	showCard(
+		color,
+		name,
+		detail,
+		`+{Format.number(xp)} XP`,
+		if rare then V.CardTimeRare else V.CardTime,
+		{ species = speciesId, variant = variant }
+	)
 
 	Sound.play("catch_pop")
 	if isNew or rare then

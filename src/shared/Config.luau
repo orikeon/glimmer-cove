@@ -681,6 +681,11 @@ local Config = {
 		Card = {
 			DisplayOrder = 8, Size = Vector2.new(300, 84), Gap = 28, Pad = 8, LineFrac = 0.4,
 			FloatAbove = 4, LevelBannerTime = 5,
+			-- Catch card Glim picture (client/Lib/GlimIcon): the icon square is Size.Y - 2 * Pad on a side, close to
+			-- the Journal icon height, so it uses the same framing. IconYaw/IconPitch in degrees, IconDistance in studs,
+			-- IconGlimScale = model scale; IconBg = icon square colour behind the picture (catches only).
+			IconGlimScale = 1, IconYaw = 35, IconPitch = 15, IconDistance = 7,
+			IconBg = Color3.fromHex("#0B1622"),
 		},
 		-- Cove plot visuals (client/Controllers/CoveVisuals, GDD 3.6, 8). ChildWait: seconds to wait for Pool/Clam;
 		-- Slots: resident spots on the circle (Config.Cove.ResidentRadius), SlotAngle degrees apart; Lift: studs above
