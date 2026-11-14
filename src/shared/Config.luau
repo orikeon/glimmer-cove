@@ -797,7 +797,11 @@ local Config = {
 		Epsilon = 0.001, -- tolerance for the charges >= 1 check (server/client clock jitter)
 		MinCooldown = 0.1, -- seconds; lower clamp of the effective cooldown used for recharge (no divide by ~0)
 		SyncPrecision = 1000, -- Charges sent to the client are floored to 1 / SyncPrecision of a charge
-		Levels = { Net = {}, Bell = {}, Wand = {} } :: { [string]: { number } }, -- player levels that each add +1 max charge (filled by T81)
+		-- Player levels that each add +1 max charge (T81). Each entry must be above the family's unlock level and
+		-- Base + #Levels[family] <= Max (AbilityService.init warns otherwise). On reaching one of these levels the
+		-- family also gains +1 stored charge at once; the matching LevelUnlocks line announces it.
+		Levels = { Net = { 11, 18 }, Bell = { 15, 19 }, Wand = { 17, 21 } } :: { [string]: { number } },
+		LevelGrant = 1, -- stored charges granted at once on reaching a Levels entry (capped at maxCharges)
 	},
 	-- UseAbility remote min interval (s); AbilityFx ring radius/duration when the ability has none; ring colours per Id.
 	AbilityRules = { RateInterval = 0.3, FxRadius = 8, FxDuration = 0.6,
@@ -931,9 +935,15 @@ local Config = {
 		[8] = { "Wide Bell", "Long Bell", "Decor slot 6" },
 		[9] = { "Loadout presets (2)" },
 		[10] = { "Gust Wand", "Breeze Wand", "Decor slot 7", "Title \"Tidewalker\"" },
+		[11] = { "Dash: +1 charge" },
 		[13] = { "Echo Bell and Quick Bell" },
+		[15] = { "Chime: +1 charge" },
 		[16] = { "Storm Wand and Feather Wand", "Lamplight charm" },
+		[17] = { "Updraft: +1 charge" },
+		[18] = { "Dash: +1 charge" },
+		[19] = { "Chime: +1 charge" },
 		[20] = { "Feather Net and Scholar Net" },
+		[21] = { "Updraft: +1 charge" },
 	} :: { [number]: { string } },
 	-- Rewards granted on reaching a level (map level -> array of Reward, GDD 12.3). Filled by later tasks.
 	LevelRewards = {

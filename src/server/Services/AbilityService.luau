@@ -319,8 +319,56 @@ local function onCatch(player: Player, ctx: { [string]: any }?)
 	StateService.sync(player, STATE_KEY)
 end
 
+-- Reaching a level in Config.AbilityCharges.Levels[family] raises that family's max by 1 (derived in maxCharges)
+-- and grants +1 stored charge at once, capped at the new max. profile.level is already final when LevelUp fires,
+-- and several levels gained in one addXp fire once each, so this is +1 per reached level, never above the cap.
+local function onLevelUp(player: Player, ctx: { [string]: any }?)
+	local level = if type(ctx) == "table" then ctx.Level else nil
+	if type(level) ~= "number" then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile then
+		return
+	end
+	local settled = false
+	for family in ROWS do
+		local levels = CHARGES.Levels[family]
+		if not levels or not table.find(levels, level) then
+			continue
+		end
+		if not settled then
+			AbilityService.settle(player)
+			settled = true
+		end
+		local max = AbilityService.maxCharges(profile, family)
+		local charges = storedCharges(profile, family, max)
+		storeCharges(profile, family, math.min(max, charges + CHARGES.LevelGrant), max)
+	end
+end
+
+-- Warn-only sanity check of Config.AbilityCharges.Levels.
+local function checkChargeLevels()
+	for family, levels in CHARGES.Levels do
+		if not ROWS[family] then
+			warn(`[AbilityService] AbilityCharges.Levels has unknown family '{family}'`)
+			continue
+		end
+		local unlock = ZoneUtil.unlockLevelOfFamily(family)
+		for _, need in levels do
+			if type(need) ~= "number" or need ~= math.floor(need) or need <= unlock then
+				warn(`[AbilityService] AbilityCharges.Levels.{family} entry {tostring(need)} must be a whole number above unlock level {unlock}`)
+			end
+		end
+		if CHARGES.Base + #levels > CHARGES.Max then
+			warn(`[AbilityService] AbilityCharges.Levels.{family}: Base {CHARGES.Base} + {#levels} levels exceeds Max {CHARGES.Max}`)
+		end
+	end
+end
+
 function AbilityService.init()
 	loadLure()
+	checkChargeLevels()
 	StateService.provide(STATE_KEY, provideAbilities)
 end
 
@@ -328,6 +376,7 @@ function AbilityService.start()
 	Remotes.event("UseAbility").OnServerEvent:Connect(onUseAbility)
 	Bus.on(function(player: Player, event: string, _amount: number, ctx: { [string]: any }?)
 		if event == "LevelUp" then
+			onLevelUp(player, ctx)
 			AbilityService.resync(player)
 		elseif event == CATCH_EVENT then
 			onCatch(player, ctx)
