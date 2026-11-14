@@ -1186,7 +1186,7 @@
         "LayoutAudit reports no overlaps for 896x414, 667x375, 915x412 touch and 1280x720, 1920x1080 desktop viewports.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the screen: visual confirmation in Studio is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
