@@ -350,6 +350,10 @@ local Config = {
 		RampThickness = 2,
 		PlateauTiltDeg = 1.5,
 		SeamEpsilon = 0.001,
+		-- Intended Seaward of every Slab per zone Id (T76 ridge rule, Data/Zones header): every slab descends away
+		-- from the Z -60 ridge, so the north row descends -Z; zones not listed descend "+Z". MapAudit.tilt checks
+		-- each slab against it and reports a Valley where slabs of different Seaward meet below a high edge.
+		SeawardByZone = { mangrove_maze = "-Z", sunset_reef = "-Z" } :: { [string]: string },
 		-- Studs a fill block stays inside a twisted piece's footprint and under its lowest corner, so no two
 		-- visible faces are coplanar (T62).
 		FillInset = 0.05,

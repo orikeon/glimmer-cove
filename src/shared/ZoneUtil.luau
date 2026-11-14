@@ -442,7 +442,7 @@ local PIECE_SEA_FLOOR = "SeaFloor"
 -- groundY plus the kind of piece that won (T71 audit): "Slab" | "Ramp" | "Quad" | "Island" | "SeaFloor".
 -- WHICH SURFACE (T71): the HIGHEST designed top over every piece of every zone and the island. Every piece is
 -- built solid from its top down to the sea floor (ZoneBuilder: tilted slab blocks, wedge + fill, twisted strips
--- + columns under a skin), so where two pieces overlap in X/Z (a ramp end snapped onto a slab edge, the bank
+-- + columns under a skin), so where two pieces overlap in X/Z (a ramp end snapped onto a slab edge, a seabed
 -- ramp beside the slab, an apron beside the island) the higher top is the outer face: it is what a player stands
 -- on and what a downward ray from above (SpawnService.surfaceAt, NodeAudit) meets first. A lower top under it is
 -- buried inside solid geometry and can never be walked on, so "highest" and "first ray hit" are the same rule.

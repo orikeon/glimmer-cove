@@ -1,8 +1,9 @@
 --!strict
 -- Map audit (T61): a pure data check over Config.World and Config.Zones (through ZoneUtil). Lists every
 -- platform edge with an exposed side, overlapping platforms, uncovered sea floor, wrongly tilted slabs and
--- creased wide twisted ramps (T74).
--- Creates no Instances and never yields. Rule (GDD 8): +Z is the open sea, every slab descends towards +Z.
+-- creased wide twisted ramps (T74), valleys between slabs of different tilt direction (T76).
+-- Creates no Instances and never yields. Ridge rule (T76, Data/Zones header): every slab descends away from the
+-- Z -60 ridge, in the direction Config.World.SeawardByZone gives its zone (default "+Z").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -33,8 +34,9 @@ type Platform = {
 local ISLAND_OWNER = "island"
 local SEAFLOOR_OWNER = "seafloor"
 local SLAB = "Slab"
--- GDD 8: +Z is the open sea, so every slab must descend towards +Z (Seaward nil = default "+Z").
-local REQUIRED_SEAWARD = "+Z"
+-- Seaward of a slab with no Seaward field, and of a zone not listed in Config.World.SeawardByZone (T76).
+local DEFAULT_SEAWARD = "+Z"
+local KIND_VALLEY = "Valley"
 local KIND_STEP = "Step"
 local KIND_EXPOSED = "Exposed"
 local KIND_OVERLAP = "Overlap"
@@ -305,27 +307,142 @@ function MapAudit.coverage(): { Finding }
 	return out
 end
 
-function MapAudit.tilt(): { Finding }
-	local out: { Finding } = {}
+type SlabRef = {
+	Owner: string,
+	Piece: number,
+	Data: ZoneUtil.Piece,
+	Seaward: string,
+	MinX: number,
+	MaxX: number,
+	MinZ: number,
+	MaxZ: number,
+}
+
+-- Every Slab of every zone with its normalised footprint and Seaward (nil = DEFAULT_SEAWARD).
+local function slabRefs(): { SlabRef }
+	local list: { SlabRef } = {}
 	for _, zone in Config.Zones do
 		for index, piece in zone.Pieces do
-			if piece.Kind ~= SLAB then
-				continue
-			end
-			local seaward = piece.Seaward
-			if seaward ~= nil and seaward ~= REQUIRED_SEAWARD then
-				table.insert(out, {
-					Kind = KIND_TILT,
+			local minX, maxX, minZ, maxZ = piece.MinX, piece.MaxX, piece.MinZ, piece.MaxZ
+			if piece.Kind == SLAB and minX and maxX and minZ and maxZ then
+				table.insert(list, {
 					Owner = zone.Id,
 					Piece = index,
-					Edge = seaward,
-					From = 0,
-					To = 0,
-					Drop = 0,
+					Data = piece,
+					Seaward = piece.Seaward or DEFAULT_SEAWARD,
+					MinX = math.min(minX, maxX),
+					MaxX = math.max(minX, maxX),
+					MinZ = math.min(minZ, maxZ),
+					MaxZ = math.max(minZ, maxZ),
 				})
 			end
 		end
 	end
+	return list
+end
+
+-- Highest point of a slab's tilted top (a plane, so the maximum is at a corner).
+local function highestTop(s: SlabRef): number
+	local best = -math.huge
+	for _, x in { s.MinX, s.MaxX } do
+		for _, z in { s.MinZ, s.MaxZ } do
+			best = math.max(best, ZoneUtil.slabTop(s.Data, x, z))
+		end
+	end
+	return best
+end
+
+-- The edge segment two footprints share (touching within SeamEpsilon, overlapping by more than SeamEpsilon
+-- along it): (endpoint 1, endpoint 2, edge name) or nil when they only meet at a corner or not at all.
+local function sharedEdge(a: SlabRef, b: SlabRef): (Vector2?, Vector2?, string?)
+	local eps = W.SeamEpsilon
+	local x0, x1 = math.max(a.MinX, b.MinX), math.min(a.MaxX, b.MaxX)
+	local z0, z1 = math.max(a.MinZ, b.MinZ), math.min(a.MaxZ, b.MaxZ)
+	if z1 - z0 > eps then
+		local x: number? = if math.abs(a.MaxX - b.MinX) <= eps
+			then a.MaxX
+			elseif math.abs(b.MaxX - a.MinX) <= eps then a.MinX
+			else nil
+		if x then
+			return Vector2.new(x, z0), Vector2.new(x, z1), `X={string.format("%.2f", x)}`
+		end
+	end
+	if x1 - x0 > eps then
+		local z: number? = if math.abs(a.MaxZ - b.MinZ) <= eps
+			then a.MaxZ
+			elseif math.abs(b.MaxZ - a.MinZ) <= eps then a.MinZ
+			else nil
+		if z then
+			return Vector2.new(x0, z), Vector2.new(x1, z), `Z={string.format("%.2f", z)}`
+		end
+	end
+	return nil, nil, nil
+end
+
+-- How far the shared edge p1..p2 lies below the slab's highest edge (<= 0 when it IS the highest edge). The
+-- top is a plane, so its lowest point on the segment is at an endpoint.
+local function seamDeficit(s: SlabRef, p1: Vector2, p2: Vector2): number
+	local seamLow = math.min(ZoneUtil.slabTop(s.Data, p1.X, p1.Y), ZoneUtil.slabTop(s.Data, p2.X, p2.Y))
+	return highestTop(s) - seamLow
+end
+
+-- Ridge rule (T76): two touching slabs with different Seaward may only meet at the highest edge of both (a
+-- ridge); anything lower is a valley the water drains towards. Drop = the larger deficit in studs.
+function MapAudit.valleys(): { Finding }
+	local out: { Finding } = {}
+	local eps = W.SeamEpsilon
+	local list = slabRefs()
+	for i = 1, #list do
+		local a = list[i]
+		for j = i + 1, #list do
+			local b = list[j]
+			if a.Seaward == b.Seaward then
+				continue
+			end
+			local p1, p2, name = sharedEdge(a, b)
+			if not (p1 and p2 and name) then
+				continue
+			end
+			local deficit = math.max(seamDeficit(a, p1, p2), seamDeficit(b, p1, p2))
+			if deficit > eps then
+				local alongX = p1.Y == p2.Y
+				table.insert(out, {
+					Kind = KIND_VALLEY,
+					Owner = a.Owner,
+					Piece = a.Piece,
+					Edge = name,
+					From = if alongX then p1.X else p1.Y,
+					To = if alongX then p2.X else p2.Y,
+					Drop = deficit,
+					Other = `{b.Owner}#{b.Piece}`,
+				})
+			end
+		end
+	end
+	return out
+end
+
+-- Tilt direction (T76): every Slab must descend in its zone's intended direction (Config.World.SeawardByZone,
+-- default "+Z"; a slab without Seaward descends "+Z"), and no two slabs may form a valley (MapAudit.valleys).
+function MapAudit.tilt(): { Finding }
+	local out: { Finding } = {}
+	for _, s in slabRefs() do
+		local intended = W.SeawardByZone[s.Owner] or DEFAULT_SEAWARD
+		if s.Seaward ~= intended then
+			table.insert(out, {
+				Kind = KIND_TILT,
+				Owner = s.Owner,
+				Piece = s.Piece,
+				Edge = s.Seaward,
+				From = 0,
+				To = 0,
+				Drop = 0,
+				Other = intended,
+			})
+		end
+	end
+	local valleys = MapAudit.valleys()
+	table.move(valleys, 1, #valleys, #out + 1, out)
 	return out
 end
 
