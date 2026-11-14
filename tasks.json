@@ -1746,7 +1746,7 @@
         "DECISIONS.md has the 2026-11-14 'Chime makes kelp Glims curious' entry.",
         "Human checks in Studio (must not block review): ring Chime near 3-4 kelp Glims: they turn to the player and walk a few studs closer, none ends inside a rock or the player, [NodeAudit] stays PASS, they still dart away normally after the charm."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
