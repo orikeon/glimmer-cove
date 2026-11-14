@@ -1187,6 +1187,27 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the screen: visual confirmation in Studio is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T59",
+      "title": "Tilt all shore slabs 1-2 degrees for a gradual tide",
+      "description": "Gameplay problem: on flat slabs the water is absent in one frame and covers the whole floor in the next, so the tide does not feel like it ebbs. Fix: tilt EVERY zone floor, not only the ramps between zones but the flat plateau slabs too (Kind = 'Slab' entries in src/shared/Data/Zones.luau, built by Geometry.slab in src/server/World/Geometry.luau via ZoneBuilder.luau), by 1-2 degrees so the waterline sweeps across the floor as the level in Config.Tide changes (LevelHigh 4.5, LevelLow -6, LevelSpring -12).\n\nRead Zones.luau, ZoneBuilder.luau, Geometry.luau, GDD and DECISIONS.md first (DECISIONS outranks GDD). Design: add Config.World.PlateauTiltDeg = 1.5 (one number, 1-2) and per-slab optional override in Zones data; each slab keeps its nominal Y at its seaward-facing mid or its landward edge as the reference (pick one rule and document it in a comment) and descends towards the sea (the direction of the zone's ramp towards the shelf), so neighbours still join with the existing ramps without gaps or steps: adjust the ramp end points so seams stay flush. Slabs may become a tilted Geometry.ramp-like part (keep thickness so no gap shows underneath) or a wedge; keep collision walkable (check the Humanoid MaxSlopeAngle default 89 is not a problem) and keep node/spawn/plot/decor/lure placement working: everything that uses a zone's Y (the 'Y = 2', 'Y = -2' fields, node spawn heights, SpawnService, CoveService plots, LighthouseService, camera and Ambience zone detection by Y) must sample the floor height at its own X/Z through one shared helper (for example Geometry.floorY(zoneId, x, z)) rather than a constant. Check who reads zone Y by grep and migrate each one.\n\nAlso check that tide levels still expose the intended nodes: Low/High/Spring-only nodes (SpringOnly zone at Y -10) must be reachable at the right tide with the tilt. Re-tune the levels or zone Ys in Config only if the tilt breaks a GDD rule, and explain it in the summary. Do not change the tide timing here (RiseDur/FallDur are 30 s; that is a separate decision).",
+      "files": [
+        "src/shared/Data/Zones.luau",
+        "src/server/World/Geometry.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/shared/Config.luau",
+        "src/server/Services/SpawnService.luau",
+        "src/server/Services/CoveService.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "Every zone floor slab is tilted by Config.World.PlateauTiltDeg (1-2 degrees) towards the sea; joins with ramps and neighbouring zones have no gaps or steps.",
+        "One shared helper gives the floor height at X/Z and every code path that used a constant zone Y uses it (nodes, spawns, plots, decor, lighthouse, zone detection).",
+        "Nodes of each tide kind (Low, High, SpringOnly) remain reachable at the right tide.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check of the waterline sweep in Studio is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }
