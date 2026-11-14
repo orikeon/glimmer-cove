@@ -141,44 +141,93 @@ local function areaHalfHeight(area: AreaRow): number
 	return Config.Spawn.AnchorSize / 2
 end
 
--- Ray safety net (T70): only the built map (Geometry.root), only collidable parts, so kelp and other
--- see-through decor never lift a node.
+-- Surface ray (T71). Replaces the T70 safety net, which started only RayHeight above the node and ended at the
+-- planned floor: it could only LIFT, and when the real ground was lower (or the ray began inside a rock / mesa,
+-- or ran before the decorators existed) it hit nothing and returned silently, so floating and buried nodes
+-- were never corrected or reported. Now: only the built map (Geometry.root, CanCollide parts; nodes live in
+-- Workspace.Nodes, players and the client-only water are never in it), from RayStartHeight above the designed
+-- ground through the whole map, and the node rests on whatever it hits, up or down.
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.RespectCanCollide = true
-local warnedAreas: { [AreaRow]: boolean } = {}
+local warnedLift: { [AreaRow]: boolean } = {}
+local warnedMiss: { [AreaRow]: boolean } = {}
 
--- Lifts the node when the real geometry under its centre is above the planned floor (ramp/Quad rounding,
--- props). One downward ray from RayHeight above the node's lowest point down to the planned floor.
--- NOTE: zone surfaces are static after the world build; if that ever changes, call settle on every node.
+local function fmt(n: number): string
+	return string.format("%.2f", n)
+end
+
+-- Y of the first collidable map surface straight down at X/Z, and the ray result; nil when nothing is there.
+function SpawnService.surfaceAt(x: number, z: number): (number?, RaycastResult?)
+	local S = Config.Spawn
+	local W = Config.World
+	local top = ZoneUtil.groundY(x, z) + S.RayStartHeight
+	local bottom = W.SeaFloor.Top - W.SeaFloor.Thickness - S.RayEndDepth
+	rayParams.FilterDescendantsInstances = { Geometry.root() }
+	local hit = workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, bottom - top, 0), rayParams)
+	if hit then
+		return hit.Position.Y, hit
+	end
+	return nil, nil
+end
+
+-- Ground under X/Z for a node of `area`: the ray hit, else (warned once per area) the designed groundY.
+local function groundFor(area: AreaRow, zoneId: string, x: number, z: number): number
+	local y = SpawnService.surfaceAt(x, z)
+	if y then
+		return y
+	end
+	if not warnedMiss[area] then
+		warnedMiss[area] = true
+		warn(
+			`[SpawnService] {zoneId}/{area.Id}: surface ray hit nothing at ({fmt(x)}, {fmt(z)}); `
+				.. "using ZoneUtil.groundY (world not built yet, or a hole in the map)"
+		)
+	end
+	return (ZoneUtil.groundY(x, z))
+end
+
+local function setRest(part: BasePart, restY: number)
+	part:SetAttribute(Config.Spawn.RestAttribute, restY)
+end
+
+-- Re-rests the node on the surface under its centre, up AND down. A node that sits above its rest height on
+-- purpose (a rising Bubble: StartLift + rise) keeps that offset above the new rest height. Warns once per
+-- area when the correction exceeds RayWarnLift (the node had been floating or buried).
 function SpawnService.settle(node: Node)
 	if not node.Alive then
 		return
 	end
-	local S = Config.Spawn
 	local part = node.Part
 	local position = part.Position
-	local bottom = position.Y - ZoneUtil.nodeHalfHeight(node.Kind)
-	local plannedFloor = bottom - S.LiftMargin
-	rayParams.FilterDescendantsInstances = { Geometry.root() }
-	local origin = Vector3.new(position.X, bottom + S.RayHeight, position.Z)
-	local hit = workspace:Raycast(origin, Vector3.new(0, plannedFloor - origin.Y, 0), rayParams)
-	if not hit then
+	local surface = groundFor(node.Area, node.Zone.Id, position.X, position.Z)
+	local rest = ZoneUtil.nodeRestY(surface, ZoneUtil.nodeHalfHeight(node.Kind))
+	local old = part:GetAttribute(Config.Spawn.RestAttribute)
+	local oldRest = if type(old) == "number" then old else position.Y
+	local offset = position.Y - oldRest
+	local correction = rest - oldRest
+	setRest(part, rest)
+	if math.abs(correction) <= Config.World.SeamEpsilon then
 		return
 	end
-	local lift = hit.Position.Y - plannedFloor
-	if lift <= Config.World.SeamEpsilon then
-		return
-	end
-	part.Position = position + Vector3.new(0, lift, 0)
-	if lift > S.RayWarnLift and not warnedAreas[node.Area] then
-		warnedAreas[node.Area] = true
+	part.Position = Vector3.new(position.X, rest + offset, position.Z)
+	if math.abs(correction) > Config.Spawn.RayWarnLift and not warnedLift[node.Area] then
+		warnedLift[node.Area] = true
 		warn(
-			`[SpawnService] {node.Zone.Id}/{node.Area.Id}: node lifted {string.format("%.2f", lift)} studs by raycast at `
-				.. `({string.format("%.1f", position.X)}, {string.format("%.1f", position.Z)}) on {hit.Instance:GetFullName()}; `
-				.. "built geometry is above ZoneUtil.groundY there"
+			`[SpawnService] {node.Zone.Id}/{node.Area.Id}: node moved {fmt(correction)} studs onto the surface at `
+				.. `({fmt(position.X)}, {fmt(position.Z)}), was {if correction > 0 then "buried" else "floating"}`
 		)
 	end
+end
+
+-- Moves a node to a resting point from randomPoint (Lure dart). The ONLY other writer of a resting anchor's
+-- Position besides spawnNode and settle, so every path records the same rest height.
+function SpawnService.moveTo(node: Node, point: Vector3)
+	if not node.Alive then
+		return
+	end
+	node.Part.Position = point
+	setRest(node.Part, point.Y)
 end
 
 -- Removes a node without touching the area's respawn timer.
@@ -207,15 +256,34 @@ local function allNodes(): { Node }
 	return out
 end
 
--- Anchor centre at a random point of the area. Y rests the node's visual (halfHeight below the centre,
--- default: the area's node kind) on ZoneUtil.groundY at its own X/Z with the footprint above the slope (T70).
+-- True when the ray at X/Z lands on non-map decor (a rock, a Terraces mesa, a prop) standing more than
+-- DecorTolerance above the designed ground. A node there would perch on top (rock collision boxes are
+-- larger than the visible ellipsoid, so it floats) or, before T71, sit inside it.
+local function onDecor(x: number, z: number, surface: number?, hit: RaycastResult?): boolean
+	if surface == nil or hit == nil then
+		return false
+	end
+	if CollectionService:HasTag(hit.Instance, Config.World.PieceTag) then
+		return false
+	end
+	return surface - ZoneUtil.groundY(x, z) > Config.Spawn.DecorTolerance
+end
+
+-- Anchor centre at a random point of the area, resting on the surface under its own X/Z (T71): the downward
+-- map ray (SpawnService.surfaceAt), which equals ZoneUtil.groundY on every map piece (see
+-- ZoneUtil.groundPiece for which surface that is). halfHeight defaults to the area's node kind.
+-- NOTE (T71): T70 rested the node on the highest groundY of its footprint corners; on the 14 deg bank ramp and
+-- the 25 deg walk-outs that floated it 0.6 - 1.2 studs. The footprint is now only the filter that skips points
+-- straddling a cliff / wall (designed corners via footprintY, decor via a ray at each corner).
 function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?, halfHeight: number?): Vector3?
 	local S = Config.Spawn
 	local state = stateByArea[area]
+	local zoneId = if state then state.Zone.Id else area.Id
 	local seabed = area.Seabed == true
 	local others: { Node } = if seabed then allNodes() elseif state then state.Nodes else {}
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
 	local half = halfHeight or areaHalfHeight(area)
+	local r = S.FootprintRadius
 	for _ = 1, S.Attempts do
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
@@ -225,17 +293,34 @@ function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?
 		end
 		local centre, owner = ZoneUtil.groundY(x, z)
 		-- Non-seabed areas: groundY falls back to the sea floor top where no zone piece / island covers the
-		-- point, which would bury the node far below the area's floor (the ray net only lifts). Skip those
-		-- points so every land node rests on a real designed surface.
+		-- point, which would bury the node far below the area's floor. Skip those points so every land node
+		-- rests on a real designed surface.
 		if not seabed and owner == nil then
 			continue
 		end
-		local footprint = ZoneUtil.footprintY(x, z)
-		if footprint - centre > S.MaxFootprintRise then
+		if ZoneUtil.footprintY(x, z) - centre > S.MaxFootprintRise then
 			-- The footprint straddles a cliff or wall: the node would float beside it.
 			continue
 		end
-		local point = Vector3.new(x, footprint + half + S.LiftMargin, z)
+		local surface, hit = SpawnService.surfaceAt(x, z)
+		if onDecor(x, z, surface, hit) then
+			continue
+		end
+		local blocked = false
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local cx, cz = x + sx * r, z + sz * r
+				local cy, chit = SpawnService.surfaceAt(cx, cz)
+				if onDecor(cx, cz, cy, chit) then
+					blocked = true
+				end
+			end
+		end
+		if blocked then
+			continue
+		end
+		local ground = surface or groundFor(area, zoneId, x, z)
+		local point = Vector3.new(x, ZoneUtil.nodeRestY(ground, half), z)
 		local ok = true
 		for _, other in others do
 			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then

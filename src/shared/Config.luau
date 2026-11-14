@@ -376,6 +376,8 @@ local Config = {
 		Skirt = { Thickness = 1, TopInset = 1 },
 		-- CollectionService tag of every walkable world part (sea floor, island, skirts, zone pieces; T62, T67).
 		PieceTag = "MapPiece",
+		-- Attribute ZoneBuilder sets true on Workspace.World once every zone's pieces AND decorators are built (T71).
+		BuiltAttribute = "ZonesBuilt",
 		-- The ONLY rectangles where the bare sea floor may show and where a platform edge may drop to it
 		-- (open water). Anywhere else an edge that drops to bare sea floor is an exposed side (MapAudit).
 		-- Walk = true: the rect is a walkable zone floor (the Shell Flats shelf), so an edge dropping onto it
@@ -748,13 +750,28 @@ local Config = {
 	-- FootprintRadius square, + its half height (ZoneUtil.nodeHalfHeight) + LiftMargin. A random point whose
 	-- footprint rises more than MaxFootprintRise above its centre straddles a cliff/wall and is retried.
 	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
-	-- Ray safety net: one downward ray from RayHeight above the node's lowest point onto the World folder (only
-	-- CanCollide parts); a hit above the planned floor lifts the node, and a lift over RayWarnLift warns once per area.
+	-- Surface ray (T71, replaces the T70 lift-only ray): one downward ray from RayStartHeight above ZoneUtil.groundY
+	-- through the whole map down to RayEndDepth under the sea floor's underside, onto the World folder only (CanCollide
+	-- parts; nodes, players and the client water are never in it). The node rests on the hit (up AND down); a
+	-- correction over RayWarnLift warns once per area, a ray that hits nothing warns once per area.
+	-- DecorTolerance: a spawn point whose ray hits non-map decor (rock, mesa) more than this above groundY is retried.
+	-- WorldWaitTimeout: seconds SpawnService waits for ZoneBuilder (pieces + decorators) before spawning anyway.
+	-- RestAttribute: anchor attribute holding the resting centre Y (a Bubble rises above it; NodeAudit reads it).
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
 		SeabedMargin = 2, SeabedExclude = { "back" } :: { string },
 		FootprintRadius = 2.5, LiftMargin = 0.15, MaxFootprintRise = 3, GlimHalfHeight = 1.75,
-		RayHeight = 12, RayWarnLift = 0.5,
+		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
+		WorldWaitTimeout = 30, RestAttribute = "RestY",
+	},
+	-- Studio dev tools (T71). NodeAudit (server/Dev/NodeAudit): off by default; runs when NodeAudit is true or the
+	-- workspace attribute NodeAuditAttribute is set true (also mid-session). NodeAuditDelay: seconds after the world
+	-- is built (and after each tide group / spring change) before a run, so nodes have spawned. NodeAuditPoll:
+	-- seconds between tide checks. NodeAuditTolerance: max |rest bottom - ray Y| in studs before a node is flagged.
+	-- NodeAuditMoveEpsilon: studs a resting (non-Bubble) anchor may differ from its RestY attribute.
+	Dev = {
+		NodeAudit = false, NodeAuditAttribute = "NodeAudit",
+		NodeAuditDelay = 15, NodeAuditPoll = 5, NodeAuditTolerance = 0.2, NodeAuditMoveEpsilon = 0.01,
 	},
 	-- Client node visuals and catch feedback (GDD 3.4, 9). Radii in studs, times in seconds, speeds per second.
 	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.

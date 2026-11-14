@@ -244,26 +244,43 @@ local function rampFloorAt(zone: ZoneRow, x: number, z: number): number?
 	return best
 end
 
--- The designed walkable height at X/Z and its owner ("island", a zone Id, or nil for bare sea floor).
-function ZoneUtil.groundY(x: number, z: number): (number, string?)
+local PIECE_ISLAND = "Island"
+local PIECE_SEA_FLOOR = "SeaFloor"
+
+-- groundY plus the kind of piece that won (T71 audit): "Slab" | "Ramp" | "Quad" | "Island" | "SeaFloor".
+-- WHICH SURFACE (T71): the HIGHEST designed top over every piece of every zone and the island. Every piece is
+-- built solid from its top down to the sea floor (ZoneBuilder: tilted slab blocks, wedge + fill, twisted strips
+-- + columns under a skin), so where two pieces overlap in X/Z (a ramp end snapped onto a slab edge, the bank
+-- ramp beside the slab, an apron beside the island) the higher top is the outer face: it is what a player stands
+-- on and what a downward ray from above (SpawnService.surfaceAt, NodeAudit) meets first. A lower top under it is
+-- buried inside solid geometry and can never be walked on, so "highest" and "first ray hit" are the same rule.
+function ZoneUtil.groundPiece(x: number, z: number): (number, string?, string)
 	local bestY: number? = nil
 	local owner: string? = nil
+	local kind = PIECE_SEA_FLOOR
 	local island = Config.World.Island
 	if inside(x, z, island.MinX, island.MaxX, island.MinZ, island.MaxZ) then
-		bestY, owner = island.Top, ISLAND_OWNER
+		bestY, owner, kind = island.Top, ISLAND_OWNER, PIECE_ISLAND
 	end
 	for _, zone in Config.Zones do
 		for _, piece in zone.Pieces do
 			local y = ZoneUtil.pieceTop(piece, x, z)
 			if y and (bestY == nil or y > bestY) then
-				bestY, owner = y, zone.Id
+				bestY, owner, kind = y, zone.Id, piece.Kind
 			end
 		end
 	end
 	if bestY == nil then
-		return Config.World.SeaFloor.Top, nil
+		return Config.World.SeaFloor.Top, nil, PIECE_SEA_FLOOR
 	end
-	return bestY, owner
+	return bestY, owner, kind
+end
+
+-- The designed walkable height at X/Z and its owner ("island", a zone Id, or nil for bare sea floor).
+-- Same surface rule as groundPiece (the highest top = the first surface a downward ray meets).
+function ZoneUtil.groundY(x: number, z: number): (number, string?)
+	local y, owner = ZoneUtil.groundPiece(x, z)
+	return y, owner
 end
 
 -- Node resting heights (T70) -----------------------------------------------------------------
@@ -302,8 +319,18 @@ end
 
 -- Centre Y for something whose lowest point is halfHeight below its centre, resting on the surface at X/Z
 -- with its footprint above the slope plus Config.Spawn.LiftMargin.
+-- NOTE (T71): nodes no longer rest on this footprint maximum: on a ramp (14 deg bank ramp, 25 deg walk-outs)
+-- the highest corner is 0.6 - 1.2 studs above the ground under the node, so the node floated. Nodes rest on
+-- the surface under their centre (nodeRestY / SpawnService); footprintY is only the cliff-straddle filter.
 function ZoneUtil.restY(x: number, z: number, halfHeight: number, radius: number?): number
 	return ZoneUtil.footprintY(x, z, radius) + halfHeight + Config.Spawn.LiftMargin
+end
+
+-- THE node resting height (T71): anchor centre for a visual whose lowest point is halfHeight below it, resting
+-- LiftMargin above `surfaceY` (the ground under the node's own X/Z). The server passes the downward-ray hit
+-- (SpawnService.surfaceAt); the client passes ZoneUtil.groundY, which the ray matches on every map piece.
+function ZoneUtil.nodeRestY(surfaceY: number, halfHeight: number): number
+	return surfaceY + halfHeight + Config.Spawn.LiftMargin
 end
 
 local function inSeabedExclude(x: number, z: number): boolean

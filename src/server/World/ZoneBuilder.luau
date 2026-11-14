@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Signal = require(Shared:WaitForChild("Signal"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 local Props = require(script.Parent:WaitForChild("Props"))
@@ -19,6 +20,68 @@ local decorators: { [string]: Decorator } = {}
 
 function ZoneBuilder.register(archetype: string, fn: Decorator)
 	decorators[archetype] = fn
+end
+
+-- Build completion (T71) ----------------------------------------------------------------------
+-- Nodes must only be placed once every surface a player can stand on exists: the pieces (built in
+-- WorldService.init) AND the decorators' collidable rocks / mesas, which run in their own threads and may
+-- yield for seconds on mesh loads. "Built" = every Config.Zones row went through build and its decorator
+-- (if any) returned. Then Workspace.World gets Config.World.BuiltAttribute = true and `built` fires once.
+
+local builtZones: { [string]: boolean } = {}
+local decoratedZones: { [string]: boolean } = {}
+local isBuilt = false
+local builtSignal = Signal.new()
+
+local function checkBuilt()
+	if isBuilt then
+		return
+	end
+	for _, zone in Config.Zones do
+		if not builtZones[zone.Id] or not decoratedZones[zone.Id] then
+			return
+		end
+	end
+	isBuilt = true
+	Geometry.root():SetAttribute(Config.World.BuiltAttribute, true)
+	builtSignal:Fire()
+end
+
+-- True once every zone's pieces and decorators exist.
+function ZoneBuilder.isBuilt(): boolean
+	return isBuilt
+end
+
+-- Runs fn (in its own thread) once the world is built; immediately when it already is.
+function ZoneBuilder.onBuilt(fn: () -> ())
+	if isBuilt then
+		task.spawn(fn)
+		return
+	end
+	builtSignal:Once(fn)
+end
+
+-- Yields until the world is built or `timeout` seconds pass. Returns whether it is built.
+function ZoneBuilder.waitBuilt(timeout: number): boolean
+	if isBuilt then
+		return true
+	end
+	local thread = coroutine.running()
+	local finished = false
+	local connection = builtSignal:Once(function()
+		if not finished then
+			finished = true
+			task.spawn(thread, true)
+		end
+	end)
+	task.delay(timeout, function()
+		if not finished then
+			finished = true
+			connection:Disconnect()
+			task.spawn(thread, false)
+		end
+	end)
+	return coroutine.yield() == true
 end
 
 local SLAB = "Slab"
@@ -285,14 +348,18 @@ function ZoneBuilder.build(zone: ZoneRow): Folder
 	for index, piece in zone.Pieces do
 		buildPiece(zone, index, piece, folder)
 	end
+	builtZones[zone.Id] = true
 	return folder
 end
 
 -- Runs the decorator registered for zone.Archetype in its own thread (decorators may yield on meshes).
--- Call from start, not init.
+-- Call from start, not init. The zone counts as decorated when the decorator returns (or fails: a failed
+-- decorator builds nothing more, so waiting longer would not change the surface).
 function ZoneBuilder.decorate(zone: ZoneRow, folder: Folder)
 	local decorator = decorators[zone.Archetype]
 	if not decorator then
+		decoratedZones[zone.Id] = true
+		checkBuilt()
 		return
 	end
 	task.spawn(function()
@@ -300,6 +367,8 @@ function ZoneBuilder.decorate(zone: ZoneRow, folder: Folder)
 		if not ok then
 			warn(`[ZoneBuilder] {zone.Id}: decorator {zone.Archetype} failed: {err}`)
 		end
+		decoratedZones[zone.Id] = true
+		checkBuilt()
 	end)
 end
 
