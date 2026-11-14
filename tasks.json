@@ -1701,7 +1701,7 @@
         "DECISIONS.md has the 2026-11-14 'Kelp zones are a thicket / maze' entry naming what it supersedes (GDD 8 45 stalks and kelp part budget).",
         "Human checks in Studio (must not block review): [MapAudit] still 0 findings and [NodeAudit] PASS in both kelp zones at low tide; the [WorldService] part budget warning does not fire; both zones look like a thicket / maze at noon; with graphics level 1-3 the detail stalks disappear and hedges stay; most Lure Glims sit beside a stalk."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T83",
