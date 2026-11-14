@@ -486,6 +486,29 @@ local Config = {
 		GiftLimitText = "No gifts left today",
 	},
 	Character = { DataWait = 10, SpawnLift = 3, DataPoll = 0.1 }, -- DataPoll: seconds between profile checks on spawn
+	-- Invisible safety net (T66): players under the floor or stranded in an off-map pit go to the nearest rescue point.
+	Safety = {
+		CheckInterval = 1, -- seconds between checks of all players
+		BelowFloorDepth = 4, -- studs the feet may be under the designed ground before an instant rescue
+		PitDepth = 6, -- on bare off-map sea floor: feet more than this many studs below the nearest rescue point's ground = pit
+		PitSeconds = 15, -- unbroken seconds in a pit before the rescue (long enough to walk to a ramp)
+		Cooldown = 3, -- seconds after a rescue during which the player is not checked
+		RayTop = 60, -- Y where the downward landing ray starts
+		RayLength = 120, -- length in studs of the downward landing ray
+		Lift = 3.5, -- studs above the hit (or the designed ground) where the player lands
+		Toast = "The tide carried you back to shore",
+		-- Rescue points (X and Z are used, Y is ignored): one per zone plus two on the island.
+		Spawns = {
+			Vector3.new(0, 0, 30), -- plaza
+			Vector3.new(0, 0, -155), -- lawn behind the plots
+			Vector3.new(0, 0, 87), -- Shell Flats shore
+			Vector3.new(220, 0, 26), -- Kelp Shallows
+			Vector3.new(-126, 0, 26), -- Coral Terraces
+			Vector3.new(220, 0, -127), -- Mangrove Maze
+			Vector3.new(-126, 0, -127), -- Sunset Reef
+			Vector3.new(220, 0, 160), -- Glass Flats
+		} :: { Vector3 },
+	},
 
 	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
 
