@@ -206,27 +206,28 @@ local Zones: { Zone } = {
 				Color = KELP_FLOOR,
 				Variant = "kelp_floor",
 			},
-			-- Filler beside the island (no trench); same plane as the kelp floor
-			{
-				Kind = "Slab",
-				MinX = 110,
-				MaxX = 120,
-				MinZ = -60,
-				MaxZ = 62,
-				Top = 2,
-				Bottom = -10,
-				Seaward = "+Z",
-				TiltRef = 26,
-				Material = "Ground",
-				Color = KELP_FLOOR,
-				Variant = "kelp_floor",
-			},
-			-- Ramp from the island east edge
+			-- East apron: one sand ramp along the whole island east side this zone touches (Z -60..50);
+			-- its low corners snap onto the kelp floor (4.252 at Z -60, 1.372 at Z 50).
 			{
 				Kind = "Ramp",
-				From = Vector3.new(110, 6, 0),
-				To = Vector3.new(120, 2, 0),
-				Width = 80,
+				From = Vector3.new(110, 6, -5),
+				To = Vector3.new(120, 2, -5),
+				Width = 110,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- South-east corner patch joining apron south end, kelp floor edge, shore slab edge and the beach
+			-- ramp's east end (snapped 6 / 1.372 / 1.057 / 1.057). Corner order fixed: both triangles start
+			-- at the island corner.
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(110, 6, 50),
+					Vector3.new(120, 2, 50),
+					Vector3.new(120, 2, 62),
+					Vector3.new(110, 2, 62),
+				},
 				Material = "Sand",
 				Color = SAND_DRY,
 				Variant = "sand_dry",
@@ -264,27 +265,28 @@ local Zones: { Zone } = {
 				Color = CORAL_STONE,
 				Variant = "coral_stone",
 			},
-			-- Filler beside the island (no trench); same plane as the coral floor
-			{
-				Kind = "Slab",
-				MinX = -120,
-				MaxX = -110,
-				MinZ = -60,
-				MaxZ = 62,
-				Top = 2,
-				Bottom = -10,
-				Seaward = "+Z",
-				TiltRef = 26,
-				Material = "Limestone",
-				Color = CORAL_STONE,
-				Variant = "coral_stone",
-			},
-			-- Ramp from the island west edge
+			-- West apron: one sand ramp along the whole island west side this zone touches (Z -60..50);
+			-- its low corners snap onto the coral floor (4.252 at Z -60, 1.372 at Z 50).
 			{
 				Kind = "Ramp",
-				From = Vector3.new(-110, 6, 0),
-				To = Vector3.new(-120, 2, 0),
-				Width = 80,
+				From = Vector3.new(-110, 6, -5),
+				To = Vector3.new(-120, 2, -5),
+				Width = 110,
+				Material = "Sand",
+				Color = SAND_DRY,
+				Variant = "sand_dry",
+			},
+			-- South-west corner patch joining apron south end, coral floor edge, shore slab edge and the beach
+			-- ramp's west end (snapped 6 / 1.372 / 1.057 / 1.057). Corner order fixed: both triangles start
+			-- at the island corner.
+			{
+				Kind = "Quad",
+				Corners = {
+					Vector3.new(-110, 6, 50),
+					Vector3.new(-120, 2, 50),
+					Vector3.new(-120, 2, 62),
+					Vector3.new(-110, 2, 62),
+				},
 				Material = "Sand",
 				Color = SAND_DRY,
 				Variant = "sand_dry",
