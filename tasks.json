@@ -1207,7 +1207,7 @@
         "Nodes of each tide kind (Low, High, SpringOnly) remain reachable at the right tide.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check of the waterline sweep in Studio is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
