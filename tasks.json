@@ -1227,7 +1227,7 @@
         "floorY still prefers the zone's slabs, then its ramps/quads, then the area's nominal Y, then the sea floor top; existing callers (SpawnService, Nodes/Bubble, decorators) are unchanged",
         "Every touched file starts with --!strict; no wait/spawn/delay; no new magic numbers outside Config"
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T61",
