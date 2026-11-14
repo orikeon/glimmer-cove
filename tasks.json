@@ -1363,7 +1363,7 @@
         "The task summary states the result of evaluating MapAudit.run() on the final data (target: 0 findings) and lists every fix made, or says none was needed; no area, node, plot or rescue point moved",
         "Human-only steps (reading the probe output in Studio, the visual walk at Low and Spring tide) are named as such and do not block the review; every touched file starts with --!strict, uses task.* and adds no rbxassetid://"
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
