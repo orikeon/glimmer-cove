@@ -1406,6 +1406,28 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T70",
+      "title": "Fix nodes and Glims sinking into the sloped ground",
+      "description": "Playtest bug after the floor tilt (T59) and map audit (T60-T69): the catch bubbles / nodes with Glims inside sit partly buried in the sloped ground (screenshot: bubbles half under the surface on a hill). The cause is likely that node anchors are still placed at a constant per-zone height (SpawnService.luau, around line 134: area.Y + Config.Spawn.AnchorSize / 2) or at an old height, while the floor now slopes. This is not Roblox pathfinding/NavMesh (nodes do not walk by PathfindingService); it is the placement height. Read SpawnService.luau, src/server/Nodes/*.luau (Bubble, Lure, Scoop), ZoneUtil.luau (ZoneUtil.groundY(x, z)), the client NodeVisuals.luau (it computes groundY from the anchor position around line 165) and any code that moves Glims or nodes after spawn (Lure, Roll, CatchService).\n\n1) Placement: every node anchor and everything spawned on the floor (shell nodes, bubbles, lure nodes, Glim visuals) must get its Y from the shared surface helper ZoneUtil.groundY at its own X/Z plus half its size, never from the zone's nominal Y. Grep every place that uses a zone/area Y or Config.Spawn.AnchorSize for placement and migrate it.\n2) Slope: on a slope the node's lowest point must stay above the surface. Sample the ground at the centre and at the footprint corners (radius from Config) and take the highest, or tilt the node to the surface normal; pick the simple one and put the sampling radius in Config. A small lift margin goes in Config as well.\n3) Safety net: after a node is placed (and when a zone surface changes, if that ever happens), do one Raycast straight down from above onto the world geometry (a RaycastParams that only includes the map folder from Geometry.root) and correct the Y if the ray hit is higher than the planned floor, so nothing stays buried by rounding or by a ramp/Quad piece. Log with a warn (once per area) when the correction exceeds a Config threshold, so bad geometry is visible.\n3b) Moving Glims or nodes (anything that wanders or follows the player): update Y each step with the same helper.\n\nDo not change tide timing, tilt values or node counts.",
+      "files": [
+        "src/server/Services/SpawnService.luau",
+        "src/server/Nodes/Bubble.luau",
+        "src/server/Nodes/Lure.luau",
+        "src/server/Nodes/Scoop.luau",
+        "src/shared/ZoneUtil.luau",
+        "src/client/Controllers/NodeVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "Every placement of nodes, bubbles and lure nodes uses ZoneUtil.groundY at its own X/Z; no code places things from a constant zone Y.",
+        "On slopes the node footprint stays above the surface (footprint sampling or surface-normal tilt), with a Config margin.",
+        "A downward raycast correction runs after placement and warns once per area when it has to lift a node by more than the Config threshold.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio on slopes and on ramps is a human step and must not block the review."
+      ],
+      "status": "pending"
     }
   ]
 }

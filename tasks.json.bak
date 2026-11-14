@@ -1386,6 +1386,26 @@
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
       ],
       "status": "done"
+    },
+    {
+      "id": "T69",
+      "title": "Spring-tide shell nodes on the seabed around every zone",
+      "description": "Idea from playtest: at the edges of ALL zones add walkable ramps leading down to the sea floor, and extend the shell_node spawn areas onto that sea floor so that during a spring tide (Config.Tide LevelSpring -12) the player has a reason to search the whole seabed. Read src/shared/Data/Zones.luau (zone rows have Id, MinX/MaxX/MinZ/MaxZ, Y, Nodes = { Low, High }, optional SpringOnly), src/server/Services/SpawnService.luau (how areas and SpringOnly are used, around line 267), ZoneUtil.luau, ZoneBuilder.luau and DECISIONS.md first, and keep the MapAudit (T61) passing.\n\n1) RAMPS DOWN TO THE SEA FLOOR AT ZONE EDGES: for every zone, add a smooth walkable ramp (within the same slope as the existing walk-out ramps) from each open outer edge down to the sea floor, full edge width to both corners, solid with no cavity and nothing sticking below the sea floor (same rules as T62/T68), material of the zone's own floor. Where a neighbouring zone already touches the edge, do not add anything. Today the zone edges are vertical walls that a player cannot climb back from.\n\n2) SEABED SPAWN AREAS: add new spawn areas covering the sea floor around the zones (a band around each zone, or a few large named areas, your choice) and flag them SpringOnly = true so shell_node appears there only while a spring tide is active (the existing SpringOnly path in SpawnService). Counts per area in Config or in the Zones data (Nodes = { Low = n, High = 0 }), scaled by area so density feels like the zones; total node count must stay within the current server node budget (check the cap in Config/SpawnService and raise it only with a note). Nodes must sit on the actual floor height via ZoneUtil.groundY, never inside a wall, a ramp or the void, and respect the existing minimum distance between nodes. Exclude the plot area and anything outside the playable seabed.\n\n3) Players on the seabed must be able to walk back up through the new ramps (no dead ends) and the existing SafetyService rule (rescue only below the floor) must not teleport them. Update MapAudit if it needs to know about the new pieces (reachability from every seabed point to a ramp).\n\nDo not change tide timing or levels.",
+      "files": [
+        "src/shared/Data/Zones.luau",
+        "src/shared/ZoneUtil.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Services/SpawnService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every file starts with --!strict; no wait/spawn/delay (use task.*); no rbxassetid:// outside Assets.luau; new numbers live in Config.",
+        "Every open zone edge has a full-width ramp to the sea floor; no gaps, no geometry below the sea floor; MapAudit reports 0 steps, 0 exposed edges, 0 overlaps.",
+        "New seabed spawn areas are SpringOnly: shell_node spawns there only during spring tide and despawns or stops respawning after it, using the existing SpringOnly logic.",
+        "Nodes sit on the real floor height and the total node count stays within the budget.",
+        "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio is a human step and must not block the review."
+      ],
+      "status": "done"
     }
   ]
 }
