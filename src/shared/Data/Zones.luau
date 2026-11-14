@@ -7,7 +7,7 @@
 -- (TiltRef, a world X or Z coordinate, defaults to that mid). A slab that touches a neighbour without a
 -- ramp instead sets TiltRef so both tops lie on one plane (or meet at a ridge), otherwise the seam would
 -- step. Ramp ends whose Y equals a slab's nominal Top are snapped onto that slab's tilted top at build
--- time (ZoneBuilder), so ramps stay flush. Area.Y is the nominal floor height only: code that needs the
+-- time (ZoneUtil.snapPoint), so ramps stay flush. Area.Y is the nominal floor height only: code that needs the
 -- floor at a point uses ZoneUtil.floorY(zoneId, x, z).
 --
 -- Resulting heights at tan(1.5 deg): kelp/coral/shore plane 4.25 (Z -60) .. -0.25 (Z 112);
@@ -16,7 +16,7 @@
 -- (-10), dry only at Spring low (-12).
 
 export type Piece = {
-	Kind: string, -- "Slab" | "Ramp"
+	Kind: string, -- "Slab" | "Ramp" | "Quad"
 	-- Slab
 	MinX: number?,
 	MaxX: number?,
@@ -31,7 +31,10 @@ export type Piece = {
 	From: Vector3?,
 	To: Vector3?,
 	Width: number?,
-	-- Both
+	-- Quad = exactly four top corners in order around the outline; the surface is the two triangles
+	-- 1-2-3 and 1-3-4; a corner Y is snapped like a ramp end.
+	Corners: { Vector3 }?,
+	-- All kinds
 	Material: string,
 	Color: Color3,
 	Variant: string,

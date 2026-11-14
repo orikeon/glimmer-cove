@@ -1,5 +1,5 @@
 --!strict
--- Data-driven zone builder (GDD 7.2, 8): build creates a zone row's Slab/Ramp pieces;
+-- Data-driven zone builder (GDD 7.2, 8): build creates a zone row's Slab/Ramp/Quad pieces;
 -- decorate runs the decorator registered for its Archetype in its own thread.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,44 +22,19 @@ end
 
 local SLAB = "Slab"
 local RAMP = "Ramp"
+local QUAD = "Quad"
 
--- A ramp end whose Y equals a zone slab's nominal Top (any zone: the Glass Flats ramp starts on the kelp
--- floor) lands on that slab's tilted top at its own X/Z (T59), so the seam stays flush.
-local function snapY(point: Vector3): number
+-- Corners come from ZoneUtil.pieceCorners (snapped onto slab tops there, T59/T60):
+-- c1 = from+side, c2 = to+side, c3 = to-side, c4 = from-side.
+local function buildRamp(corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
+	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 	local eps = Config.World.SeamEpsilon
-	for _, zone in Config.Zones do
-		for _, piece in zone.Pieces do
-			local top = piece.Top
-			if piece.Kind == SLAB and top and math.abs(top - point.Y) <= eps and ZoneUtil.slabCovers(piece, point.X, point.Z) then
-				return ZoneUtil.slabTop(piece, point.X, point.Z)
-			end
-		end
-	end
-	return point.Y
-end
-
-local function snapped(point: Vector3): Vector3
-	return Vector3.new(point.X, snapY(point), point.Z)
-end
-
-local function buildRamp(from: Vector3, to: Vector3, width: number, style: Geometry.Style, folder: Folder)
-	local run = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-	if run.Magnitude <= Config.World.SeamEpsilon then
-		Geometry.ramp(snapped(from), snapped(to), width, style, folder)
-		return
-	end
-	local side = Vector3.new(-run.Z, 0, run.X).Unit * (width / 2)
-	local fromA, fromB = snapped(from + side), snapped(from - side)
-	local toA, toB = snapped(to + side), snapped(to - side)
-	local eps = Config.World.SeamEpsilon
-	if math.abs(fromA.Y - fromB.Y) <= eps and math.abs(toA.Y - toB.Y) <= eps then
-		-- Both ends level across the width: one tilted block.
-		local f = Vector3.new(from.X, (fromA.Y + fromB.Y) / 2, from.Z)
-		local t = Vector3.new(to.X, (toA.Y + toB.Y) / 2, to.Z)
-		Geometry.ramp(f, t, width, style, folder)
+	if math.abs(c1.Y - c4.Y) <= eps and math.abs(c2.Y - c3.Y) <= eps then
+		-- Both ends level across the width: one tilted block between the end mid points.
+		Geometry.ramp((c1 + c4) / 2, (c2 + c3) / 2, width, style, folder)
 	else
 		-- An end lies on a slab edge that slopes across the ramp (island -> Kelp / Coral): two flush triangles.
-		Geometry.quad(fromA, toA, toB, fromB, Config.World.RampThickness, style, folder)
+		Geometry.quad(c1, c2, c3, c4, Config.World.RampThickness, style, folder)
 	end
 end
 
@@ -79,9 +54,19 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 			return
 		end
 	elseif piece.Kind == RAMP then
-		local from, to, width = piece.From, piece.To, piece.Width
-		if from and to and width then
-			buildRamp(from, to, width, style, folder)
+		-- NOTE: a ramp whose horizontal run is within SeamEpsilon has no outline (pieceCorners returns nil):
+		-- it would be a vertical wall with no walkable top, so it is skipped as invalid and the built world
+		-- never has a surface that ZoneUtil.groundY / floorY do not know about. No current row is affected.
+		local corners = ZoneUtil.pieceCorners(piece)
+		local width = piece.Width
+		if corners and width then
+			buildRamp(corners, width, style, folder)
+			return
+		end
+	elseif piece.Kind == QUAD then
+		local c = ZoneUtil.pieceCorners(piece)
+		if c then
+			Geometry.quad(c[1], c[2], c[3], c[4], Config.World.RampThickness, style, folder)
 			return
 		end
 	end
