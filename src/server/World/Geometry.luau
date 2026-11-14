@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local MaterialLib = require(Shared:WaitForChild("MaterialLib"))
 local Perf = require(Shared:WaitForChild("Perf"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 export type Style = { Material: Enum.Material, Color: Color3, Variant: string? }
 
@@ -58,9 +59,7 @@ function Geometry.style(materialName: string, color: Color3, variant: string?): 
 	return { Material = resolved, Color = color, Variant = variant }
 end
 
-local function make(shape: Enum.PartType, size: Vector3, cframe: CFrame, style: Style, parent: Instance, collide: boolean?): Part
-	local part = Instance.new("Part")
-	part.Shape = shape
+local function finish(part: BasePart, size: Vector3, cframe: CFrame, style: Style, parent: Instance, collide: boolean?)
 	part.Anchored = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
@@ -75,6 +74,12 @@ local function make(shape: Enum.PartType, size: Vector3, cframe: CFrame, style: 
 	end
 	Perf.decor(part, collide ~= false)
 	part.Parent = parent
+end
+
+local function make(shape: Enum.PartType, size: Vector3, cframe: CFrame, style: Style, parent: Instance, collide: boolean?): Part
+	local part = Instance.new("Part")
+	part.Shape = shape
+	finish(part, size, cframe, style, parent, collide)
 	return part
 end
 
@@ -89,12 +94,98 @@ function Geometry.slab(minX: number, maxX: number, minZ: number, maxZ: number, t
 	return Geometry.block(size, CFrame.new(center), style, parent, true)
 end
 
--- Tilted slab whose top face passes through both points.
-function Geometry.ramp(from: Vector3, to: Vector3, width: number, style: Style, parent: Instance): Part
-	local thickness = Config.World.RampThickness
-	local size = Vector3.new(width, thickness, (to - from).Magnitude)
-	local cframe = CFrame.lookAt((from + to) / 2, to) * CFrame.new(0, -thickness / 2, 0)
+-- Tilted slab whose top face passes through both points (thickness defaults to Config.World.RampThickness).
+function Geometry.ramp(from: Vector3, to: Vector3, width: number, style: Style, parent: Instance, thickness: number?): Part
+	local depth = thickness or Config.World.RampThickness
+	local size = Vector3.new(width, depth, (to - from).Magnitude)
+	local cframe = CFrame.lookAt((from + to) / 2, to) * CFrame.new(0, -depth / 2, 0)
 	return Geometry.block(size, cframe, style, parent, true)
+end
+
+-- Zone floor slab tilted along one axis (T59): its top is topAtMin at the min edge of `axis` ("X" or "Z")
+-- and topAtMax at the max edge, and its top face projects exactly onto the X/Z bounds, so coplanar
+-- neighbours meet without a gap. It is at least as thick as needed for its bottom to reach `bottom` at
+-- the high end (no gap shows underneath; the low end sinks into the sea floor).
+function Geometry.tiltedSlab(
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number,
+	axis: string,
+	topAtMin: number,
+	topAtMax: number,
+	bottom: number,
+	style: Style,
+	parent: Instance
+): Part
+	local cx, cz = (minX + maxX) / 2, (minZ + maxZ) / 2
+	local from, to, width
+	if axis == "X" then
+		from = Vector3.new(math.min(minX, maxX), topAtMin, cz)
+		to = Vector3.new(math.max(minX, maxX), topAtMax, cz)
+		width = math.abs(maxZ - minZ)
+	else
+		from = Vector3.new(cx, topAtMin, math.min(minZ, maxZ))
+		to = Vector3.new(cx, topAtMax, math.max(minZ, maxZ))
+		width = math.abs(maxX - minX)
+	end
+	local thickness = math.max(math.max(topAtMin, topAtMax) - bottom, Config.World.RampThickness)
+	return Geometry.ramp(from, to, width, style, parent, thickness)
+end
+
+local function wedge(size: Vector3, cframe: CFrame, style: Style, parent: Instance): WedgePart
+	local part = Instance.new("WedgePart")
+	finish(part, size, cframe, style, parent, true)
+	return part
+end
+
+-- Solid triangle whose upper face is exactly the triangle a-b-c (two WedgeParts, `thickness` below it).
+-- Used where a ramp joins a tilted slab edge, so its two ends are not parallel (a twisted quad).
+function Geometry.triangle(a: Vector3, b: Vector3, c: Vector3, thickness: number, style: Style, parent: Instance): { BasePart }
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	-- Reorder so b-c is the longest edge; a is then the apex above it.
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local right = ac:Cross(ab).Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	-- Each wedge is centred on the triangle plane along `right`; sink it by half its thickness along the
+	-- upward normal so its top face lies in the plane.
+	local normal = if right.Y >= 0 then right else -right
+	local sink = -normal * (thickness / 2)
+	local first = wedge(
+		Vector3.new(thickness, height, math.abs(ab:Dot(back))),
+		CFrame.fromMatrix((a + b) / 2 + sink, right, up, back),
+		style,
+		parent
+	)
+	local second = wedge(
+		Vector3.new(thickness, height, math.abs(ac:Dot(back))),
+		CFrame.fromMatrix((a + c) / 2 + sink, -right, up, -back),
+		style,
+		parent
+	)
+	return { first, second }
+end
+
+-- Quad a-b-c-d (corners in order around the edge) as two flush triangles; works for twisted quads.
+function Geometry.quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, thickness: number, style: Style, parent: Instance): { BasePart }
+	local parts = Geometry.triangle(a, b, c, thickness, style, parent)
+	for _, part in Geometry.triangle(a, c, d, thickness, style, parent) do
+		table.insert(parts, part)
+	end
+	return parts
+end
+
+-- Floor height of a zone at X/Z (tilted slabs, T59). Shared implementation: ZoneUtil.floorY.
+function Geometry.floorY(zoneId: string, x: number, z: number): number
+	return ZoneUtil.floorY(zoneId, x, z)
 end
 
 -- Vertical cylinder centred on `center`.

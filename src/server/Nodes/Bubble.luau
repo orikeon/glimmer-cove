@@ -5,7 +5,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local CatchService = require(script.Parent.Parent:WaitForChild("Services"):WaitForChild("CatchService"))
 
 local ROOT_NAME = "HumanoidRootPart"
@@ -15,6 +17,7 @@ type Node = {
 	Part: BasePart,
 	Alive: boolean,
 	Area: any,
+	Zone: any,
 	Consume: () -> (),
 	[string]: any,
 }
@@ -27,7 +30,8 @@ Bubble.Visible = true
 function Bubble.create(node: Node)
 	local part = node.Part
 	local position = part.Position
-	part.Position = Vector3.new(position.X, node.Area.Y + Config.Bubble.StartLift, position.Z)
+	local floor = ZoneUtil.floorY(node.Zone.Id, position.X, position.Z) -- tilted floor at this X/Z (T59)
+	part.Position = Vector3.new(position.X, floor + Config.Bubble.StartLift, position.Z)
 end
 
 function Bubble.step(node: Node, dt: number)

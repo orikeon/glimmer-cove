@@ -343,8 +343,13 @@ local Config = {
 	-- (TopInset = studs below Island.Top). SpawnSize: SpawnLocation size. FlatsRockScale: Flats decorator rock scale range.
 	-- Lighthouse: Base = rock cylinder, Tiers = primitive fallback tower (diameters bottom to top, each TierHeight),
 	-- Lamp = Neon ball LampSize above the base top at LampHeight.
+	-- PlateauTiltDeg: degrees every zone floor slab descends towards its seaward side (1-2, GDD 3.1 tide sweep);
+	-- a slab may override it with TiltDeg in Data/Zones. SeamEpsilon: studs under which two seam heights count
+	-- as equal (ramp ends snapping onto slab tops, flat vs twisted ramp ends).
 	World = {
 		RampThickness = 2,
+		PlateauTiltDeg = 1.5,
+		SeamEpsilon = 0.001,
 		SeaFloor = { MinX = -360, MaxX = 360, MinZ = -190, MaxZ = 300, Top = -10, Thickness = 2 },
 		Island = { MinX = -110, MaxX = 110, MinZ = -160, MaxZ = 50, Top = 6, Bottom = -10 },
 		Skirt = { Thickness = 1, TopInset = 0.5 },

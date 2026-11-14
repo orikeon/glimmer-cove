@@ -114,7 +114,8 @@ function Lure.step(node: Node, _dt: number)
 	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
 	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance)
 	if point then
-		part.Position = Vector3.new(point.X, part.Position.Y, point.Z)
+		-- randomPoint samples the tilted floor at the new X/Z (T59), so the Y changes with it.
+		part.Position = point
 	end
 	state.NearSince = nil
 end

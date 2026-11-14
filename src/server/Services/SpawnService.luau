@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ZonesData = require(Shared:WaitForChild("Data"):WaitForChild("Zones"))
+local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Roll = require(script.Parent.Parent:WaitForChild("Roll"))
 
 type ZoneRow = ZonesData.Zone
@@ -130,8 +131,18 @@ local function rootPositions(): { Vector3 }
 	return out
 end
 
-local function anchorY(area: AreaRow): number
-	return area.Y + Config.Spawn.AnchorSize / 2
+local zoneIdByArea: { [AreaRow]: string } = {}
+for _, zone in Config.Zones do
+	for _, area in zone.Areas do
+		zoneIdByArea[area] = zone.Id
+	end
+end
+
+-- Anchor centre over the (tilted, T59) zone floor at X/Z.
+local function anchorY(area: AreaRow, x: number, z: number): number
+	local zoneId = zoneIdByArea[area]
+	local floor = if zoneId then ZoneUtil.floorY(zoneId, x, z) else area.Y
+	return floor + Config.Spawn.AnchorSize / 2
 end
 
 -- Removes a node without touching the area's respawn timer.
@@ -156,9 +167,10 @@ function SpawnService.randomPoint(area: AreaRow, minDistanceFromPlayers: number?
 	local state = stateByArea[area]
 	local others: { Node } = if state then state.Nodes else {}
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
-	local y = anchorY(area)
 	for _ = 1, S.Attempts do
-		local point = Vector3.new(rng:NextNumber(area.MinX, area.MaxX), y, rng:NextNumber(area.MinZ, area.MaxZ))
+		local x = rng:NextNumber(area.MinX, area.MaxX)
+		local z = rng:NextNumber(area.MinZ, area.MaxZ)
+		local point = Vector3.new(x, anchorY(area, x, z), z)
 		local ok = true
 		for _, other in others do
 			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
