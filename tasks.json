@@ -1427,7 +1427,7 @@
         "A downward raycast correction runs after placement and warns once per area when it has to lift a node by more than the Config threshold.",
         "Public APIs stay compatible (additions only). The reviewer cannot see the world: visual check in Studio on slopes and on ramps is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
