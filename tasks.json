@@ -1610,7 +1610,7 @@
         "Enabled = false reproduces today's behaviour (no prompt writes, no extra FX).",
         "Studio check (manual, report in the PR): at Low in Shell Flats a fresh shell rises spinning in ~1 s with a sand puff and becomes promptable before it settles; at Spring start on the shelf the nearby shells emerge (max 12 at once) with bubble-coloured puffs, frame time stays flat; at High the flats shells sink; walking from the island to the flats does not replay the animation on existing shells."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
