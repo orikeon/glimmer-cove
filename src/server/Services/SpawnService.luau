@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local KelpLayout = require(Shared:WaitForChild("KelpLayout"))
 local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ZonesData = require(Shared:WaitForChild("Data"):WaitForChild("Zones"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
@@ -53,6 +54,7 @@ local ROOT_NAME = "HumanoidRootPart"
 local TIER_GLOW = "Glow"
 local TIER_PLAIN = "Plain"
 local STATE_IDLE = "Idle"
+local KELP_ARCHETYPE = "Kelp"
 
 local SpawnService = {}
 
@@ -362,6 +364,96 @@ end
 -- where node areas lie that floats at most R*tan(1.5 deg) ~0.05 studs, and the steep ramps that made the T70
 -- footprint maximum float 0.6 - 1.2 studs are now rejected outright. halfHeight defaults to the area's node kind;
 -- kind (addition, T72) defaults to the area's node kind and picks the foot radius.
+-- Every per-point rule of randomPoint (T72) for one candidate X/Z: seabed / owner rule, footprint ring on no decor,
+-- no hit/miss straddle, ring slope within MaxSlopeDeg, MinSpacing to `others`, minDistanceFromPlayers to `roots`.
+-- Returns the resting anchor centre (footprintRest) or nil when the candidate fails any rule.
+local function checkPoint(
+	area: AreaRow,
+	zoneId: string,
+	x: number,
+	z: number,
+	radius: number,
+	half: number,
+	others: { Node },
+	roots: { Vector3 },
+	minDistanceFromPlayers: number?
+): Vector3?
+	local S = Config.Spawn
+	local seabed = area.Seabed == true
+	-- Seabed areas (T69): only bare sea floor clear of walls, ramps and the plot pit.
+	if seabed and ZoneUtil.seabedFloorY(x, z) == nil then
+		return nil
+	end
+	local _, owner = ZoneUtil.groundY(x, z)
+	-- Non-seabed areas: groundY falls back to the sea floor top where no zone piece / island covers the
+	-- point, which would bury the node far below the area's floor. Skip those points so every land node
+	-- rests on a real designed surface.
+	if not seabed and owner == nil then
+		return nil
+	end
+	local fp = footprintRays(x, z, radius)
+	-- Any ring ray on a rock / mesa / prop: the visual would sit in its flank.
+	if fp.OnDecor then
+		return nil
+	end
+	-- Some rays hit, some fell through: the footprint straddles a hole or the map edge.
+	if fp.Hits > 0 and fp.Misses > 0 then
+		return nil
+	end
+	-- Too steep (also a cliff / wall straddle): a flat visual would float on one side.
+	if footprintSlope(fp) > math.tan(math.rad(S.MaxSlopeDeg)) then
+		return nil
+	end
+	local point = Vector3.new(x, footprintRest(area, zoneId, x, z, fp, half), z)
+	for _, other in others do
+		if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
+			return nil
+		end
+	end
+	if minDistanceFromPlayers then
+		for _, position in roots do
+			if (position - point).Magnitude < minDistanceFromPlayers then
+				return nil
+			end
+		end
+	end
+	return point
+end
+
+-- Hiding spots (T82): the non-Detail KelpLayout stalks of a Kelp-archetype zone that lie inside the area rect
+-- (Detail stalks vanish on low graphics, so a Glim beside one would look exposed). Cached per area.
+local hideStalks: { [AreaRow]: { KelpLayout.Stalk } } = {}
+
+local function stalksFor(zone: ZoneRow, area: AreaRow): { KelpLayout.Stalk }
+	local cached = hideStalks[area]
+	if cached then
+		return cached
+	end
+	local list: { KelpLayout.Stalk } = {}
+	for _, stalk in KelpLayout.forZone(zone) do
+		if
+			not stalk.Detail
+			and stalk.X >= area.MinX
+			and stalk.X <= area.MaxX
+			and stalk.Z >= area.MinZ
+			and stalk.Z <= area.MaxZ
+		then
+			table.insert(list, stalk)
+		end
+	end
+	hideStalks[area] = list
+	return list
+end
+
+-- Anchor centre at a random point of the area (T72): the footprint ring (footprintRays at the kind's foot
+-- radius) must hit no decor, every ring ray must hit the map, and the ring slope must stay within
+-- Config.Spawn.MaxSlopeDeg; the node then rests on the highest ring hit (footprintRest). On the <= 1.5 deg slabs
+-- where node areas lie that floats at most R*tan(1.5 deg) ~0.05 studs, and the steep ramps that made the T70
+-- footprint maximum float 0.6 - 1.2 studs are now rejected outright. halfHeight defaults to the area's node kind;
+-- kind (addition, T72) defaults to the area's node kind and picks the foot radius.
+-- T82: in Kelp-archetype zones, with probability Kelp.Hide.Chance, first up to Hide.Attempts candidates beside a
+-- non-Detail stalk (shy Glims hide in the kelp; the Lure dart gets the same preference); every candidate goes
+-- through the same checkPoint. When none passes, the uniform loop runs unchanged.
 function SpawnService.randomPoint(
 	area: AreaRow,
 	minDistanceFromPlayers: number?,
@@ -377,51 +469,32 @@ function SpawnService.randomPoint(
 	local half = halfHeight or areaHalfHeight(area)
 	local nodeKind = kind or (if state then state.Behaviour.Kind else nil)
 	local radius = if nodeKind then ZoneUtil.nodeFootRadius(nodeKind) else S.AnchorSize / 2
-	local maxSlope = math.tan(math.rad(S.MaxSlopeDeg))
-	for _ = 1, S.Attempts do
-		local x = rng:NextNumber(area.MinX, area.MaxX)
-		local z = rng:NextNumber(area.MinZ, area.MaxZ)
-		-- Seabed areas (T69): only bare sea floor clear of walls, ramps and the plot pit.
-		if seabed and ZoneUtil.seabedFloorY(x, z) == nil then
-			continue
-		end
-		local _, owner = ZoneUtil.groundY(x, z)
-		-- Non-seabed areas: groundY falls back to the sea floor top where no zone piece / island covers the
-		-- point, which would bury the node far below the area's floor. Skip those points so every land node
-		-- rests on a real designed surface.
-		if not seabed and owner == nil then
-			continue
-		end
-		local fp = footprintRays(x, z, radius)
-		-- Any ring ray on a rock / mesa / prop: the visual would sit in its flank.
-		if fp.OnDecor then
-			continue
-		end
-		-- Some rays hit, some fell through: the footprint straddles a hole or the map edge.
-		if fp.Hits > 0 and fp.Misses > 0 then
-			continue
-		end
-		-- Too steep (also a cliff / wall straddle): a flat visual would float on one side.
-		if footprintSlope(fp) > maxSlope then
-			continue
-		end
-		local point = Vector3.new(x, footprintRest(area, zoneId, x, z, fp, half), z)
-		local ok = true
-		for _, other in others do
-			if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
-				ok = false
-				break
-			end
-		end
-		if ok and minDistanceFromPlayers then
-			for _, position in roots do
-				if (position - point).Magnitude < minDistanceFromPlayers then
-					ok = false
-					break
+	local hide = Config.World.Kelp.Hide
+	if hide.Enabled and state and state.Zone.Archetype == KELP_ARCHETYPE and rng:NextNumber() < hide.Chance then
+		local stalks = stalksFor(state.Zone, area)
+		if #stalks > 0 then
+			for _ = 1, hide.Attempts do
+				local stalk = stalks[rng:NextInteger(1, #stalks)]
+				local angle = rng:NextNumber(0, 2 * math.pi)
+				local reach = stalk.Scale * math.max(stalk.SizeMult.X, stalk.SizeMult.Z)
+				local distance = rng:NextNumber(hide.MinDist, hide.MaxDist) * reach
+				local x = stalk.X + math.cos(angle) * distance
+				local z = stalk.Z + math.sin(angle) * distance
+				-- A spot beside a stalk near the area edge may fall outside the area: skip it, nodes stay in their area.
+				if x >= area.MinX and x <= area.MaxX and z >= area.MinZ and z <= area.MaxZ then
+					local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers)
+					if point then
+						return point
+					end
 				end
 			end
 		end
-		if ok then
+	end
+	for _ = 1, S.Attempts do
+		local x = rng:NextNumber(area.MinX, area.MaxX)
+		local z = rng:NextNumber(area.MinZ, area.MaxZ)
+		local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers)
+		if point then
 			return point
 		end
 	end

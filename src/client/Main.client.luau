@@ -8,6 +8,7 @@ local ORDER: { string } = {
 	"TideController",
 	"Hud",
 	"NodeVisuals",
+	"KelpDetail",
 	"CatchFx",
 	"CoveVisuals",
 	"CovePanel",

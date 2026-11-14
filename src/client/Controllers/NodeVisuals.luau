@@ -9,7 +9,6 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -22,6 +21,7 @@ local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
 local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+local Quality = require(Lib:WaitForChild("Quality"))
 local Sound = require(Lib:WaitForChild("Sound"))
 
 local State = require(script.Parent:WaitForChild("State"))
@@ -303,25 +303,8 @@ end
 
 -- Shell drill-up / sink (T78) --------------------------------------------------------------
 
--- Player graphics level on the Enum.SavedQualitySetting 1..10 scale, read lazily per call from
--- UserGameSettings.SavedQualityLevel (the global settings function is Plugin-only and errors in a LocalScript). Automatic = 1 on
--- touch-only devices, 10 otherwise. Any lookup error or non-number value counts as full quality (10), so the
--- quality check can never break or disable the animation.
-local function qualityLevel(): number
-	local full = Enum.SavedQualitySetting.QualityLevel10.Value
-	local ok, value = pcall(function(): any
-		return UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value
-	end)
-	if not ok or typeof(value) ~= "number" then
-		return full
-	end
-	if value <= Enum.SavedQualitySetting.Automatic.Value then
-		return if UserInputService.TouchEnabled and not UserInputService.MouseEnabled
-			then Enum.SavedQualitySetting.QualityLevel1.Value
-			else full
-	end
-	return value
-end
+-- Player graphics level 1..10: Lib/Quality.level (moved there unchanged in T82, shared with KelpDetail).
+local qualityLevel = Quality.level
 
 local function cameraDistance(pos: Vector3): number
 	local camera = Workspace.CurrentCamera

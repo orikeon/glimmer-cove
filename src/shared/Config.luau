@@ -330,7 +330,9 @@ local Config = {
 	Perf = {
 		ShadowMaxExtent = 12, -- decor whose largest side is at or below this (studs) casts no shadow
 		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
-		MaxWorldParts = 1400, -- server warns when World + Nodes BaseParts exceed this (GDD 8 part budget)
+		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
+		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
+		MaxWorldParts = 1605,
 		BudgetCheckDelay = 15, -- seconds after WorldService.start before the part budget is counted
 		BudgetRecheckDebounce = 10, -- seconds: node spawns after the first count trigger at most one recount per window
 	},
@@ -441,9 +443,43 @@ local Config = {
 		Spawn = Vector3.new(0, 6.5, 30),
 		SpawnSize = Vector3.new(12, 1, 12),
 		FlatsRockScale = { Min = 0.5, Max = 1.1 },
-		-- Kelp decorator scale ranges (stalks and rocks inside the zone's first area).
-		KelpStalkScale = { Min = 0.8, Max = 1.3 },
+		-- Kelp decorator rock scale range (rocks inside the zone's first area).
 		KelpRockScale = { Min = 0.5, Max = 1 },
+		-- Kelp thicket / maze layout (T82, shared/KelpLayout; DECISIONS 2026-11-14). Counts per zone live in
+		-- Data/Zones Params (Stalks, Hedges, HedgeLength, Clumps, ClumpSize, ShapeWeights, Color / Color2).
+		Kelp = {
+			Scale = { Min = 0.85, Max = 1.25 }, -- uniform base scale of the 4 x 7.44 x 3.11 kelp_stalk mesh
+			-- Proportion multipliers on the mesh's X, Y, Z (height = 7.44 * Scale * Y):
+			-- Tall 11.1-16.3, Standard 7.0-10.2, Bushy 4.4-6.5, Sprig 3.8-5.6 studs (player is ~5).
+			Shapes = {
+				Tall = Vector3.new(0.9, 1.75, 0.9),
+				Standard = Vector3.new(1, 1.1, 1),
+				Bushy = Vector3.new(1.35, 0.7, 1.35),
+				Sprig = Vector3.new(0.6, 0.6, 0.6),
+			} :: { [string]: Vector3 },
+			-- Default shape pick weights (a zone may override with Params.ShapeWeights).
+			ShapeWeights = { Tall = 0.3, Standard = 0.35, Bushy = 0.25, Sprig = 0.1 } :: { [string]: number },
+			LeanMaxDeg = 9, -- largest lean (degrees) about the stalk's foot
+			SinkDepth = 0.35, -- studs (times Scale) the base is pushed into the floor so the leaning foot never floats
+			EdgeInset = 3, -- studs stalks stay inside the zone's first area
+			MinGap = 1.6, -- smallest horizontal distance (studs) between two stalk centres
+			PlaceAttempts = 6, -- retries of a candidate closer than MinGap before it is dropped
+			ClumpRadius = 7, -- studs: clump stalks lie uniformly in a disc of this radius
+			HedgeStep = 3.2, -- studs between neighbouring stalks of a hedge (maze wall) random walk
+			HedgeTurn = math.rad(28), -- largest heading change (radians) per hedge step
+			TintShare = 0.25, -- share of stalks built untextured in a palette colour
+			TintJitter = 0.12, -- largest lerp of a tint towards white (+) or black (-)
+			Palette = { hex("#3FA66B"), hex("#2B7A55") } :: { Color3 }, -- tint / block fallback colours (Params.Color / Color2 override)
+			DetailShare = 0.45, -- share of non-hedge stalks hidden on low graphics (tagged KelpDetailTag)
+			MinQuality = 4, -- Detail stalks are hidden on the client below this graphics level (1..10)
+			CastShadow = false, -- no kelp casts shadows (hundreds of tall thin casters)
+			RockSeedOffset = 1000, -- rocks use Random.new(Params.Seed + RockSeedOffset), separate from the stalk layout
+			-- Glims in Kelp-archetype zones spawn next to a non-Detail stalk: with probability Chance, up to Attempts
+			-- candidates at MinDist..MaxDist * stalk.Scale * max(SizeMult.X, SizeMult.Z) studs from its centre.
+			Hide = { Enabled = true, Chance = 0.85, MinDist = 1.5, MaxDist = 4.5, Attempts = 8 },
+		},
+		-- CollectionService tag of low-graphics detail kelp stalks (client KelpDetail hides them below MinQuality).
+		KelpDetailTag = "KelpDetail",
 		-- Terraces decorator: coral cluster scale on mesa tops; coral goes on mesas where
 		-- (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery == 0.
 		TerracesCoralScale = 0.7,

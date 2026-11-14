@@ -94,7 +94,8 @@ export type Zone = {
 	PearlMult: number,
 	Respawn: number,
 	GlowChance: number?,
-	-- Numbers, plus optional Color3 overrides (Kelp: Color / Color2 for the stalks).
+	-- Numbers, plus optional Color3 overrides (Kelp: Color / Color2 = stalk tint palette; Kelp layout tables
+	-- HedgeLength / ClumpSize { Min, Max } and ShapeWeights, see shared/KelpLayout).
 	Params: { [string]: any },
 	Pieces: { Piece },
 	Areas: { Area },
@@ -285,7 +286,8 @@ local Zones: { Zone } = {
 		XpMult = 1.6,
 		PearlMult = 1.6,
 		Respawn = 6,
-		Params = { Stalks = 45, Rocks = 12, Seed = 11 },
+		-- Thicket (T82): dense clumps with glades between, the rest single stalks (shared/KelpLayout).
+		Params = { Stalks = 140, Clumps = 20, ClumpSize = { Min = 4, Max = 8 }, Rocks = 12, Seed = 11 },
 		Pieces = {
 			-- Kelp floor slab (descends south towards the glass flats ramp; nominal Top at its mid, Z 26)
 			{
@@ -411,7 +413,19 @@ local Zones: { Zone } = {
 		XpMult = 3.4,
 		PearlMult = 3.4,
 		Respawn = 6,
-		Params = { Stalks = 60, Rocks = 16, Seed = 23, Color = hex("#5E8C4A"), Color2 = hex("#3D6B3A") },
+		-- Maze (T82): tall winding hedges (maze walls) plus a few clumps; Color / Color2 are the tint palette.
+		Params = {
+			Stalks = 170,
+			Hedges = 9,
+			HedgeLength = { Min = 9, Max = 15 },
+			Clumps = 6,
+			ClumpSize = { Min = 3, Max = 6 },
+			ShapeWeights = { Tall = 0.5, Standard = 0.3, Bushy = 0.15, Sprig = 0.05 },
+			Rocks = 16,
+			Seed = 23,
+			Color = hex("#5E8C4A"),
+			Color2 = hex("#3D6B3A"),
+		},
 		Pieces = {
 			-- Mangrove floor slab (T76): descends NORTH (-Z) from the Z -60 ridge it shares with Kelp Shallows,
 			-- 4.252 at Z -60 down to 0.953 at Z -186 (TiltRef -146), so water leaves it towards the north seabed.

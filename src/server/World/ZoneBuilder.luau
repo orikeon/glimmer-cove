@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local KelpLayout = require(Shared:WaitForChild("KelpLayout"))
 local Signal = require(Shared:WaitForChild("Signal"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
@@ -469,8 +470,10 @@ ZoneBuilder.register("Flats", function(zone: ZoneRow, folder: Folder)
 	end
 end)
 
--- Kelp: seeded kelp stalks and rocks at random points inside the first area's bounds.
--- Params.Color / Params.Color2 are optional Color3 overrides for the stalk colours.
+-- Kelp (T82): the thicket / maze stalks of KelpLayout.forZone (the same stalks SpawnService hides Glims beside),
+-- each on the floor at ZoneUtil.floorY; then seeded rocks at random points inside the first area's bounds, from
+-- their own Random.new(Seed + Kelp.RockSeedOffset). Params.Color / Params.Color2 are the stalk tint palette (in
+-- KelpLayout) and the block fallback colours.
 ZoneBuilder.register("Kelp", function(zone: ZoneRow, folder: Folder)
 	local area = zone.Areas[1]
 	if not area then
@@ -478,24 +481,22 @@ ZoneBuilder.register("Kelp", function(zone: ZoneRow, folder: Folder)
 	end
 	local params = zone.Params :: { [string]: any }
 	local seed = if type(params.Seed) == "number" then params.Seed else 0
-	local stalks = if type(params.Stalks) == "number" then params.Stalks else 0
 	local rocks = if type(params.Rocks) == "number" then params.Rocks else 0
 	local color: Color3? = if typeof(params.Color) == "Color3" then params.Color else nil
 	local color2: Color3? = if typeof(params.Color2) == "Color3" then params.Color2 else nil
-	local rng = Random.new(seed)
 	local W = Config.World
 
+	for _, stalk in KelpLayout.forZone(zone) do
+		Props.kelp(stalk, ZoneUtil.floorY(zone.Id, stalk.X, stalk.Z), folder, color, color2)
+	end
+
+	local rng = Random.new(seed + W.Kelp.RockSeedOffset)
 	local function point(): Vector3
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
 		return Vector3.new(x, ZoneUtil.floorY(zone.Id, x, z), z)
 	end
 
-	for _ = 1, stalks do
-		local position = point()
-		local scale = rng:NextNumber(W.KelpStalkScale.Min, W.KelpStalkScale.Max)
-		Props.kelp(position, scale, folder, color, color2)
-	end
 	for _ = 1, rocks do
 		local position = point()
 		local scale = rng:NextNumber(W.KelpRockScale.Min, W.KelpRockScale.Max)

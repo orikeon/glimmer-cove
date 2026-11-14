@@ -1,10 +1,12 @@
 --!strict
 -- Server-only decorative props (GDD 8, 10). Each tries its studio mesh first, else builds the
 -- primitive fallback from assets.json. All functions may yield: call them from task.spawn.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local KelpLayout = require(Shared:WaitForChild("KelpLayout"))
 local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
 local Perf = require(Shared:WaitForChild("Perf"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
@@ -22,7 +24,8 @@ local SPEC = {
 	Rock = { Mesh = "beach_rock", Collide = true, Color = hex("#8D8478"), Variant = "cliff_rock" },
 	Palm = { Mesh = "palm_tree", Collide = false, LeafColor = hex("#5DBB63") },
 	Lantern = { Mesh = "lantern_post", Collide = false },
-	Kelp = { Mesh = "kelp_stalk", Collide = false, Color = hex("#3FA66B"), Color2 = hex("#2B7A55") },
+	-- Kelp colours (tint palette and block fallback) live in Config.World.Kelp.Palette (T82).
+	Kelp = { Mesh = "kelp_stalk", Collide = false },
 	Coral = {
 		Mesh = "coral_cluster", Collide = false,
 		Colors = { hex("#FF8FA3"), hex("#FFB067"), hex("#B58CFF") },
@@ -149,22 +152,58 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 	return finish(built, parent)
 end
 
-function Props.kelp(position: Vector3, scale: number, parent: Instance, color: Color3?, color2: Color3?): Model
-	local s, t = SPEC.Kelp, TUNE.Kelp
-	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+-- One kelp stalk from a KelpLayout.Stalk (T82) standing on the floor at baseY. color / color2 override the
+-- block fallback palette (zone Params.Color / Color2; else Config.World.Kelp.Palette). Returns nil only for a
+-- Detail stalk when the mesh is missing (the fallback is 3 parts per stalk, so detail stalks are skipped).
+function Props.kelp(stalk: KelpLayout.Stalk, baseY: number, parent: Instance, color: Color3?, color2: Color3?): Model?
+	local s, t, K = SPEC.Kelp, TUNE.Kelp, Config.World.Kelp
+	local scale = stalk.Scale
+	-- Base pivot: the foot, sunk SinkDepth * Scale into the floor, leaning by Lean towards LeanYaw and turned to
+	-- Yaw. NOTE: this deliberate small lean about the foot is the one exception to MeshFactory's "props are never
+	-- pitched" rule; that rule is about rotation baked into an uploaded asset, which still never happens here.
+	local foot = CFrame.new(stalk.X, baseY - K.SinkDepth * scale, stalk.Z)
+		* CFrame.Angles(0, stalk.LeanYaw, 0)
+		* CFrame.Angles(stalk.Lean, 0, 0)
+		* CFrame.Angles(0, stalk.Yaw - stalk.LeanYaw, 0)
+	local meshModel, builtSize = MeshFactory.build(
+		s.Mesh,
+		t.Size * scale,
+		{ Anchored = true, CanCollide = s.Collide, UseTexture = not stalk.Tinted }
+	)
 	if meshModel then
+		-- NOTE: MeshFactory fits the mesh by its tightest axis; Props.Kelp.Size X equals the bounding box X, so
+		-- builtSize is BoundingBox * Scale and this is BoundingBox * Scale * SizeMult (non-uniform proportions).
+		local size = (builtSize or t.Size * scale) * stalk.SizeMult
+		local part = meshModel:FindFirstChildWhichIsA("BasePart")
+		if part and part:IsA("BasePart") then
+			part.Size = size
+			part.PivotOffset = CFrame.identity
+			if stalk.Tinted and stalk.Tint then
+				part.Color = stalk.Tint
+			end
+		end
+		meshModel.Name = "Kelp"
+		meshModel:PivotTo(foot * CFrame.new(0, size.Y / 2, 0))
+		Perf.decor(meshModel, s.Collide, K.CastShadow)
+		if stalk.Detail then
+			CollectionService:AddTag(meshModel, Config.World.KelpDetailTag)
+		end
 		return finish(meshModel, parent)
 	end
-	local model = newModel("Kelp", position)
-	local seg = t.Segment * scale
+	if stalk.Detail then
+		return nil
+	end
+	local model = newModel("Kelp", foot.Position)
+	local seg = t.Segment * scale * stalk.SizeMult
 	local styles = {
-		Geometry.style("SmoothPlastic", color or s.Color),
-		Geometry.style("SmoothPlastic", color2 or s.Color2),
+		Geometry.style("SmoothPlastic", color or K.Palette[1]),
+		Geometry.style("SmoothPlastic", color2 or K.Palette[#K.Palette]),
 	}
 	for i, xOffset in t.Offsets do
-		local center = position + Vector3.new(xOffset * scale, seg.Y * (i - 0.5), 0)
-		Geometry.block(seg, CFrame.new(center), styles[(i - 1) % 2 + 1], model, s.Collide)
+		local offset = CFrame.new(xOffset * scale * stalk.SizeMult.X, seg.Y * (i - 0.5), 0)
+		Geometry.block(seg, foot * offset, styles[(i - 1) % #styles + 1], model, s.Collide)
 	end
+	Perf.decor(model, s.Collide, K.CastShadow)
 	return finish(model, parent)
 end
 

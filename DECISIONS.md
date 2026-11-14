@@ -32,3 +32,11 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - Charges are saved in the profile (abilityCharges, chargesAt; a missing family means full, so existing players start full). They recharge on the wall clock, offline too. A tool swap keeps progress and only changes the recharge speed. The cooldown no longer resets on rejoin.
 - Max charges come from the level (Config.AbilityCharges.Levels), +1 each: 11 Dash, 15 Chime, 17 Updraft, 18 Dash, 19 Chime, 21 Updraft. These were the free levels; nothing existing moved. They are announced through Config.LevelUnlocks, not granted through LevelRewards.
 - Not in the GDD (3.7 has a single cooldown per ability). Tasks T80 (charges and refund) and T81 (level rewards).
+
+## 2026-11-14: Kelp zones are a thicket / maze
+- Kelp Shallows has 140 kelp stalks, mostly in 20 dense clumps with glades between (a thicket). Mangrove Maze has 170 stalks: 9 tall winding hedges (the maze walls) plus 6 clumps and singles. The layout is pure and seeded (`src/shared/KelpLayout.luau`, Config.World.Kelp), shared by the builder and the spawner.
+- Variety comes from the one `kelp_stalk` mesh (no new asset): four proportion shapes (Tall, Standard, Bushy, Sprig; 3.8 to 16.3 studs tall), a lean of up to 9 deg about the foot, random yaw, and a 25% share of untextured stalks tinted in the zone palette (Mangrove Maze uses its own Color / Color2).
+- 45% of the non-hedge stalks are low-graphics detail: the client hides them below graphics level 4 (hedges always stay). No kelp casts shadows.
+- Glims in Kelp-archetype zones spawn 1.5-4.5 x the stalk's horizontal size from a non-detail stalk 85% of the time (the Lure dart too); otherwise, or when no such spot passes the T72 checks, uniformly as before.
+- Part budget +205 (MaxWorldParts 1400 -> 1605).
+- Supersedes GDD 8 "45 kelp stalks" and the GDD 8 kelp part budget (200).
