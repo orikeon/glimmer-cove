@@ -360,6 +360,9 @@ local Config = {
 		RampSkin = 0.5,
 		RampMaxGap = 1,
 		RampStripMax = 32,
+		-- Smooth twisted ramps (T74): largest angle (degrees) between the normals of two neighbouring skin facets
+		-- of a twisted Ramp; strips are capped by RampStripMax.
+		FacetMaxDeg = 2,
 		-- Hip corners (T69): a seabed corner quad with one high corner and three on the sea floor is built from
 		-- strips whose base stays at most HipMaxGap studs under the surface; the skin (gap + RampSkin) then stays
 		-- inside the sea floor's thickness at the low corners.
@@ -389,7 +392,6 @@ local Config = {
 			{ Id = "west", MinX = -360, MaxX = -320, MinZ = -190, MaxZ = 112 },
 			{ Id = "east", MinX = 320, MaxX = 360, MinZ = -190, MaxZ = 290 },
 			{ Id = "north", MinX = -360, MaxX = 360, MinZ = -226, MaxZ = -186 },
-			{ Id = "back", MinX = -110, MaxX = 110, MinZ = -186, MaxZ = -160 }, -- the strip behind the plots
 		} :: { { Id: string, MinX: number, MaxX: number, MinZ: number, MaxZ: number, Walk: boolean? } },
 		-- Map audit (server/World/MapAudit), printed once at server start in Studio only.
 		Audit = {
@@ -400,6 +402,7 @@ local Config = {
 			Grid = 2, -- studs between coverage grid points
 			GridOffset = 0.37, -- studs the coverage grid is offset from the sea floor's min corner
 			MaxLines = 40, -- cap of printed findings (MapAudit and MapProbe each)
+			CreaseMinWidth = 20, -- Ramps at least this wide (studs) must be smooth (MapAudit.creases, T74)
 			-- Ray probe over the BUILT world (server/Dev/MapProbe, T67), Studio only.
 			ProbeEnabled = true, -- run the ray probe at all
 			ProbeDelay = 3, -- seconds after Workspace.World exists before the probe starts
@@ -745,7 +748,8 @@ local Config = {
 	-- Attempts: random point tries per spawn; AnchorSize: edge of the invisible anchor cube (studs).
 	-- Seabed areas (T69, Area.Seabed in Data/Zones): a point is used only on bare sea floor (no zone piece, no
 	-- island) at least SeabedMargin studs from any piece and from the boundary walls, and outside the
-	-- SeaFloorOpen rects named in SeabedExclude (the pit behind the plots); MinSpacing there holds across all areas.
+	-- SeaFloorOpen rects named in SeabedExclude (empty since T74: the pit behind the plots became the grass back
+	-- ramp); MinSpacing there holds across all areas.
 	-- Resting height (T71, replaces the T70 footprint maximum): a node's centre = the surface under its own centre
 	-- (server: the surface ray below; client: ZoneUtil.groundY, which matches it) + its half height
 	-- (ZoneUtil.nodeHalfHeight) + LiftMargin (ZoneUtil.nodeRestY).
@@ -766,7 +770,7 @@ local Config = {
 	-- RestAttribute: anchor attribute holding the resting centre Y (a Bubble rises above it; NodeAudit reads it).
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
-		SeabedMargin = 2, SeabedExclude = { "back" } :: { string },
+		SeabedMargin = 2, SeabedExclude = {} :: { string },
 		FootprintRadius = 2.5, LiftMargin = 0.15, GlimHalfHeight = 1.75, FootRays = 8, MaxSlopeDeg = 8,
 		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,

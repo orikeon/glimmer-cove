@@ -1,6 +1,7 @@
 --!strict
 -- Map audit (T61): a pure data check over Config.World and Config.Zones (through ZoneUtil). Lists every
--- platform edge with an exposed side, overlapping platforms, uncovered sea floor and wrongly tilted slabs.
+-- platform edge with an exposed side, overlapping platforms, uncovered sea floor, wrongly tilted slabs and
+-- creased wide twisted ramps (T74).
 -- Creates no Instances and never yields. Rule (GDD 8): +Z is the open sea, every slab descends towards +Z.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -39,7 +40,10 @@ local KIND_EXPOSED = "Exposed"
 local KIND_OVERLAP = "Overlap"
 local KIND_UNCOVERED = "Uncovered"
 local KIND_TILT = "Tilt"
+local KIND_CREASE = "Crease"
+local RAMP = "Ramp"
 local EDGE_X = "X"
+local EDGE_FACET = "facet"
 local LOG_PREFIX = "[MapAudit]"
 
 local W = Config.World
@@ -325,9 +329,42 @@ function MapAudit.tilt(): { Finding }
 	return out
 end
 
+-- Smooth twisted ramps (T74): every Ramp at least Audit.CreaseMinWidth wide whose neighbouring skin facets
+-- (ZoneUtil.pieceFacets, neighbour rule of ZoneUtil.facetCrease / pieceStrips) differ by more than
+-- FacetMaxDeg. From 0, To = its strip count, Drop = the worst angle in degrees.
+function MapAudit.creases(): { Finding }
+	local out: { Finding } = {}
+	local limit = W.FacetMaxDeg + W.SeamEpsilon
+	for _, zone in Config.Zones do
+		for index, piece in zone.Pieces do
+			local width = piece.Width
+			if piece.Kind ~= RAMP or not width or width < W.Audit.CreaseMinWidth then
+				continue
+			end
+			local facets = ZoneUtil.pieceFacets(piece)
+			if not facets then
+				continue
+			end
+			local worst = ZoneUtil.facetCrease(facets)
+			if worst > limit then
+				table.insert(out, {
+					Kind = KIND_CREASE,
+					Owner = zone.Id,
+					Piece = index,
+					Edge = EDGE_FACET,
+					From = 0,
+					To = ZoneUtil.pieceStrips(piece),
+					Drop = worst,
+				})
+			end
+		end
+	end
+	return out
+end
+
 function MapAudit.run(): { Finding }
 	local all: { Finding } = {}
-	for _, part in { MapAudit.edges(), MapAudit.overlaps(), MapAudit.coverage(), MapAudit.tilt() } do
+	for _, part in { MapAudit.edges(), MapAudit.overlaps(), MapAudit.coverage(), MapAudit.tilt(), MapAudit.creases() } do
 		table.move(part, 1, #part, #all + 1, all)
 	end
 	return all

@@ -13,7 +13,16 @@
 --
 -- Resulting heights at tan(1.5 deg): kelp/coral/shore plane 4.25 (Z -60) .. -0.25 (Z 112);
 -- mangrove/sunset plane 4.25 (Z -186) .. 1.27 (Z -72), joined to the kelp/coral north edge (4.25) by a
--- full-width bank ramp (Z -72..-60) in the zone's own floor material (T68; sand_dry stays on the island ramps); flats/glass plane -0.95 (Z 124) .. -3.05 (Z 204) .. -5.30 (Z 290).
+-- full-width bank ramp (Z -72..-60) in the zone's own floor material (T68); flats/glass plane -0.95 (Z 124) ..
+-- -3.05 (Z 204) .. -5.30 (Z 290).
+--
+-- Biome materials at zone borders (T74, DECISIONS 2026-11-14): an island ramp or corner patch takes the floor
+-- style of the zone it leads into (Kelp / Coral aprons, Mangrove / Sunset bank corners, north aprons and hip
+-- patches). sand_dry stays on the beach ramp and on the beach-side triangle (1-3-4, Material2) of the SE / SW
+-- corner patches, so the material border follows their hip ridge. The concave seabed corner between Coral
+-- Terraces and Shell Flats is coral stone (its two quads belong to coral_terraces). The pit behind the plots is
+-- gone: a grass back ramp (hub ground style, 31.6 deg) climbs from the sea floor at Z -186 to the island at
+-- Z -160 over X -80..80, and the T64/T68 walk-outs at X +-80..110 are kept and blended into it.
 -- All of it is under High (4.5) and dry at Low (-6); the shelf stays the flat sea floor (-10), dry only at
 -- Spring low (-12).
 --
@@ -48,6 +57,11 @@ export type Piece = {
 	Material: string,
 	Color: Color3,
 	Variant: string,
+	-- Quad only (T74): style of the skin triangle 1-3-4 when all three are set; the base and triangle 1-2-3
+	-- use the main style.
+	Material2: string?,
+	Color2: Color3?,
+	Variant2: string?,
 }
 
 export type Area = {
@@ -105,6 +119,10 @@ local CORAL_STYLE: Style = { Material = "Limestone", Color = CORAL_STONE, Varian
 local MANGROVE_STYLE: Style = { Material = "Ground", Color = MANGROVE_FLOOR, Variant = "kelp_floor" }
 local SUNSET_STYLE: Style = { Material = "Limestone", Color = SUNSET_STONE, Variant = "coral_stone" }
 local GLASS_STYLE: Style = { Material = "Sand", Color = GLASS_SAND, Variant = "glass_sand" }
+-- Beach-side triangle of the SE / SW corner patches (T74), same as the beach ramp.
+local BEACH_STYLE: Style = { Material = "Sand", Color = SAND_DRY, Variant = "sand_dry" }
+-- Grass back ramp behind the plots (T74): same values as WorldService GRASS, the hub ground.
+local HUB_STYLE: Style = { Material = "Grass", Color = hex("#7ED36F"), Variant = "island_grass" }
 
 local function ramp(from: Vector3, to: Vector3, width: number, style: Style): Piece
 	return {
@@ -118,13 +136,17 @@ local function ramp(from: Vector3, to: Vector3, width: number, style: Style): Pi
 	}
 end
 
-local function quad(corners: { Vector3 }, style: Style): Piece
+-- skin: optional style of triangle 1-3-4 (Material2 / Color2 / Variant2, T74).
+local function quad(corners: { Vector3 }, style: Style, skin: Style?): Piece
 	return {
 		Kind = "Quad",
 		Corners = corners,
 		Material = style.Material,
 		Color = style.Color,
 		Variant = style.Variant,
+		Material2 = if skin then skin.Material else nil,
+		Color2 = if skin then skin.Color else nil,
+		Variant2 = if skin then skin.Variant else nil,
 	}
 end
 
@@ -204,22 +226,9 @@ local Zones: { Zone } = {
 				Color = SAND_WET,
 				Variant = "sand_wet",
 			},
-			-- Seabed ramps (T69) along the west side X -120 (Z 112..220) down to the sea floor at X -150.
-			-- Concave corner with the Coral Terraces south ramp: two quads, split at Z 124 where the shore ramp
-			-- meets the flats slab. -4.1512 = the coral south ramp's east side at Z 124 (-0.252 -> -10 over 30).
-			-- Corner order fixed (rectangles: c2 - c1 == c3 - c4).
-			quad({
-				Vector3.new(-120, 2, 112),
-				Vector3.new(-150, 2, 112),
-				Vector3.new(-150, -4.1512, 124),
-				Vector3.new(-120, -2, 124),
-			}, FLATS_STYLE),
-			quad({
-				Vector3.new(-120, -2, 124),
-				Vector3.new(-150, -4.1512, 124),
-				Vector3.new(-150, -10, 142),
-				Vector3.new(-120, -2, 142),
-			}, FLATS_STYLE),
+			-- Seabed ramps (T69) along the west side X -120 (Z 142..220) down to the sea floor at X -150. The
+			-- concave corner with the Coral Terraces south ramp (Z 112..142) is coral stone since T74: its two
+			-- quads are the last pieces of coral_terraces.
 			-- Along the flats slab (Z 142..204).
 			ramp(Vector3.new(-120, -2, 173), Vector3.new(-150, -10, 173), 62, FLATS_STYLE),
 			-- Beside the flats -> shelf ramp (Z 204..220): hip, high corner first.
@@ -251,7 +260,7 @@ local Zones: { Zone } = {
 			-- (10 per 232 x 64, about 1 per 1485 sq studs); High 0 like every sea floor area. Total 31.
 			-- North band beyond the north ramps (716 x 6).
 			{ Id = "shelf", MinX = -358, MaxX = 358, MinZ = -224, MaxZ = -218, Y = -10, Nodes = { Low = 3, High = 0 }, SpringOnly = true, Seabed = true },
-			-- North of the pit behind the plots, between the two walk-out corners (156 x 26).
+			-- North of the grass back ramp behind the plots, between the two walk-out corners (156 x 26).
 			{ Id = "shelf", MinX = -78, MaxX = 78, MinZ = -214, MaxZ = -188, Y = -10, Nodes = { Low = 3, High = 0 }, SpringOnly = true, Seabed = true },
 			-- West strip beyond the Sunset Reef / Coral Terraces ramps (6 x 354).
 			{ Id = "shelf", MinX = -358, MaxX = -352, MinZ = -214, MaxZ = 140, Y = -10, Nodes = { Low = 1, High = 0 }, SpringOnly = true, Seabed = true },
@@ -290,32 +299,20 @@ local Zones: { Zone } = {
 				Color = KELP_FLOOR,
 				Variant = "kelp_floor",
 			},
-			-- East apron: one sand ramp along the whole island east side this zone touches (Z -60..50);
-			-- its low corners snap onto the kelp floor (4.252 at Z -60, 1.372 at Z 50).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(110, 6, -5),
-				To = Vector3.new(120, 2, -5),
-				Width = 110,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
+			-- East apron: one ramp along the whole island east side this zone touches (Z -60..50), in the kelp
+			-- floor style it leads into (T74); its low corners snap onto the kelp floor (4.252 at Z -60, 1.372 at
+			-- Z 50).
+			ramp(Vector3.new(110, 6, -5), Vector3.new(120, 2, -5), 110, KELP_STYLE),
 			-- South-east corner patch joining apron south end, kelp floor edge, shore slab edge and the beach
 			-- ramp's east end (snapped 6 / 1.372 / 1.057 / 1.057). Corner order fixed: both triangles start
-			-- at the island corner.
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(110, 6, 50),
-					Vector3.new(120, 2, 50),
-					Vector3.new(120, 2, 62),
-					Vector3.new(110, 2, 62),
-				},
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
+			-- at the island corner. A hip: triangle 1-2-3 continues the apron (kelp style), triangle 1-3-4 the
+			-- beach ramp (dry sand, Material2), so the material border follows the ridge (T74).
+			quad({
+				Vector3.new(110, 6, 50),
+				Vector3.new(120, 2, 50),
+				Vector3.new(120, 2, 62),
+				Vector3.new(110, 2, 62),
+			}, KELP_STYLE, BEACH_STYLE),
 			-- Seabed ramps (T69) along the east edge X 320 (Z -60..112, 4.252 -> -0.252) down to X 350, in two.
 			ramp(Vector3.new(320, 2, -17), Vector3.new(350, -10, -17), 86, KELP_STYLE),
 			ramp(Vector3.new(320, 2, 69), Vector3.new(350, -10, 69), 86, KELP_STYLE),
@@ -352,32 +349,19 @@ local Zones: { Zone } = {
 				Color = CORAL_STONE,
 				Variant = "coral_stone",
 			},
-			-- West apron: one sand ramp along the whole island west side this zone touches (Z -60..50);
-			-- its low corners snap onto the coral floor (4.252 at Z -60, 1.372 at Z 50).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(-110, 6, -5),
-				To = Vector3.new(-120, 2, -5),
-				Width = 110,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
+			-- West apron: one ramp along the whole island west side this zone touches (Z -60..50), in the coral
+			-- stone it leads into (T74); its low corners snap onto the coral floor (4.252 at Z -60, 1.372 at Z 50).
+			ramp(Vector3.new(-110, 6, -5), Vector3.new(-120, 2, -5), 110, CORAL_STYLE),
 			-- South-west corner patch joining apron south end, coral floor edge, shore slab edge and the beach
 			-- ramp's west end (snapped 6 / 1.372 / 1.057 / 1.057). Corner order fixed: both triangles start
-			-- at the island corner.
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(-110, 6, 50),
-					Vector3.new(-120, 2, 50),
-					Vector3.new(-120, 2, 62),
-					Vector3.new(-110, 2, 62),
-				},
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
+			-- at the island corner. A hip: triangle 1-2-3 continues the apron (coral style), triangle 1-3-4 the
+			-- beach ramp (dry sand, Material2), so the material border follows the ridge (T74).
+			quad({
+				Vector3.new(-110, 6, 50),
+				Vector3.new(-120, 2, 50),
+				Vector3.new(-120, 2, 62),
+				Vector3.new(-110, 2, 62),
+			}, CORAL_STYLE, BEACH_STYLE),
 			-- Seabed ramps (T69) along the west edge X -320 (Z -60..112) down to X -350, in two.
 			ramp(Vector3.new(-320, 2, -17), Vector3.new(-350, -10, -17), 86, CORAL_STYLE),
 			ramp(Vector3.new(-320, 2, 69), Vector3.new(-350, -10, 69), 86, CORAL_STYLE),
@@ -389,8 +373,24 @@ local Zones: { Zone } = {
 				Vector3.new(-320, -10, 142),
 			}, CORAL_STYLE),
 			-- Along the south edge Z 112 (-0.252, level) down to Z 142, X -320..-150; X -150..-120 is the
-			-- concave corner pair in Shell Flats.
+			-- concave corner pair below.
 			ramp(Vector3.new(-235, 2, 112), Vector3.new(-235, -10, 142), 170, CORAL_STYLE),
+			-- Concave seabed corner with the Shell Flats west seabed ramp (moved from shell_flats in T74, corners
+			-- unchanged, coral stone: the coral / wet-sand border runs along X -120 and Z 142). Two quads, split
+			-- at Z 124 where the shore ramp meets the flats slab. -4.1512 = the coral south ramp's east side at
+			-- Z 124 (-0.252 -> -10 over 30). Corner order fixed (rectangles: c2 - c1 == c3 - c4).
+			quad({
+				Vector3.new(-120, 2, 112),
+				Vector3.new(-150, 2, 112),
+				Vector3.new(-150, -4.1512, 124),
+				Vector3.new(-120, -2, 124),
+			}, CORAL_STYLE),
+			quad({
+				Vector3.new(-120, -2, 124),
+				Vector3.new(-150, -4.1512, 124),
+				Vector3.new(-150, -10, 142),
+				Vector3.new(-120, -2, 142),
+			}, CORAL_STYLE),
 		},
 		Areas = {
 			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
@@ -453,69 +453,38 @@ local Zones: { Zone } = {
 				Color = MANGROVE_FLOOR,
 				Variant = "kelp_floor",
 			},
-			-- Bank corner between the island side and the bank ramp (Z -72..-60).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(110, 6, -66),
-				To = Vector3.new(120, 2, -66),
-				Width = 12,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- North apron along the island east side (Z -160..-72).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(110, 6, -116),
-				To = Vector3.new(120, 2, -116),
-				Width = 88,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- Hip patch around the island's north-east corner (snapped 6 / 3.885 / 3.885 / 3.571).
-			-- Corner order fixed.
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(110, 6, -160),
-					Vector3.new(110, 2, -172),
-					Vector3.new(120, 2, -172),
-					Vector3.new(120, 2, -160),
-				},
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- Walk-out from the pit behind the plots (sea floor -10) up the whole platform edge at X 110, from
-			-- the tab's outer corner (Z -186) to the island skirt (Z -161), in the zone's floor material (T68).
-			-- Two pieces because that edge kinks at Z -172 (tab top -> hip patch): a ramp up to the tab edge
-			-- (4.252 / 3.885) over 30 studs, at most 25.4 degrees, no step...
-			{
-				Kind = "Ramp",
-				From = Vector3.new(80, -10, -179),
-				To = Vector3.new(110, 2, -179),
-				Width = 14,
-				Material = "Ground",
-				Color = MANGROVE_FLOOR,
-				Variant = "kelp_floor",
-			},
-			-- ...and a quad up to the hip patch's pit-side edge (3.885 at Z -172 -> 5.824 at Z -161, on its line
-			-- from 3.885 to the island corner's 6 at Z -160). It stops at the skirt (Z -161) so the island's north
-			-- edge still drops onto open sea floor (Config.World.SeaFloorOpen "back"), never onto a ramp.
-			-- Corner order fixed (a rectangle: c2 - c1 == c3 - c4).
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(80, -10, -172),
-					Vector3.new(110, 2, -172),
-					Vector3.new(110, 5.824, -161),
-					Vector3.new(80, -10, -161),
-				},
-				Material = "Ground",
-				Color = MANGROVE_FLOOR,
-				Variant = "kelp_floor",
-			},
+			-- Bank corner between the island side and the bank ramp (Z -72..-60), in the zone's floor style (T74).
+			ramp(Vector3.new(110, 6, -66), Vector3.new(120, 2, -66), 12, MANGROVE_STYLE),
+			-- North apron along the island east side (Z -160..-72), in the zone's floor style (T74).
+			ramp(Vector3.new(110, 6, -116), Vector3.new(120, 2, -116), 88, MANGROVE_STYLE),
+			-- Hip patch around the island's north-east corner (snapped 6 / 3.885 / 3.885 / 3.571), in the zone's
+			-- floor style (T74). Corner order fixed.
+			quad({
+				Vector3.new(110, 6, -160),
+				Vector3.new(110, 2, -172),
+				Vector3.new(120, 2, -172),
+				Vector3.new(120, 2, -160),
+			}, MANGROVE_STYLE),
+			-- The T64/T68 walk-outs up the platform edge at X 110 (tab Z -186..-172, hip patch Z -172..-160), kept
+			-- and blended into the grass back ramp (T74): same footprint X 80..110, style, order and outer edges;
+			-- only the inner edge at X 80 now follows the back ramp's line (-10 at Z -186, -1.3846 at Z -172,
+			-- 6 at Z -160) instead of the old pit floor, so there is no wall between them. Rectangular Quads
+			-- (corner order fixed: c2 - c1 == c3 - c4); their triangles form three planes: T1 against the tab
+			-- (25.4 deg), T2 continuing the back-ramp edge across both rows (32.6 deg), T3 under the hip patch
+			-- (10 deg). Row 1 (Z -186..-172) up to the tab edge (snapped 4.252 / 3.885)...
+			quad({
+				Vector3.new(80, -10, -186),
+				Vector3.new(110, 2, -186),
+				Vector3.new(110, 2, -172),
+				Vector3.new(80, -1.3846, -172),
+			}, MANGROVE_STYLE),
+			-- ...and row 2 (Z -172..-160) up to the hip patch's edge (3.885 -> 6), flush with the island top.
+			quad({
+				Vector3.new(110, 2, -172),
+				Vector3.new(110, 6, -160),
+				Vector3.new(80, 6, -160),
+				Vector3.new(80, -1.3846, -172),
+			}, MANGROVE_STYLE),
 			-- Seabed ramps (T69) along the east edge X 320 down to X 350: the floor slab (Z -186..-72, in two)
 			-- and the bank ramp (Z -72..-60, 1.267 -> 4.252).
 			ramp(Vector3.new(320, 2, -157.5), Vector3.new(350, -10, -157.5), 57, MANGROVE_STYLE),
@@ -538,6 +507,9 @@ local Zones: { Zone } = {
 				Vector3.new(80, -10, -216),
 				Vector3.new(80, -10, -186),
 			}, MANGROVE_STYLE),
+			-- Grass back ramp behind the plots (T74, east half X 0..80): from the sea floor at Z -186 up to the
+			-- island top at Z -160 (16 over 26, 31.6 deg), replacing the old pit. Both ends level: one WedgePart.
+			ramp(Vector3.new(40, -10, -186), Vector3.new(40, 6, -160), 80, HUB_STYLE),
 		},
 		Areas = {
 			{ Id = "maze", MinX = 128, MaxX = 312, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 14, High = 10 } },
@@ -600,65 +572,35 @@ local Zones: { Zone } = {
 				Color = SUNSET_STONE,
 				Variant = "coral_stone",
 			},
-			-- Bank corner between the island side and the bank ramp (Z -72..-60).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(-110, 6, -66),
-				To = Vector3.new(-120, 2, -66),
-				Width = 12,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- North apron along the island west side (Z -160..-72).
-			{
-				Kind = "Ramp",
-				From = Vector3.new(-110, 6, -116),
-				To = Vector3.new(-120, 2, -116),
-				Width = 88,
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- Hip patch around the island's north-west corner (snapped 6 / 3.885 / 3.885 / 3.571).
-			-- Corner order fixed.
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(-110, 6, -160),
-					Vector3.new(-110, 2, -172),
-					Vector3.new(-120, 2, -172),
-					Vector3.new(-120, 2, -160),
-				},
-				Material = "Sand",
-				Color = SAND_DRY,
-				Variant = "sand_dry",
-			},
-			-- Walk-out from the pit behind the plots up the whole platform edge at X -110 (Z -186 .. -161), in the
-			-- zone's stone (T68); mirror of the Mangrove Maze pair: a ramp up to the tab edge...
-			{
-				Kind = "Ramp",
-				From = Vector3.new(-80, -10, -179),
-				To = Vector3.new(-110, 2, -179),
-				Width = 14,
-				Material = "Limestone",
-				Color = SUNSET_STONE,
-				Variant = "coral_stone",
-			},
-			-- ...and a quad up to the hip patch's pit-side edge (3.885 at Z -172 -> 5.824 at Z -161), stopping at
-			-- the skirt. Corner order fixed (a rectangle: c2 - c1 == c3 - c4).
-			{
-				Kind = "Quad",
-				Corners = {
-					Vector3.new(-80, -10, -172),
-					Vector3.new(-110, 2, -172),
-					Vector3.new(-110, 5.824, -161),
-					Vector3.new(-80, -10, -161),
-				},
-				Material = "Limestone",
-				Color = SUNSET_STONE,
-				Variant = "coral_stone",
-			},
+			-- Bank corner between the island side and the bank ramp (Z -72..-60), in the zone's stone (T74).
+			ramp(Vector3.new(-110, 6, -66), Vector3.new(-120, 2, -66), 12, SUNSET_STYLE),
+			-- North apron along the island west side (Z -160..-72), in the zone's stone (T74).
+			ramp(Vector3.new(-110, 6, -116), Vector3.new(-120, 2, -116), 88, SUNSET_STYLE),
+			-- Hip patch around the island's north-west corner (snapped 6 / 3.885 / 3.885 / 3.571), in the zone's
+			-- stone (T74). Corner order fixed.
+			quad({
+				Vector3.new(-110, 6, -160),
+				Vector3.new(-110, 2, -172),
+				Vector3.new(-120, 2, -172),
+				Vector3.new(-120, 2, -160),
+			}, SUNSET_STYLE),
+			-- The T64/T68 walk-outs up the platform edge at X -110, kept and blended into the grass back ramp
+			-- (T74); mirror of the Mangrove Maze pair (every X negated): same footprint X -110..-80, style, order
+			-- and outer edges, only the inner edge at X -80 follows the back ramp's line. Row 1 (Z -186..-172)
+			-- up to the tab edge...
+			quad({
+				Vector3.new(-80, -10, -186),
+				Vector3.new(-110, 2, -186),
+				Vector3.new(-110, 2, -172),
+				Vector3.new(-80, -1.3846, -172),
+			}, SUNSET_STYLE),
+			-- ...and row 2 (Z -172..-160) up to the hip patch's edge, flush with the island top.
+			quad({
+				Vector3.new(-110, 2, -172),
+				Vector3.new(-110, 6, -160),
+				Vector3.new(-80, 6, -160),
+				Vector3.new(-80, -1.3846, -172),
+			}, SUNSET_STYLE),
 			-- Seabed ramps (T69), mirror of Mangrove Maze: west edge X -320 down to X -350 (floor slab in two,
 			-- bank ramp), north-west corner hip, north edge Z -186 down to Z -216, hip at the walk-out corner.
 			ramp(Vector3.new(-320, 2, -157.5), Vector3.new(-350, -10, -157.5), 57, SUNSET_STYLE),
@@ -677,6 +619,8 @@ local Zones: { Zone } = {
 				Vector3.new(-80, -10, -216),
 				Vector3.new(-80, -10, -186),
 			}, SUNSET_STYLE),
+			-- Grass back ramp behind the plots (T74, west half X -80..0), mirror of the Mangrove Maze one.
+			ramp(Vector3.new(-40, -10, -186), Vector3.new(-40, 6, -160), 80, HUB_STYLE),
 		},
 		Areas = {
 			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -76, Y = 2, Nodes = { Low = 12, High = 12 } },

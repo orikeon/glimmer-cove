@@ -111,54 +111,55 @@ local function skinLimit(minY: number): number
 	return math.max(minY - (W.SeaFloor.Top - W.SeaFloor.Thickness) - W.FillInset, W.FillInset)
 end
 
--- Rectangular footprint check (T68): returns the run (c4 -> c3) and across (c4 -> c1) vectors in X/Z when
--- c1..c4 outline a rectangle with c2 - c1 == c3 - c4 (every Ramp, and every Quad in Data/Zones), else nil.
--- Point(t, s) = c4 + run * t + across * s, so c4 = (0,0), c3 = (1,0), c2 = (1,1), c1 = (0,1).
-local function rectFrame(c: { Vector3 }): (Vector3?, Vector3?)
-	local eps = Config.World.SeamEpsilon
-	local run = flat(c[3] - c[4])
-	local across = flat(c[1] - c[4])
-	if run.Magnitude <= eps or across.Magnitude <= eps then
-		return nil, nil
-	end
-	if (flat(c[2] - c[1]) - run).Magnitude > eps or math.abs(run.Unit:Dot(across.Unit)) > eps then
-		return nil, nil
-	end
-	return run, across
-end
-
--- Height of the two-triangle surface (c1,c2,c3) / (c1,c3,c4) at (t, s), the split ZoneUtil.pieceTop uses;
--- the diagonal c1-c3 is t + s = 1.
-local function surfaceAt(c: { Vector3 }, t: number, s: number): number
-	if t + s >= 1 then
-		return c[1].Y + (c[2].Y - c[1].Y) * t + (c[2].Y - c[3].Y) * (s - 1)
-	end
-	return c[4].Y + (c[3].Y - c[4].Y) * t + (c[1].Y - c[4].Y) * s
-end
-
 type Strip = { Sa: number, Sb: number, From: number, To: number }
 
--- n strips across the piece, each with a straight base line (height From at t = 0, To at t = 1) that stays
--- at least FillInset under the surface everywhere in the strip. The surface minus a line is linear on each
--- triangle, so checking the strip corners and the two diagonal crossings is exact. Also returns the
--- largest height of the surface above any base line (how thick the skin must be).
-local function planStrips(c: { Vector3 }, n: number): ({ Strip }, number)
+-- Surface height at (t, s) of the piece's rectangle frame: read from its facets through ZoneUtil.pieceTop,
+-- so the builder has no surface formula of its own (T74). Every (t, s) passed in lies on the footprint.
+local function makeHeight(piece: any, c: { Vector3 }, run: Vector3, across: Vector3): (t: number, s: number) -> number
+	local origin = flat(c[4])
+	return function(t: number, s: number): number
+		local p = origin + run * t + across * s
+		return ZoneUtil.pieceTop(piece, p.X, p.Z) or math.min(c[1].Y, c[2].Y, c[3].Y, c[4].Y)
+	end
+end
+
+-- n base strips across the piece (n a multiple of the k facet strips, so each base strip lies inside one facet
+-- strip), each with a straight base line (height From at t = 0, To at t = 1) that stays at least FillInset
+-- under the surface everywhere in the strip. Inside a facet strip [fa, fb] the surface is two planes split
+-- by its diagonal A -> C (t = (fb - s) / (fb - fa)), and surface minus a line is linear on each, so checking
+-- the base strip corners and the two diagonal crossings is exact. Also returns the largest height of the
+-- surface above any base line (how thick the skin must be).
+local function planStrips(height: (number, number) -> number, n: number, k: number): ({ Strip }, number)
 	local inset = Config.World.FillInset
+	local m = n // k
 	local strips: { Strip } = {}
 	local maxGap = 0
 	for i = 1, n do
 		local sa, sb = (i - 1) / n, i / n
-		local points = { { 0, sa }, { 0, sb }, { 1, sa }, { 1, sb }, { 1 - sa, sa }, { 1 - sb, sb } }
-		local from = math.min(surfaceAt(c, 0, sa), surfaceAt(c, 0, sb))
-		local to = math.min(surfaceAt(c, 1, sa), surfaceAt(c, 1, sb))
+		local f = (i - 1) // m + 1
+		local fa, fb = (f - 1) / k, f / k
+		local points = {
+			{ 0, sa },
+			{ 0, sb },
+			{ 1, sa },
+			{ 1, sb },
+			{ (fb - sa) / (fb - fa), sa },
+			{ (fb - sb) / (fb - fa), sb },
+		}
+		local ys = table.create(#points)
+		for j, p in points do
+			ys[j] = height(p[1], p[2])
+		end
+		local from = math.min(ys[1], ys[2])
+		local to = math.min(ys[3], ys[4])
 		local drop = 0
-		for _, p in points do
-			drop = math.max(drop, from + (to - from) * p[1] - surfaceAt(c, p[1], p[2]))
+		for j, p in points do
+			drop = math.max(drop, from + (to - from) * p[1] - ys[j])
 		end
 		from -= drop + inset
 		to -= drop + inset
-		for _, p in points do
-			maxGap = math.max(maxGap, surfaceAt(c, p[1], p[2]) - (from + (to - from) * p[1]))
+		for j, p in points do
+			maxGap = math.max(maxGap, ys[j] - (from + (to - from) * p[1]))
 		end
 		table.insert(strips, { Sa = sa, Sb = sb, From = from, To = to })
 	end
@@ -168,18 +169,30 @@ end
 -- Twisted ramp or rectangular quad (T68, replaces the T62 thick triangles that hung below the sea floor
 -- and past the footprint): per strip a WedgePart (vertical sides, horizontal bottom) on an upright column
 -- down to the sea floor, all inside the footprint (outer sides FillInset in so no faces are coplanar), plus
--- a thin skin of the two exact surface triangles. Returns false when the footprint is not a rectangle.
-local function buildTwisted(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Folder): boolean
+-- a thin skin of one exact triangle per facet (ZoneUtil.pieceFacets, T74: twisted Ramps are cut into narrow
+-- strips so neighbouring facets differ by at most FacetMaxDeg). style2 (a Quad's Material2 style) skins the
+-- triangle (c1, c3, c4). Returns false when the footprint is not a rectangle.
+local function buildTwisted(
+	zoneId: string,
+	piece: any,
+	c: { Vector3 },
+	style: Geometry.Style,
+	style2: Geometry.Style?,
+	folder: Folder
+): boolean
 	local W = Config.World
-	local run, across = rectFrame(c)
-	if not run or not across then
+	local run, across = ZoneUtil.rectFrame(c)
+	local facets = ZoneUtil.pieceFacets(piece)
+	if not run or not across or not facets then
 		return false
 	end
-	local n = 1
-	local strips, gap = planStrips(c, n)
-	while gap > W.RampMaxGap and n < W.RampStripMax do
-		n += 1
-		strips, gap = planStrips(c, n)
+	local k = ZoneUtil.pieceStrips(piece)
+	local height = makeHeight(piece, c, run, across)
+	local m = 1
+	local strips, gap = planStrips(height, k * m, k)
+	while gap > W.RampMaxGap and k * (m + 1) <= W.RampStripMax do
+		m += 1
+		strips, gap = planStrips(height, k * m, k)
 	end
 	local acrossLen = across.Magnitude
 	local edge = W.FillInset / acrossLen
@@ -201,7 +214,13 @@ local function buildTwisted(zoneId: string, c: { Vector3 }, style: Geometry.Styl
 	if gap > limit then
 		warn(`[ZoneBuilder] {zoneId}: twisted piece skin capped at {limit} studs, base gap {gap}`)
 	end
-	tagAll(Geometry.quad(c[1], c[2], c[3], c[4], math.min(gap + W.RampSkin, limit), style, folder))
+	local thickness = math.min(gap + W.RampSkin, limit)
+	-- With one strip the facets are exactly {c1, c2, c3}, {c1, c3, c4}; style2 only ever applies to the second.
+	local single = #facets == 2
+	for index, tri in facets do
+		local skinStyle = if style2 and single and index == 2 then style2 else style
+		tagAll(Geometry.triangle(tri[1], tri[2], tri[3], thickness, skinStyle, folder))
+	end
 	return true
 end
 
@@ -216,7 +235,7 @@ end
 local function buildHip(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Folder): boolean
 	local W = Config.World
 	local eps, sea, inset = W.SeamEpsilon, W.SeaFloor.Top, W.FillInset
-	local run, across = rectFrame(c)
+	local run, across = ZoneUtil.rectFrame(c)
 	if not run or not across then
 		return false
 	end
@@ -271,8 +290,17 @@ end
 -- the T62 build: two flush triangles thick enough to reach below the lowest corner (now capped by skinLimit
 -- so they never show under the sea floor), plus a fill under them from the sea floor, kept FillInset inside
 -- the footprint and under the lowest corner so no visible faces are coplanar.
-local function buildSolidQuad(zoneId: string, piece: any, corners: { Vector3 }, style: Geometry.Style, folder: Folder)
-	if buildHip(zoneId, corners, style, folder) or buildTwisted(zoneId, corners, style, folder) then
+-- NOTE (T74): style2 (a Quad's Material2 / Color2 / Variant2) is applied by buildTwisted only; buildHip and the
+-- T62 fallback stay unchanged and skin in the main style (no hip or non-rectangular Quad in Data/Zones has one).
+local function buildSolidQuad(
+	zoneId: string,
+	piece: any,
+	corners: { Vector3 },
+	style: Geometry.Style,
+	style2: Geometry.Style?,
+	folder: Folder
+)
+	if buildHip(zoneId, corners, style, folder) or buildTwisted(zoneId, piece, corners, style, style2, folder) then
 		return
 	end
 	local W = Config.World
@@ -303,7 +331,7 @@ local function buildRamp(zoneId: string, piece: any, corners: { Vector3 }, width
 		end
 	else
 		-- An end lies on a slab edge that slopes across the ramp (island -> Kelp / Coral, walk-outs): T68 build.
-		buildSolidQuad(zoneId, piece, corners, style, folder)
+		buildSolidQuad(zoneId, piece, corners, style, nil, folder)
 	end
 end
 
@@ -335,7 +363,10 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 	elseif piece.Kind == QUAD then
 		local c = ZoneUtil.pieceCorners(piece)
 		if c then
-			buildSolidQuad(zone.Id, piece, c, style, folder)
+			-- Optional second style (T74) for the skin triangle (c1, c3, c4), only when all three fields are set.
+			local material2, color2, variant2 = piece.Material2, piece.Color2, piece.Variant2
+			local style2 = if material2 and color2 and variant2 then Geometry.style(material2, color2, variant2) else nil
+			buildSolidQuad(zone.Id, piece, c, style, style2, folder)
 			return
 		end
 	end

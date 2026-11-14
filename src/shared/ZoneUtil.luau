@@ -195,6 +195,161 @@ function ZoneUtil.pieceBounds(piece: Piece): (number?, number?, number?, number?
 	return minX, maxX, minZ, maxZ
 end
 
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function computeRectFrame(c: { Vector3 }): (Vector3?, Vector3?)
+	local eps = Config.World.SeamEpsilon
+	local run = flat(c[3] - c[4])
+	local across = flat(c[1] - c[4])
+	if run.Magnitude <= eps or across.Magnitude <= eps then
+		return nil, nil
+	end
+	if (flat(c[2] - c[1]) - run).Magnitude > eps or math.abs(run.Unit:Dot(across.Unit)) > eps then
+		return nil, nil
+	end
+	return run, across
+end
+
+type Frame = { Run: Vector3, Across: Vector3 }
+
+-- Memo per (static) corner table, e.g. the one ZoneUtil.pieceCorners returns; false marks "not a rectangle".
+local frameCache: { [{ Vector3 }]: Frame | false } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Rectangular footprint check (T68, moved here in T74): returns the run (c4 -> c3) and across (c4 -> c1)
+-- vectors in X/Z when c1..c4 outline a rectangle with c2 - c1 == c3 - c4 (every Ramp, and every Quad in
+-- Data/Zones), else nil. Point(t, s) = c4 + run * t + across * s, so c4 = (0,0), c3 = (1,0), c2 = (1,1),
+-- c1 = (0,1). Pure; memoised per corner table.
+function ZoneUtil.rectFrame(c: { Vector3 }): (Vector3?, Vector3?)
+	local cached = frameCache[c]
+	if cached == nil then
+		local run, across = computeRectFrame(c)
+		cached = if run and across then { Run = run, Across = across } else false
+		frameCache[c] = cached
+	end
+	if cached == false then
+		return nil, nil
+	end
+	return cached.Run, cached.Across
+end
+
+-- Skin facets (T74) ---------------------------------------------------------------------------
+
+-- Triangles of the bilinear surface through c1..c4 cut into k strips across the width (s), each strip split
+-- along its diagonal A -> C. P(t, s) = c4 + (c3 - c4) t + (c1 - c4) s + (c2 - c1 - c3 + c4) t s.
+local function facetsFor(c: { Vector3 }, k: number): { { Vector3 } }
+	local c1, c2, c3, c4 = c[1], c[2], c[3], c[4]
+	local dt, ds, twist = c3 - c4, c1 - c4, c2 - c1 - c3 + c4
+	local function at(t: number, s: number): Vector3
+		return c4 + dt * t + ds * s + twist * (t * s)
+	end
+	local out: { { Vector3 } } = table.create(k * 2)
+	for i = 1, k do
+		local sa, sb = (i - 1) / k, i / k
+		-- Exact corners at the outline, so k = 1 gives exactly {c1, c2, c3}, {c1, c3, c4}.
+		local a = if i == k then c1 else at(0, sb)
+		local b = if i == k then c2 else at(1, sb)
+		local cc = if i == 1 then c3 else at(1, sa)
+		local d = if i == 1 then c4 else at(0, sa)
+		table.insert(out, { a, b, cc })
+		table.insert(out, { a, cc, d })
+	end
+	return out
+end
+
+local function facetNormal(tri: { Vector3 }): Vector3?
+	local n = (tri[2] - tri[1]):Cross(tri[3] - tri[1])
+	if n.Magnitude <= Config.World.SeamEpsilon then
+		return nil
+	end
+	return n.Unit
+end
+
+local function angleDeg(a: { Vector3 }, b: { Vector3 }): number
+	local na, nb = facetNormal(a), facetNormal(b)
+	if not na or not nb then
+		return 0
+	end
+	return math.deg(math.acos(math.clamp(na:Dot(nb), -1, 1)))
+end
+
+-- Largest angle (degrees) between the normals of neighbouring facets of a pieceFacets-style list: {A, B, C}
+-- with {A, C, D} of the same strip, and {A, B, C} of strip i with {A, C, D} of strip i + 1 (shared edge A-B).
+function ZoneUtil.facetCrease(facets: { { Vector3 } }): number
+	local worst = 0
+	local strips = #facets // 2
+	for i = 1, strips do
+		local upper, lower = facets[2 * i - 1], facets[2 * i]
+		worst = math.max(worst, angleDeg(upper, lower))
+		if i < strips then
+			worst = math.max(worst, angleDeg(upper, facets[2 * (i + 1)]))
+		end
+	end
+	return worst
+end
+
+local function isTwistedRamp(piece: Piece, c: { Vector3 }): boolean
+	if piece.Kind ~= RAMP then
+		return false
+	end
+	local eps = Config.World.SeamEpsilon
+	-- The flat test of ZoneBuilder.buildRamp: both ends level across the width.
+	if math.abs(c[1].Y - c[4].Y) <= eps and math.abs(c[2].Y - c[3].Y) <= eps then
+		return false
+	end
+	local run, across = ZoneUtil.rectFrame(c)
+	return run ~= nil and across ~= nil
+end
+
+local function computeStrips(piece: Piece): number
+	local c = ZoneUtil.pieceCorners(piece)
+	if not c or not isTwistedRamp(piece, c) then
+		return 1
+	end
+	local W = Config.World
+	for k = 1, W.RampStripMax do
+		if ZoneUtil.facetCrease(facetsFor(c, k)) <= W.FacetMaxDeg then
+			return k
+		end
+	end
+	-- No k reaches FacetMaxDeg (short corner ramps): keep the two designed triangles.
+	return 1
+end
+
+local stripCache: { [Piece]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Number of skin strips across a piece's width (T74): 1 for Slabs, Quads, Ramps with both ends level and
+-- non-rectangular footprints; for any other (twisted) Ramp the smallest k in 1..RampStripMax whose
+-- neighbouring facets differ by at most FacetMaxDeg (ZoneUtil.facetCrease), else 1. Pure; memoised per piece.
+function ZoneUtil.pieceStrips(piece: Piece): number
+	local cached = stripCache[piece]
+	if cached == nil then
+		cached = computeStrips(piece)
+		stripCache[piece] = cached
+	end
+	return cached
+end
+
+local facetCache: { [Piece]: { { Vector3 } } | false } = setmetatable({}, { __mode = "k" }) :: any
+
+-- The top surface of a Ramp / Quad as triangles {a, b, c} (T74): pieceStrips(piece) strips across the width,
+-- strip i (sa = (i - 1) / k, sb = i / k) with A = P(0, sb), B = P(1, sb), C = P(1, sa), D = P(0, sa) gives
+-- {A, B, C} then {A, C, D}. With k = 1 that is {c1, c2, c3}, {c1, c3, c4}. The outline edges stay straight,
+-- so neighbours stay flush. nil for Slabs and pieces without corners. Pure; memoised per piece.
+function ZoneUtil.pieceFacets(piece: Piece): { { Vector3 } }?
+	local cached = facetCache[piece]
+	if cached == nil then
+		local c = if piece.Kind == RAMP or piece.Kind == QUAD then ZoneUtil.pieceCorners(piece) else nil
+		cached = if c then facetsFor(c, ZoneUtil.pieceStrips(piece)) else false
+		facetCache[piece] = cached
+	end
+	if cached == false then
+		return nil
+	end
+	return cached
+end
+
 -- Barycentric height of X/Z inside triangle a-b-c (X/Z plane), nil outside it or when degenerate.
 local function triangleHeight(a: Vector3, b: Vector3, c: Vector3, x: number, z: number): number?
 	local eps = Config.World.SeamEpsilon
@@ -211,8 +366,34 @@ local function triangleHeight(a: Vector3, b: Vector3, c: Vector3, x: number, z: 
 	return w1 * a.Y + w2 * b.Y + w3 * c.Y
 end
 
+type Box = { MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+
+local boxCache: { [Piece]: Box | false } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Footprint bounds padded by SeamEpsilon times the footprint diagonal: triangleHeight accepts barycentric
+-- weights down to -SeamEpsilon, i.e. points up to SeamEpsilon * (triangle altitude) outside a facet, and no
+-- altitude exceeds the diagonal. So every point pieceTop can hit lies inside this box.
+local function paddedBounds(piece: Piece): Box?
+	local cached = boxCache[piece]
+	if cached == nil then
+		local minX, maxX, minZ, maxZ = ZoneUtil.pieceBounds(piece)
+		if minX and maxX and minZ and maxZ then
+			local pad = Config.World.SeamEpsilon * Vector2.new(maxX - minX, maxZ - minZ).Magnitude
+			cached = { MinX = minX - pad, MaxX = maxX + pad, MinZ = minZ - pad, MaxZ = maxZ + pad }
+		else
+			cached = false
+		end
+		boxCache[piece] = cached
+	end
+	if cached == false then
+		return nil
+	end
+	return cached
+end
+
 -- Height of the piece's top surface at X/Z, nil outside its footprint.
--- Ramp / Quad: triangles (c1, c2, c3) then (c1, c3, c4).
+-- Ramp / Quad: interpolated over ZoneUtil.pieceFacets (first facet that contains X/Z); with one strip these
+-- are the triangles (c1, c2, c3) then (c1, c3, c4).
 function ZoneUtil.pieceTop(piece: Piece, x: number, z: number): number?
 	if piece.Kind == SLAB then
 		if ZoneUtil.slabCovers(piece, x, z) then
@@ -223,11 +404,22 @@ function ZoneUtil.pieceTop(piece: Piece, x: number, z: number): number?
 	if piece.Kind ~= RAMP and piece.Kind ~= QUAD then
 		return nil
 	end
-	local c = ZoneUtil.pieceCorners(piece)
-	if not c then
+	local facets = ZoneUtil.pieceFacets(piece)
+	if not facets then
 		return nil
 	end
-	return triangleHeight(c[1], c[2], c[3], x, z) or triangleHeight(c[1], c[3], c[4], x, z)
+	-- Cheap reject outside the padded footprint bounds before the facet tests (same results, fewer tests).
+	local box = paddedBounds(piece)
+	if not box or not inside(x, z, box.MinX, box.MaxX, box.MinZ, box.MaxZ) then
+		return nil
+	end
+	for _, tri in facets do
+		local y = triangleHeight(tri[1], tri[2], tri[3], x, z)
+		if y then
+			return y
+		end
+	end
+	return nil
 end
 
 -- Highest Ramp/Quad top of the zone under X/Z, or nil.
