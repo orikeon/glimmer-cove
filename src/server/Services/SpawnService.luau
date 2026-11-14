@@ -466,6 +466,7 @@ local function spawnNode(state: AreaState)
 	part:SetAttribute("ZoneId", zone.Id)
 	part:SetAttribute("Tier", tier)
 	part:SetAttribute("Charmed", false)
+	part:SetAttribute(Config.Spawn.SpawnTimeAttribute, WorldClock.now())
 	if behaviour.Visible then
 		part:SetAttribute("SpeciesId", speciesId)
 		part:SetAttribute("VariantId", variantId)

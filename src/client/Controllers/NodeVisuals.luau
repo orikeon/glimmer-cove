@@ -3,21 +3,26 @@
 -- this controller builds a local look for each one near the camera and pops it when the node goes away.
 -- One Heartbeat connection drives every moving visual and every per-node timer (no per-node connections or
 -- delayed tasks); the shell wiggle is two short tweens, both started from that Heartbeat step.
+-- T78: a freshly spawned shell drills up out of the sand (spin + rise) and a shell removed by the tide drills back
+-- down; both are per-frame CFrame writes from the same step(), over the small `emerging` / `sinking` sets only.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
 local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+local Sound = require(Lib:WaitForChild("Sound"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -58,6 +63,35 @@ local SHELL_KIND = "Shell"
 local GLIM_KIND = "Glim"
 local BUBBLE_KIND = "Bubble"
 
+-- Shell drill-up / sink tuning (T78).
+local E = Config.Fx.ShellNodeEmerge
+local SPAWN_TIME_ATTR: string = Config.Spawn.SpawnTimeAttribute
+local TWO_PI = 2 * math.pi
+
+-- One running drill-up. start/duration in os.clock() seconds; full = graphics level passes E.MinQuality (spin,
+-- ring, sound); surface = rest surface point under the shell; prompt = the anchor prompt this client disabled.
+type Emerge = {
+	start: number,
+	duration: number,
+	full: boolean,
+	surface: Vector3,
+	fxDone: boolean,
+	prompt: ProximityPrompt?,
+	glowDisc: BasePart?,
+	glowLight: PointLight?,
+}
+
+-- A detached shell visual drilling back down after a tide removal; destroyed at the end.
+type Sinker = {
+	model: Instance,
+	parts: { BasePart },
+	bases: { CFrame },
+	center: Vector3,
+	start: number,
+	duration: number,
+	full: boolean,
+}
+
 type Mover = {
 	glim: Model,
 	bubble: BasePart?,
@@ -84,16 +118,30 @@ type Entry = {
 	nextWiggle: number,
 	-- wiggleBack: os.clock() time at which step() tweens the shell back to rest; 0 = no wiggle in progress.
 	wiggleBack: number,
+	-- tweens: the running wiggle/settle tweens on shellParts; cancelled before a drill-up/sink writes the CFrames.
+	tweens: { Tween },
 	nextFx: number,
 	-- charm: outline shown while the anchor's Charmed attribute is true; parented to mover.glim, so it is
 	-- destroyed with the visual (unbuild clears the reference).
 	charm: Highlight?,
+	-- emerge: drill-up in progress (T78); while set, step() skips the wiggle and glow sparkle of this entry.
+	emerge: Emerge?,
+	-- buildStarted: set by the first build() of this entry. Only that first build may start an emerge (T78);
+	-- later rebuilds (cull re-rank, dropped-while-building retries) appear instantly as before.
+	buildStarted: boolean,
 }
 
 local NodeVisuals = {}
 
 local tracked: { [BasePart]: Entry } = {}
 local active: { [Entry]: boolean } = {}
+local emerging: { [Entry]: boolean } = {}
+local emergingCount = 0
+local sinking: { Sinker } = {}
+local lastSound = -math.huge
+local lastGroup: string? = nil
+local lastSpring: boolean? = nil
+local lastTideChange = -math.huge
 local folder: Folder? = nil
 local heartbeat: RBXScriptConnection? = nil
 local started = false
@@ -253,9 +301,306 @@ local function buildFor(anchor: BasePart): Built?
 	return nil
 end
 
+-- Shell drill-up / sink (T78) --------------------------------------------------------------
+
+-- Same rule as _reference GraphicsQuality: Automatic (-1) = 1 on touch-only devices, 21 otherwise.
+local function qualityLevel(): number
+	local value = settings().Rendering.QualityLevel.Value
+	if value <= Enum.QualityLevel.Automatic.Value then
+		return if UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+			then Enum.QualityLevel.Level01.Value
+			else Enum.QualityLevel.Level21.Value
+	end
+	return value
+end
+
+local function cameraDistance(pos: Vector3): number
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return math.huge
+	end
+	return (camera.CFrame.Position - pos).Magnitude
+end
+
+local function busyCount(): number
+	return emergingCount + #sinking
+end
+
+local function easeOutCubic(u: number): number
+	local v = 1 - u
+	return 1 - v * v * v
+end
+
+local function easeInOutSine(u: number): number
+	return (1 - math.cos(math.pi * u)) / 2
+end
+
+-- Height offset of the drill-up at progress t: -Depth -> +Overshoot by RiseFrac, then back to 0.
+local function riseDy(t: number): number
+	local r = E.RiseFrac
+	if t < r then
+		return -E.Depth + (E.Depth + E.Overshoot) * easeOutCubic(t / r)
+	end
+	return E.Overshoot * (1 - easeInOutSine((t - r) / (1 - r)))
+end
+
+-- Lift by dy and turn by yaw about the vertical axis through center; X/Z never travel.
+local function pose(parts: { BasePart }, bases: { CFrame }, center: Vector3, dy: number, yaw: number)
+	local m = CFrame.new(0, dy, 0) * CFrame.new(center) * CFrame.Angles(0, yaw, 0) * CFrame.new(-center)
+	for i, p in parts do
+		p.CFrame = m * bases[i]
+	end
+	if E.Clip then
+		local mod = if dy + SHELL_SIZE.Y < 0 then 1 else 0
+		for _, p in parts do
+			p.LocalTransparencyModifier = mod
+		end
+	end
+end
+
+local function surfacePoint(center: Vector3): Vector3
+	return Vector3.new(center.X, center.Y - SHELL_SIZE.Y / 2, center.Z)
+end
+
+local function surfaceColor(surface: Vector3): Color3
+	return if WorldClock.tide().Level > surface.Y then E.WetColor else E.SandColor
+end
+
+-- Sand puff (pooled Fx) when the shell top breaks the surface; ring and sound only at full quality.
+local function surfaceFx(surface: Vector3, full: boolean)
+	local color = surfaceColor(surface)
+	Fx.burst(surface, color, E.BurstCount)
+	if not full then
+		return
+	end
+	Fx.ring(surface, E.RingRadius, color, E.RingTime)
+	if E.Sound ~= "" then
+		local now = os.clock()
+		if now - lastSound >= 1 / E.MaxSoundsPerSecond and cameraDistance(surface) <= E.SoundRadius then
+			lastSound = now
+			Sound.play(E.Sound, { position = surface, volume = E.SoundVolume })
+		end
+	end
+end
+
+local function releasePrompt(em: Emerge)
+	local prompt = em.prompt
+	if prompt then
+		em.prompt = nil
+		prompt.Enabled = true
+	end
+end
+
+-- Stops a wiggle/settle in progress so nothing else writes the shell CFrames (emerge/sink own them, T78).
+local function cancelWiggle(e: Entry)
+	for _, tw in e.tweens do
+		tw:Cancel()
+	end
+	table.clear(e.tweens)
+	e.wiggleBack = 0
+end
+
+-- Ends a drill-up: prompt back on, glow on, parts exactly at their rest CFrames. Safe to call without one.
+local function finishEmerge(e: Entry)
+	local em = e.emerge
+	if em == nil then
+		return
+	end
+	e.emerge = nil
+	emerging[e] = nil
+	emergingCount -= 1
+	releasePrompt(em)
+	local disc = em.glowDisc
+	if disc then
+		disc.Transparency = GLOW_TRANSPARENCY
+	end
+	local light = em.glowLight
+	if light then
+		light.Enabled = true
+	end
+	local parts = e.shellParts
+	local bases = e.shellBase
+	if parts and bases then
+		for i, p in parts do
+			p.CFrame = bases[i]
+			if E.Clip then
+				p.LocalTransparencyModifier = 0
+			end
+		end
+	end
+end
+
+local function advanceEmerge(e: Entry, em: Emerge, now: number)
+	local parts = e.shellParts
+	local bases = e.shellBase
+	local t = math.max((now - em.start) / em.duration, 0)
+	if t >= 1 or parts == nil or bases == nil then
+		finishEmerge(e)
+		return
+	end
+	local dy = riseDy(t)
+	local yaw = if em.full then -E.SpinTurns * TWO_PI * (1 - t) ^ 2 else 0
+	pose(parts, bases, e.center, dy, yaw)
+	if not em.fxDone and dy + SHELL_SIZE.Y >= 0 then
+		em.fxDone = true
+		surfaceFx(em.surface, em.full)
+	end
+	if em.prompt and t >= E.PromptAt then
+		releasePrompt(em)
+	end
+	if t >= E.RiseFrac then
+		local light = em.glowLight
+		if light then
+			light.Enabled = true
+		end
+		local disc = em.glowDisc
+		if disc then
+			local u = (t - E.RiseFrac) / (1 - E.RiseFrac)
+			disc.Transparency = 1 + (GLOW_TRANSPARENCY - 1) * u
+		end
+	end
+end
+
+-- Called once per build of a shell visual (before it is parented). Plays only for a node spawned within E.Window,
+-- near the camera, under the E.MaxActive cap; everything else keeps the old instant appearance.
+local function startEmerge(e: Entry)
+	if not E.Enabled then
+		return
+	end
+	local visual = e.visual
+	local spawnT = e.anchor:GetAttribute(SPAWN_TIME_ATTR)
+	if visual == nil or e.shellParts == nil or e.shellBase == nil or type(spawnT) ~= "number" then
+		return
+	end
+	local age = math.max(WorldClock.now() - spawnT, 0)
+	if age >= E.Window or busyCount() >= E.MaxActive or cameraDistance(e.center) > E.Radius then
+		return
+	end
+	local full = qualityLevel() >= E.MinQuality
+	local duration = if full then E.Duration else E.Duration * E.LowQualityScale
+	local t0 = math.clamp(age / duration, 0, E.JoinMax)
+	local now = os.clock()
+	local glowDisc: BasePart? = nil
+	local glowLight: PointLight? = nil
+	if e.glow then
+		local disc = visual:FindFirstChild("Glow")
+		if disc and disc:IsA("BasePart") then
+			glowDisc = disc
+			glowLight = disc:FindFirstChildOfClass("PointLight")
+		end
+	end
+	local em: Emerge = {
+		start = now - t0 * duration,
+		duration = duration,
+		full = full,
+		surface = surfacePoint(e.center),
+		fxDone = false,
+		prompt = nil,
+		glowDisc = glowDisc,
+		glowLight = glowLight,
+	}
+	e.emerge = em
+	emerging[e] = true
+	emergingCount += 1
+	-- Wiggle and glow sparkle wait until the drill-up is over.
+	local endAt = em.start + duration
+	e.nextWiggle = endAt + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
+	cancelWiggle(e)
+	e.nextFx = endAt + rng:NextNumber(0, GLOW_FX_INTERVAL)
+	if glowDisc then
+		glowDisc.Transparency = 1
+	end
+	if glowLight then
+		glowLight.Enabled = false
+	end
+	if E.LockPrompt and t0 < E.PromptAt then
+		-- Client-only: the server's prompt is untouched; released at PromptAt, on finish and in unbuild.
+		local prompt = e.anchor:FindFirstChildOfClass("ProximityPrompt")
+		if prompt then
+			em.prompt = prompt
+			prompt.Enabled = false
+		end
+	end
+	advanceEmerge(e, em, now)
+end
+
+-- Tracks when the tide group or Spring flag last changed (sampled in cull() and on every removal).
+local function sampleTide()
+	local tide = WorldClock.tide()
+	if lastGroup ~= nil and (tide.Group ~= lastGroup or tide.Spring ~= lastSpring) then
+		lastTideChange = os.clock()
+	end
+	lastGroup = tide.Group
+	lastSpring = tide.Spring
+end
+
+-- On removal by the tide: detach the shell visual from the entry and let step() drill it back down.
+-- Returns false when the old pop path should run instead.
+local function trySink(e: Entry): boolean
+	if not (E.Enabled and E.Sink) then
+		return false
+	end
+	local visual = e.visual
+	local parts = e.shellParts
+	local bases = e.shellBase
+	if visual == nil or parts == nil or bases == nil then
+		return false
+	end
+	sampleTide()
+	if os.clock() - lastTideChange > E.SinkWindow then
+		return false
+	end
+	local own = if e.emerge then 1 else 0
+	if busyCount() - own >= E.MaxActive or cameraDistance(e.center) > E.Radius then
+		return false
+	end
+	finishEmerge(e)
+	-- A wiggle/settle tween would fight stepSinking's per-frame CFrame writes until it ends.
+	cancelWiggle(e)
+	local disc = visual:FindFirstChild("Glow")
+	if disc and disc:IsA("BasePart") then
+		disc.Transparency = 1
+		local light = disc:FindFirstChildOfClass("PointLight")
+		if light then
+			light.Enabled = false
+		end
+	end
+	-- Detach: unbuild() must not destroy it; step() destroys it at the end of the sink.
+	e.visual = nil
+	local full = qualityLevel() >= E.MinQuality
+	table.insert(sinking, {
+		model = visual,
+		parts = parts,
+		bases = bases,
+		center = e.center,
+		start = os.clock(),
+		duration = if full then E.SinkDuration else E.SinkDuration * E.LowQualityScale,
+		full = full,
+	})
+	local surface = surfacePoint(e.center)
+	Fx.burst(surface, surfaceColor(surface), E.BurstCount)
+	return true
+end
+
+local function stepSinking(now: number)
+	for i = #sinking, 1, -1 do
+		local s = sinking[i]
+		local t = (now - s.start) / s.duration
+		if t >= 1 then
+			s.model:Destroy()
+			sinking[i] = sinking[#sinking]
+			sinking[#sinking] = nil
+		else
+			local yaw = if s.full then E.SinkTurns * TWO_PI * t * t else 0
+			pose(s.parts, s.bases, s.center, -E.Depth * t * t * t, yaw)
+		end
+	end
+end
+
 -- Lifecycle per entry ----------------------------------------------------------------------
 
 local function unbuild(e: Entry)
+	finishEmerge(e)
 	e.gen += 1
 	e.building = false
 	active[e] = nil
@@ -264,7 +609,7 @@ local function unbuild(e: Entry)
 	e.mover = nil
 	e.shellParts = nil
 	e.shellBase = nil
-	e.wiggleBack = 0
+	cancelWiggle(e)
 	e.charm = nil
 	if visual then
 		visual:Destroy()
@@ -278,6 +623,8 @@ local function build(e: Entry)
 	e.building = true
 	e.gen += 1
 	local gen = e.gen
+	local firstBuild = not e.buildStarted
+	e.buildStarted = true
 	task.spawn(function()
 		local ok, result = pcall(buildFor, e.anchor)
 		if e.gen ~= gen or tracked[e.anchor] ~= e then
@@ -312,6 +659,15 @@ local function build(e: Entry)
 		e.nextWiggle = now + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
 		e.wiggleBack = 0
 		e.nextFx = now + rng:NextNumber(0, GLOW_FX_INTERVAL)
+		if result.shellParts and firstBuild then
+			-- Only on the entry's first build: a culled-and-rebuilt node never replays (T78).
+			-- Before parenting, so a fresh shell is never seen at its rest pose first (T78).
+			local emerged, err = pcall(startEmerge, e)
+			if not emerged then
+				finishEmerge(e)
+				warn(`[NodeVisuals] shell emerge failed for {e.anchor:GetFullName()}: {tostring(err)}`)
+			end
+		end
 		result.visual.Parent = getFolder()
 		active[e] = true
 		applyHold(e)
@@ -330,8 +686,11 @@ local function wiggle(e: Entry, now: number)
 	local c = e.center
 	local sign = if rng:NextNumber() < 0.5 then -1 else 1
 	local turn = CFrame.new(c) * CFrame.Angles(0, sign * WIGGLE_YAW, 0) * CFrame.new(-c)
+	table.clear(e.tweens)
 	for i, p in parts do
-		TweenService:Create(p, WIGGLE_INFO, { CFrame = turn * bases[i] }):Play()
+		local tw = TweenService:Create(p, WIGGLE_INFO, { CFrame = turn * bases[i] })
+		table.insert(e.tweens, tw)
+		tw:Play()
 	end
 	e.wiggleBack = now + WIGGLE_TIME
 end
@@ -343,8 +702,11 @@ local function settle(e: Entry)
 	if parts == nil or bases == nil then
 		return
 	end
+	table.clear(e.tweens)
 	for i, p in parts do
-		TweenService:Create(p, WIGGLE_INFO, { CFrame = bases[i] }):Play()
+		local tw = TweenService:Create(p, WIGGLE_INFO, { CFrame = bases[i] })
+		table.insert(e.tweens, tw)
+		tw:Play()
 	end
 end
 
@@ -396,7 +758,7 @@ local function step(dt: number)
 			if charm then
 				charm.Enabled = charmed
 			end
-		elseif e.shellParts then
+		elseif e.shellParts and e.emerge == nil then
 			if e.wiggleBack > 0 then
 				if now >= e.wiggleBack then
 					e.wiggleBack = 0
@@ -412,6 +774,14 @@ local function step(dt: number)
 			end
 		end
 	end
+	-- Drill-ups and sinks (T78): only the small in-flight sets, resting shells are not visited here.
+	for e in emerging do
+		local em = e.emerge
+		if em then
+			advanceEmerge(e, em, now)
+		end
+	end
+	stepSinking(now)
 end
 
 -- Tracking ---------------------------------------------------------------------------------
@@ -433,8 +803,11 @@ local function track(inst: Instance)
 		glow = false,
 		nextWiggle = 0,
 		wiggleBack = 0,
+		tweens = {},
 		nextFx = 0,
 		charm = nil,
+		emerge = nil,
+		buildStarted = false,
 	}
 	tracked[inst] = e
 	applyHold(e)
@@ -449,7 +822,8 @@ local function untrack(inst: Instance)
 		return
 	end
 	tracked[inst] = nil
-	if e.visual ~= nil then
+	-- A shell removed right after a tide change drills back down (T78); everything else pops as before.
+	if e.visual ~= nil and not trySink(e) then
 		-- NOTE: no catch_pop here. The spec asks for it on removal, but CatchFx already plays catch_pop on
 		-- CatchResult, and removals also happen on despawn/timeouts; playing it here would double-pop catches.
 		Fx.burst(e.center, rarityColor(inst), POP_COUNT)
@@ -461,6 +835,9 @@ local function cull()
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
 		return
+	end
+	if E.Enabled and E.Sink then
+		sampleTide()
 	end
 	local origin = camera.CFrame.Position
 	-- Collect in-range nodes, then keep visuals only for the nearest MaxNodeVisuals of them.
@@ -491,6 +868,9 @@ function NodeVisuals.start()
 	end
 	started = true
 	getFolder()
+	if E.Enabled and E.Sink then
+		sampleTide()
+	end
 
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(track)
 	CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrack)

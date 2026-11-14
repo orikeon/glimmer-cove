@@ -632,6 +632,26 @@ local Config = {
 		TextSize = Vector2.new(160, 40), TextStroke = 2,
 		-- Idle pooled parts are parked at this Y; the Cylinder axis (X) is rolled by RingRoll degrees to stand vertical.
 		HiddenY = -10000, RingRoll = 90,
+		-- Shell node drill-up (T78, client/Controllers/NodeVisuals; Kind "Shell" only). Seconds, studs, turns.
+		-- A shell plays it only when built within Window seconds of the anchor's Config.Spawn.SpawnTimeAttribute,
+		-- within Radius of the camera and while fewer than MaxActive emerges + sinks run; otherwise it appears as
+		-- before. A late build joins at progress age / Duration, capped at JoinMax. Over Duration the shell rises
+		-- from Depth below its rest pose to Overshoot above it by RiseFrac (ease-out cubic), then settles (in-out
+		-- sine) while spinning SpinTurns turns about its vertical axis, decelerating to its rest yaw. When its top
+		-- crosses the rest surface: one Fx.burst of BurstCount and an Fx.ring (RingRadius, RingTime) in SandColor,
+		-- WetColor when the tide level is above the surface; Sound (name, "" = silent) at SoundVolume within
+		-- SoundRadius, at most MaxSoundsPerSecond. LockPrompt: the client disables the node's prompt until PromptAt
+		-- of the progress. Clip: hide the shell while it is fully under the surface. Below graphics level MinQuality
+		-- there is no spin, ring or sound and Duration is scaled by LowQualityScale. Sink: a shell removed within
+		-- SinkWindow of a tide group / Spring change drills back down over SinkDuration (SinkTurns turns).
+		ShellNodeEmerge = {
+			Enabled = true, Duration = 1.0, SpinTurns = 1.5, Depth = 2.4, Overshoot = 0.25, RiseFrac = 0.7, Window = 1.5,
+			JoinMax = 0.5, Radius = 90, MaxActive = 12, PromptAt = 0.6, LockPrompt = true, Clip = false,
+			BurstCount = 8, RingRadius = 1.8, RingTime = 0.35, SandColor = hex("#E8CFA0"), WetColor = hex("#BFEFFF"),
+			Sound = "", SoundVolume = 0.35, SoundRadius = 40, MaxSoundsPerSecond = 2,
+			MinQuality = 4, LowQualityScale = 0.6,
+			Sink = true, SinkDuration = 0.5, SinkTurns = 0.75, SinkWindow = 3,
+		},
 	},
 
 	-- World clock (GDD 3.1). Seconds; levels are the Y of the water surface.
@@ -786,13 +806,15 @@ local Config = {
 	-- WorldWaitTimeout: wait chunk (seconds) for ZoneBuilder (pieces + decorators); SpawnService warns after each
 	-- chunk and keeps waiting, it never spawns before the world is built.
 	-- RestAttribute: anchor attribute holding the resting centre Y (a Bubble rises above it; NodeAudit reads it).
+	-- SpawnTimeAttribute: anchor attribute holding WorldClock.now() at spawn (T78; only the client's shell
+	-- emerge reads it, to tell a fresh node from an old one streaming in).
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
 		SeabedMargin = 2, SeabedExclude = {} :: { string },
 		FootprintRadius = 2.5, LiftMargin = 0.15, GlimHalfHeight = 1.75, FootRays = 8, MaxSlopeDeg = 8,
 		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
-		WorldWaitTimeout = 30, RestAttribute = "RestY",
+		WorldWaitTimeout = 30, RestAttribute = "RestY", SpawnTimeAttribute = "SpawnT",
 	},
 	-- Studio dev tools (T71). NodeAudit (server/Dev/NodeAudit): off by default; runs when NodeAudit is true or the
 	-- workspace attribute NodeAuditAttribute is set true (also mid-session). NodeAuditDelay: seconds after the world
