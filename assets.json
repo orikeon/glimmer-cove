@@ -405,6 +405,15 @@
       ],
       "spec": "loop, 15 to 40 s, muffled underwater hum with light bubbles; fades in while the camera is below the water plane",
       "fallback": "silence"
+    },
+    {
+      "name": "glass_sand",
+      "kind": "material",
+      "source": "studio",
+      "base": "Sand",
+      "prompt": "smooth clean pale sand with a soft glassy sheen, nearly uniform very light icy aqua-white colour with a faint mint-blue tint, extremely fine subtle grain with tiny bright sparkle specks like finely ground sea glass, very soft low relief, flat even surface, stylized hand-painted look, very low contrast, avoid beige, avoid yellow, avoid brown, avoid grey, avoid dark spots, avoid blotches, avoid ripples, avoid pebbles, avoid shards, continuous natural noise-like surface, no tiles, no bricks, no cells, no grout lines, no geometric pattern, no mosaic",
+      "spec": "Glass Flats floor slabs, corner patch and ramps (zone glass_flats); must read clearly cooler and lighter than sand_wet on the Shell Flats slab it touches",
+      "fallback": "Enum.Material.Sand, Color3 #CFE8F2"
     }
   ]
 }
