@@ -1488,7 +1488,7 @@
         "Remote players' followers raycast at most once per Follower.RayInterval each; local player's at most once per follower per frame.",
         "Public APIs stay compatible. The reviewer cannot see the world: walking along the Mangrove/island sand seam and the bank ramp with 6 carried Glims in Studio is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
