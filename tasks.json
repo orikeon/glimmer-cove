@@ -1653,7 +1653,7 @@
         "Every touched file starts with --!strict; task.* only; no rbxassetid://.",
         "Studio (manual, report in the PR): use Dash, rejoin within 12 s -> still cooling down; at Shell Flats scoop 3 shells right after a Dash -> the 12 s countdown drops by about 4 s per scoop; a catch with Dash ready shows no change; LayoutAudit reports no overlaps on 896x414, 667x375, 915x412, 1280x720 and 1920x1080 (pips are not visible yet at max 1). The reviewer cannot see the screen: the visual check is a human step and must not block the review."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T81",
