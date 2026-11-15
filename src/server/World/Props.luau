@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -11,6 +12,7 @@ local KelpLayout = require(Shared:WaitForChild("KelpLayout"))
 local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
 local Perf = require(Shared:WaitForChild("Perf"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
+local PropProbe = require(script.Parent:WaitForChild("PropProbe"))
 
 local function hex(s: string): Color3
 	return Color3.fromHex(s)
@@ -61,6 +63,8 @@ local function tryMesh(mesh: string, size: Vector3, scale: number, collide: bool
 end
 
 local COLLIDER_NAME = "Collider"
+local ARM_NAME = "ColliderArm"
+local ADORN_NAME = "DebugAdornment"
 
 export type ColliderSpec = { Offset: Vector2, Diameter: number, Height: number, Sink: number }
 
@@ -71,21 +75,76 @@ local function colliderBase(model: Model, groundY: number): CFrame
 	return upright.Rotation + Vector3.new(p.X, groundY, p.Z)
 end
 
--- One invisible vertical cylinder (T100, T101). `spec` Offset / Diameter / Height are in native mesh units (studs =
--- value * k), Offset relative to the model's bounding-box centre (MeshFactory pivots there, not on the post);
--- Sink is studs below `base` (not scaled). Added after Perf.decor and never passed through it (that would reset
--- CanCollide). Round, so players slide around the post / trunk.
-local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: number)
-	local sink = spec.Sink
-	local height = spec.Height * k
-	local d = spec.Diameter * k
-	local centre = base * CFrame.new(spec.Offset.X * k, (height - sink) / 2, spec.Offset.Y * k)
+-- Debug view (T102): a red AlwaysOnTop handle adornment on a collider, visible through the meshes. The collider
+-- itself stays Transparency 1.
+local function adorn(part: BasePart)
+	if part:FindFirstChild(ADORN_NAME) then
+		return
+	end
+	local a: HandleAdornment
+	if part:IsA("Part") and (part :: Part).Shape == Enum.PartType.Cylinder then
+		local cyl = Instance.new("CylinderHandleAdornment")
+		cyl.Height = part.Size.X
+		cyl.Radius = part.Size.Y / 2
+		-- Adornment axis is its Z; the cylinder part's axis is its X (vertical in the world): turn Z onto X.
+		cyl.CFrame = CFrame.Angles(0, math.pi / 2, 0)
+		a = cyl
+	else
+		local box = Instance.new("BoxHandleAdornment")
+		box.Size = part.Size
+		a = box
+	end
+	a.Name = ADORN_NAME
+	a.Adornee = part
+	a.AlwaysOnTop = true
+	a.ZIndex = TUNE.DebugZIndex
+	a.Color3 = TUNE.DebugColor
+	a.Transparency = TUNE.DebugTransparency
+	a.Parent = part
+end
+
+local function debugOn(): boolean
+	return RunService:IsStudio() and Workspace:GetAttribute(TUNE.DebugAttribute) == true
+end
+
+local function applyDebug()
+	local on = debugOn()
+	for _, inst in CollectionService:GetTagged(TUNE.ColliderTag) do
+		if inst:IsA("BasePart") then
+			if on then
+				adorn(inst)
+			else
+				local existing = inst:FindFirstChild(ADORN_NAME)
+				if existing then
+					existing:Destroy()
+				end
+			end
+		end
+	end
+end
+
+-- Live toggle in Studio: workspace:SetAttribute("DebugColliders", true / false). Config DebugColliders is the
+-- start value. Server-lifetime connections (this module is loaded once), so they are never disconnected.
+if RunService:IsStudio() then
+	if Workspace:GetAttribute(TUNE.DebugAttribute) == nil then
+		Workspace:SetAttribute(TUNE.DebugAttribute, TUNE.DebugColliders)
+	end
+	Workspace:GetAttributeChangedSignal(TUNE.DebugAttribute):Connect(applyDebug)
+	CollectionService:GetInstanceAddedSignal(TUNE.ColliderTag):Connect(function(inst: Instance)
+		if debugOn() and inst:IsA("BasePart") then
+			adorn(inst)
+		end
+	end)
+end
+
+-- Invisible, collidable, untouchable and tagged (T100, T102). Added after Perf.decor and never passed through it
+-- (that would reset CanCollide). Not parented yet.
+local function newCollider(name: string, shape: Enum.PartType, size: Vector3, cframe: CFrame): Part
 	local part = Instance.new("Part")
-	part.Name = COLLIDER_NAME
-	part.Shape = Enum.PartType.Cylinder
-	part.Size = Vector3.new(height + sink, d, d)
-	-- Cylinder axis is X: rotate it to Y.
-	part.CFrame = centre * CFrame.Angles(0, 0, math.pi / 2)
+	part.Name = name
+	part.Shape = shape
+	part.Size = size
+	part.CFrame = cframe
 	part.Anchored = true
 	part.CanCollide = true
 	part.CanTouch = false
@@ -95,12 +154,63 @@ local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: nu
 	part.CastShadow = false
 	part.Massless = true
 	part.Material = Enum.Material.SmoothPlastic
-	-- Placement check by eye (T101): only in Studio, and only when Config.World.Props.DebugColliders is on.
-	if TUNE.DebugColliders and RunService:IsStudio() then
-		part.Transparency = TUNE.DebugTransparency
-		part.Color = TUNE.DebugColor
-	end
-	part.Parent = model
+	CollectionService:AddTag(part, TUNE.ColliderTag)
+	return part
+end
+
+-- Vertical cylinder whose axis passes through `axis` (Y ignored), from `bottomY` to `topY` (all in `frame`).
+local function verticalCylinder(frame: CFrame, axis: Vector3, bottomY: number, topY: number, diameter: number): Part
+	local length = topY - bottomY
+	local centre = frame * CFrame.new(axis.X, (bottomY + topY) / 2, axis.Z)
+	-- Cylinder axis is X: rotate it to Y.
+	return newCollider(
+		COLLIDER_NAME,
+		Enum.PartType.Cylinder,
+		Vector3.new(length, diameter, diameter),
+		centre * CFrame.Angles(0, 0, math.pi / 2)
+	)
+end
+
+-- One invisible vertical cylinder (T100, T101). `spec` Offset / Diameter / Height are in native mesh units (studs =
+-- value * k), Offset relative to the model's bounding-box centre (MeshFactory pivots there, not on the post);
+-- Sink is studs below `base` (not scaled). Round, so players slide around the post / trunk.
+local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: number)
+	local d = spec.Diameter * k
+	local axis = Vector3.new(spec.Offset.X * k, 0, spec.Offset.Y * k)
+	verticalCylinder(base, axis, -spec.Sink, spec.Height * k, d).Parent = model
+end
+
+local probeWarned = false
+
+-- L-shaped lantern collider from the measured mesh (T102), placed with the model's upright pivot (bounding-box
+-- centre, yaw only) so it follows any yaw. Post: from Sink below the ground up to Post.Top. Arm: a square block
+-- from the post axis to the arm end, extended Diameter / 2 back so it overlaps the post. Nothing under the lamp.
+local function addLanternColliders(model: Model, shape: PropProbe.Shape, height: number, sink: number): Part
+	local pivot = MeshFactory.upright(model:GetPivot())
+	local post = shape.Post
+	local postPart = verticalCylinder(
+		pivot,
+		Vector3.new(post.X, 0, post.Z),
+		-height / 2 - sink,
+		post.Top,
+		post.Diameter
+	)
+	postPart.Parent = model
+	-- The caller only passes shapes with a non-zero arm (a missing arm is treated as a failed probe).
+	local arm = shape.Arm
+	assert(arm, "addLanternColliders needs a measured arm")
+	local delta = arm.To - arm.From
+	local dist = delta.Magnitude
+	local dir = delta.Unit
+	local from = arm.From - dir * (post.Diameter / 2)
+	local centre = (from + arm.To) / 2
+	newCollider(
+		ARM_NAME,
+		Enum.PartType.Block,
+		Vector3.new(arm.Thickness, arm.Thickness, dist + post.Diameter / 2),
+		pivot * CFrame.lookAt(centre, centre + dir)
+	).Parent = model
+	return postPart
 end
 
 -- Fallback (primitive) collider spec in studs (use with k = 1): centred on the primitive, PrimitivePad wider.
@@ -172,8 +282,8 @@ local function topMostPart(model: Model): BasePart?
 	local best: BasePart? = nil
 	local bestY = -math.huge
 	for _, d in model:GetDescendants() do
-		-- Skip the invisible collider (T100): it may be taller than the lamp.
-		if d:IsA("BasePart") and d.Name ~= COLLIDER_NAME and d.Transparency < 1 then
+		-- Skip the invisible colliders (T100, T102): they may be taller than the lamp.
+		if d:IsA("BasePart") and d.Name ~= COLLIDER_NAME and d.Name ~= ARM_NAME and d.Transparency < 1 then
 			local y = d.Position.Y + d.Size.Y / 2
 			if y > bestY then
 				bestY = y
@@ -186,8 +296,22 @@ end
 
 function Props.lanternPost(position: Vector3, scale: number, parent: Instance): Model
 	local s, t = SPEC.Lantern, TUNE.Lantern
-	local model, _, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	local model, height, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	local spec: ColliderSpec = t.Collider
+	-- Mesh lanterns (T102): post + arm measured from the uploaded asset at the same target size tryMesh used.
+	local shape: PropProbe.Shape? = if model then PropProbe.measureLantern(s.Mesh, t.Size * scale) else nil
+	-- A mesh lantern always gets exactly two colliders (post + arm): a measurement without a usable arm (none found,
+	-- two-sided, or zero length) counts as a failed probe and falls back to the T101 spec like a nil shape.
+	if shape then
+		local arm = shape.Arm
+		if not arm or (arm.To - arm.From).Magnitude <= 0 then
+			shape = nil
+		end
+	end
+	if model and not shape and not probeWarned then
+		probeWarned = true
+		warn("[Props] lantern probe failed, using Config offset")
+	end
 	if not model then
 		local fallback = newModel("LanternPost", position)
 		local postHeight = t.PostHeight * scale
@@ -221,8 +345,19 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 		light.Color = LAMP
 		light.Parent = top
 	end
-	-- On the post only, up to just below the arm / lamp (T100 review, T101): a taller collider would leave an
-	-- invisible disc beside the lamp to stand on, and one at the box centre would sit under the lamp, not the post.
+	if shape then
+		local postPart = addLanternColliders(built, shape, height, t.Collider.Sink)
+		finish(built, parent)
+		-- Self-check (T102): against the placed mesh (its own part frame + an upward ray), after parenting so the
+		-- ray can see it.
+		local ok, msg = PropProbe.verifyPlaced(shape, built, postPart)
+		if not ok then
+			warn("[Props] " .. msg)
+		end
+		return built
+	end
+	-- Primitive: centred post collider (the primitive has no arm). Mesh with a failed probe: T101 Config spec,
+	-- UNVERIFIED (from the .obj, whose axes do not match the uploaded asset).
 	addCollider(built, colliderBase(built, position.Y), spec, k)
 	return finish(built, parent)
 end

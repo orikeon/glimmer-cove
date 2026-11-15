@@ -514,11 +514,34 @@ local Config = {
 			-- NATIVE mesh units (studs = native * fitted scale k), relative to the mesh bounding-box centre, because
 			-- MeshFactory pivots a mesh model on its bounding-box centre, not on the post / trunk. Height is above
 			-- the base; Sink is studs below the base (not scaled by k) so no gap shows on uneven ground.
-			-- DebugColliders: when true AND in Studio, colliders render semi-transparent (DebugTransparency) in
-			-- DebugColor so their placement can be checked by eye. Keep false in commits.
+			-- Debug view (T102, Studio only): every collider is tagged ColliderTag; while the Workspace attribute
+			-- DebugAttribute is true each one gets a DebugColor AlwaysOnTop handle adornment (DebugTransparency,
+			-- DebugZIndex) that shows through the meshes; the colliders themselves stay Transparency 1. Toggle live:
+			-- workspace:SetAttribute("DebugColliders", true). DebugColliders is the start value. Keep false in commits.
 			DebugColliders = false,
-			DebugTransparency = 0.5,
+			DebugAttribute = "DebugColliders",
+			ColliderTag = "PropCollider",
+			DebugTransparency = 0.4,
+			DebugZIndex = 5,
 			DebugColor = Color3.fromRGB(255, 0, 0),
+			-- Lantern collider probe (T102, server/World/PropProbe): a PreciseConvexDecomposition copy of the uploaded
+			-- mesh at the fitted size is built far away at Origin and measured by raycasts (studs). Heights: fractions
+			-- of the built height (from the bottom) where the post is measured; the lowest also records the footprint
+			-- that verify() checks. Step: Z sweep step; YStep: row step of the arm scan. Pad: added to the measured
+			-- diameter / arm thickness. ArmFactor: a row is part of the arm when the mesh run connected to the post is
+			-- wider than ArmFactor x Diameter. TopFallback: Post.Top (fraction of height) when no arm is found.
+			-- RayMargin: rays start this far outside the box. Tolerance: max collider axis offset from the measured post.
+			Probe = {
+				Origin = Vector3.new(0, 2000, 0),
+				Step = 0.1,
+				YStep = 0.5,
+				Pad = 0.15,
+				Heights = { 0.1, 0.25, 0.4 },
+				ArmFactor = 2,
+				TopFallback = 0.5,
+				RayMargin = 1,
+				Tolerance = 0.5,
+			},
 			-- Fallback (primitive) colliders: centred on the post / trunk, PrimitivePad studs wider.
 			PrimitivePad = 0.2,
 			Palm = {
@@ -537,9 +560,10 @@ local Config = {
 				Size = Vector3.new(8, 14, 8),
 				PostHeight = 6, PostDiameter = 0.6, LampDiameter = 1.4,
 				LightRange = 24, LightBrightness = 1,
-				-- Post collider (T101), native units: the post stands at the +Z end of the asymmetric box (arm + lamp
-				-- stretch it), centre (0, +0.59), ~0.58 wide; at k 2.69 that is ~1.67 studs wide and ~6.7 tall, just
-				-- below the arm (straight post = lower 50% of the height), so there is no invisible disc to stand on.
+				-- Mesh lanterns get an L-shaped collider (post + arm) measured from the uploaded mesh at server start
+				-- (T102, PropProbe); Collider.Sink is still used there. The rest of this spec is only the FALLBACK when
+				-- the probe fails. UNVERIFIED: taken from assets_local/meshes/lantern_post.obj, whose axes do not match
+				-- the uploaded asset (T101 put it under the lamp). Native units: centre (0, +0.59), ~0.58 wide.
 				Collider = { Offset = Vector2.new(0, 0.59), Diameter = 0.62, Height = 2.5, Sink = 0.5 },
 			},
 			Kelp = { Size = Vector3.new(4, 13, 4), Segment = Vector3.new(1.2, 4, 1.2), Offsets = { 0, 0.5, -0.3 } },

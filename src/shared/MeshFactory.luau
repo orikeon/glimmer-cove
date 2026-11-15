@@ -7,12 +7,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 
 -- PreciseCollision: Default collision fidelity (only for things the player must collide with precisely); otherwise Box.
+-- CollisionFidelity (T102): overrides the Box / Default choice of PreciseCollision when set (e.g. a
+-- PreciseConvexDecomposition probe). Write-protected after creation like RenderFidelity, so cached per value.
 -- RenderFidelity: write-protected after creation, so it is part of the template (cached per value); default Automatic.
 export type Opts = {
 	Anchored: boolean?,
 	CanCollide: boolean?,
 	UseTexture: boolean?,
 	PreciseCollision: boolean?,
+	CollisionFidelity: Enum.CollisionFidelity?,
 	RenderFidelity: Enum.RenderFidelity?,
 }
 
@@ -39,8 +42,11 @@ end
 
 local defs = loadDefs()
 
-local function getTemplate(key: string, precise: boolean, fidelity: Enum.RenderFidelity): MeshPart?
-	local cacheKey = if precise then key .. "|precise" else key
+local function getTemplate(key: string, collision: Enum.CollisionFidelity, fidelity: Enum.RenderFidelity): MeshPart?
+	local cacheKey = key
+	if collision ~= Enum.CollisionFidelity.Box then
+		cacheKey ..= "|" .. collision.Name
+	end
 	if fidelity ~= Enum.RenderFidelity.Automatic then
 		cacheKey ..= "|" .. fidelity.Name
 	end
@@ -71,7 +77,7 @@ local function getTemplate(key: string, precise: boolean, fidelity: Enum.RenderF
 	local ok, result = pcall(function()
 		-- Fidelity is write-protected after creation: it must be passed in the options table.
 		return AssetService:CreateMeshPartAsync(Content.fromUri(id), {
-			CollisionFidelity = if precise then Enum.CollisionFidelity.Default else Enum.CollisionFidelity.Box,
+			CollisionFidelity = collision,
 			RenderFidelity = fidelity,
 		})
 	end)
@@ -111,7 +117,9 @@ end
 
 local function makePart(p: PartDef, scale: number, opts: Opts, rawBase: CFrame): MeshPart?
 	local base = uprightBase(rawBase)
-	local template = getTemplate(p.Key, opts.PreciseCollision == true, opts.RenderFidelity or Enum.RenderFidelity.Automatic)
+	local collision = opts.CollisionFidelity
+		or (if opts.PreciseCollision == true then Enum.CollisionFidelity.Default else Enum.CollisionFidelity.Box)
+	local template = getTemplate(p.Key, collision, opts.RenderFidelity or Enum.RenderFidelity.Automatic)
 	if not template then
 		return nil
 	end

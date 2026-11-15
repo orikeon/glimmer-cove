@@ -2125,7 +2125,7 @@
         "Palm colliders and spawn clearance are unchanged apart from the tag.",
         "Human check in Studio (must not block review): with DebugColliders on, the red cylinder is inside the wooden post and the red bar runs along the arm toward the lamp; the character stops at the post and can stand under the lamp; no '[Props] lantern' warnings in Output."
       ],
-      "status": "pending"
+      "status": "blocked"
     }
   ]
 }
