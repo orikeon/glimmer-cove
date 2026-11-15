@@ -414,6 +414,46 @@
       ],
       "spec": "loop, 15 to 40 s, muffled underwater hum with light bubbles; fades in while the camera is below the water plane",
       "fallback": "silence"
+    },
+    {
+      "name": "horizon_island_green",
+      "kind": "mesh",
+      "source": "studio",
+      "prompt": "a small tropical island seen from afar, a wide low sandy beach rim around two or three soft rounded green grassy hills, one hill clearly higher than the others, gently sloping, stylized toy-like cozy seaside look, chunky rounded shapes, bright saturated pastel colours, soft matte surfaces, clean readable silhouette, the island only, completely flat horizontal bottom cut exactly at the waterline, no water, no ocean, no base plate, no pedestal, no surrounding sea, no buildings, no boats",
+      "spec": "200x45x160 studs (about 4.5 times wider than tall, a bit deeper than half its width). Distant horizon island far outside the play area, seen from 500-900 studs; client-only decor, no collisions.",
+      "fallback": "no spheres: a sand Block plus two green WedgeParts back to back forming a low ridge, all above the waterline",
+      "variants": 3,
+      "budget": 3000
+    },
+    {
+      "name": "horizon_island_peaks",
+      "kind": "mesh",
+      "source": "studio",
+      "prompt": "a rocky mountainous island seen from afar, two tall rounded peaks of grey-brown rock with green slopes and a thin sandy shore, a saddle between the peaks, stylized toy-like cozy seaside look, chunky rounded shapes, bright saturated pastel colours, soft matte surfaces, clean readable silhouette, the island only, completely flat horizontal bottom cut exactly at the waterline, no water, no ocean, no base plate, no pedestal, no surrounding sea, no buildings, no boats",
+      "spec": "220x80x180 studs (about 2.75 times wider than tall). Distant horizon island far outside the play area, seen from 500-900 studs; also used untextured in pale blue as far haze silhouettes; client-only decor.",
+      "fallback": "no spheres: a rock Block base plus two tall WedgeParts / CornerWedgeParts forming two peaks, all above the waterline",
+      "variants": 3,
+      "budget": 3000
+    },
+    {
+      "name": "horizon_atoll",
+      "kind": "mesh",
+      "source": "studio",
+      "prompt": "a long low flat sandy atoll island seen from afar, a narrow curved strip of pale sand with a few small rounded green bushes along its middle, very flat, stylized toy-like cozy seaside look, chunky rounded shapes, bright saturated pastel colours, soft matte surfaces, clean readable silhouette, the island only, completely flat horizontal bottom cut exactly at the waterline, no water, no ocean, no base plate, no pedestal, no surrounding sea, no buildings, no boats",
+      "spec": "260x14x70 studs (very flat and long: about 18 times wider than tall, about 4 times wider than deep). Distant horizon atoll; palms are added by code on top.",
+      "fallback": "no spheres: a flat sand Block 260x4x50 with three low green WedgeParts on top, all above the waterline",
+      "variants": 3,
+      "budget": 2000
+    },
+    {
+      "name": "horizon_islet",
+      "kind": "mesh",
+      "source": "studio",
+      "prompt": "a small steep rocky islet seen from afar, a chunky lump of grey-brown rock with a flat-ish top where a small lighthouse could stand, a few green tufts, stylized toy-like cozy seaside look, chunky rounded shapes, bright saturated pastel colours, soft matte surfaces, clean readable silhouette, the island only, completely flat horizontal bottom cut exactly at the waterline, no water, no ocean, no base plate, no pedestal, no surrounding sea, no buildings, no boats",
+      "spec": "60x30x50 studs (twice as wide as tall). Distant rocky islet; a lighthouse mesh is placed on its top by code.",
+      "fallback": "no spheres: a rock Block plus a WedgePart, all above the waterline",
+      "variants": 3,
+      "budget": 2000
     }
   ]
 }

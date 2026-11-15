@@ -1917,7 +1917,7 @@
         "GDD 8 row and DECISIONS.md line added; every file --!strict; task.* only; no literals outside Config / Data.",
         "Human checks in Studio (must not block review): from the beach, the water and the plots islands are visible in several directions through the haze and read as land (adjust Config.Horizon colours if they vanish in the Atmosphere); islands are unreachable (walls); at spring low tide no island piece floats; at night the village windows glow and the far lighthouse blinks; with graphics 1-3 only the large silhouettes remain; no FPS drop on a phone."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T93",
@@ -1939,7 +1939,25 @@
         "GDD 8 and DECISIONS.md updated; files --!strict; task.* only.",
         "Human checks in Studio (must not block review): the boat is visible slowly sailing around the horizon and never passes through an island; gulls circle over Shell Flats, Kelp and Coral by day and disappear at night; clicks and ProximityPrompts are never blocked by gulls; no FPS drop on a phone with high graphics."
       ],
-      "status": "pending"
+      "status": "done"
+    },
+    {
+      "id": "T94",
+      "title": "Sky: Roblox Clouds layer from Config.Lighting and horizon haze check",
+      "description": "Small finishing task for the horizon (after T92/T93). Read src/server/Services/LightingService.luau, Config.Lighting, GDD 10 (Lighting paragraph).\n\n1) LightingService: add ensureClouds() next to ensureAtmosphere(): if Config.Lighting.Clouds.Enabled, find workspace.Terrain:FindFirstChildOfClass(\"Clouds\") or create one with Cover, Density, Color from Config.Lighting.Clouds (new, commented): Enabled = true, Cover = 0.45, Density = 0.4, Color = hex(\"#FFFFFF\"). The server owns it (replicates), same as Atmosphere; when Enabled is false, an existing Clouds instance created by us is left untouched / not created. Roblox scales cloud rendering with the graphics level itself; no client code.\n2) Do not change Atmosphere values in code here. Add a comment line in Config.Lighting.Atmosphere: Density and Haze also decide how far the T92 islands read (0.22 / 1.2 keeps islands at 550-950 studs as soft silhouettes; lower Density if playtests show they vanish).\n3) GDD 10 Lighting paragraph: add the Clouds line (Cover 0.45, Density 0.4, white). DECISIONS.md line (2026-11-15): Terrain Clouds layer added for the horizon (T94).",
+      "files": [
+        "src/server/Services/LightingService.luau",
+        "src/shared/Config.luau",
+        "GDD.md",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Config.Lighting.Clouds { Enabled, Cover 0.45, Density 0.4, Color #FFFFFF } with comments; LightingService creates Terrain Clouds from it once (finds an existing one first) and skips it when Enabled is false.",
+        "Atmosphere numbers are unchanged; a comment links Density / Haze to horizon island visibility.",
+        "GDD 10 and DECISIONS.md updated; files --!strict; no literals outside Config.",
+        "Human checks in Studio (must not block review): soft clouds visible by day, darker at night, islands from T92 still readable through the haze; no FPS drop on a phone."
+      ],
+      "status": "done"
     }
   ]
 }

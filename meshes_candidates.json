@@ -119,7 +119,11 @@
     "kelp_stalk": 1,
     "coral_cluster": 1,
     "beach_rock": 0,
-    "lantern_post": 1
+    "lantern_post": 1,
+    "horizon_island_green": 0,
+    "horizon_island_peaks": 0,
+    "horizon_atoll": 2,
+    "horizon_islet": 1
   },
   "glim_shell": [
     {
@@ -1284,6 +1288,469 @@
             0,
             0,
             1
+          ]
+        }
+      ]
+    }
+  ],
+  "horizon_island_green": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        148.46,
+        45.0,
+        102.27
+      ],
+      "note": "Two soft green mottled hills with no visible sandy rim; proportions are only about 25% off.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "120529987849773",
+          "TextureID": "86591247029921",
+          "Size": [
+            102.2698,
+            45.0,
+            148.4647
+          ],
+          "CFrame": [
+            0.2866363525390625,
+            -0.12882423400878906,
+            -0.16743087768554688,
+            1.3061425076547287e-14,
+            0,
+            1,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            1.3061425076547287e-14
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        95.6,
+        45.0,
+        110.4
+      ],
+      "note": "Bright green central hill with four small round lumps around it, no beach rim; far too squat and deep (about 2.1 times wider than tall).",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "71997617409940",
+          "TextureID": "140028659931624",
+          "Size": [
+            110.4048,
+            45.0,
+            95.6066
+          ],
+          "CFrame": [
+            0.14159393310546875,
+            -0.05590057373046875,
+            -0.14809226989746094,
+            1.3061425076547287e-14,
+            0,
+            1,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            1.3061425076547287e-14
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        102.78,
+        45.0,
+        115.21
+      ],
+      "note": "One big green dome with lumps around it and no clear beach; proportions are too deep and short.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "140451978417846",
+          "TextureID": "104968512023188",
+          "Size": [
+            115.2077,
+            45.0,
+            102.7797
+          ],
+          "CFrame": [
+            0.158203125,
+            -0.09538841247558594,
+            -0.13648605346679688,
+            1.3061425076547287e-14,
+            0,
+            1,
+            0,
+            1,
+            0,
+            -1,
+            0,
+            1.3061425076547287e-14
+          ]
+        }
+      ]
+    }
+  ],
+  "horizon_island_peaks": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        199.67,
+        76.73,
+        216.48
+      ],
+      "note": "Two rounded purple-grey hills on a green and sand shore, with proportions closest to the target but not rocky-looking and a little too deep.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "89392401046743",
+          "TextureID": "115687973229711",
+          "Size": [
+            155.1581,
+            76.7285,
+            180.0
+          ],
+          "CFrame": [
+            -0.0146484375,
+            0.09952163696289062,
+            0.48734283447265625,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        142.5,
+        80.0,
+        142.44
+      ],
+      "note": "Two tall brown rock peaks on green slopes, the best look, but too narrow and tall (about 1.8 times wider than tall instead of 2.75).",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "84884974175969",
+          "TextureID": "96001887770400",
+          "Size": [
+            114.7813,
+            80.0,
+            114.7019
+          ],
+          "CFrame": [
+            0.088897705078125,
+            -0.24098587036132812,
+            0.14723968505859375,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        130.29,
+        80.0,
+        130.17
+      ],
+      "note": "A single grey rock lump on a grassy base, with only one peak and too narrow and tall.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "100812805738322",
+          "TextureID": "105292762561601",
+          "Size": [
+            104.9705,
+            80.0,
+            104.8068
+          ],
+          "CFrame": [
+            0.099884033203125,
+            -0.38765716552734375,
+            0.1579437255859375,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    }
+  ],
+  "horizon_atoll": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        46.04,
+        14.0,
+        37.21
+      ],
+      "note": "A flat slab with a few green bushes, but far too short and wide, about 3.3 times wider than tall instead of 18.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "133852685219258",
+          "TextureID": "118536377874102",
+          "Size": [
+            40.0453,
+            14.0,
+            26.9978
+          ],
+          "CFrame": [
+            0.04836273193359375,
+            -0.08486127853393555,
+            0.063140869140625,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        25.79,
+        14.0,
+        18.17
+      ],
+      "note": "A tiny sandy patch with a tree-like bush, much too small and short.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "112168079455014",
+          "TextureID": "71416456718451",
+          "Size": [
+            23.3332,
+            14.0,
+            12.0776
+          ],
+          "CFrame": [
+            -0.05287933349609375,
+            -0.02878713607788086,
+            0.32180023193359375,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        25.7,
+        14.0,
+        52.0
+      ],
+      "note": "A curved sand strip with green bushes, the right shape and the closest to the target, but long along Z instead of X and only about 4 times longer than tall.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "108358270987977",
+          "TextureID": "80201465244245",
+          "Size": [
+            11.8722,
+            14.0,
+            50.6881
+          ],
+          "CFrame": [
+            0.03968048095703125,
+            -0.022287368774414062,
+            0.05146026611328125,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 3,
+      "BoundingBox": [
+        50.55,
+        14.0,
+        54.59
+      ],
+      "note": "Regenerated with a stronger long and flat prompt, but it came out as a squarish green bush patch with a sand rim, so it is still the wrong proportions.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "105988843466155",
+          "TextureID": "108176956078852",
+          "Size": [
+            49.20441818237305,
+            14.0,
+            53.3474006652832
+          ],
+          "CFrame": [
+            0.06395721435546875,
+            -0.237060546875,
+            0.13037109375,
+            0.9996730089187622,
+            0,
+            0.025573361665010452,
+            0,
+            1,
+            0,
+            -0.02557336539030075,
+            0,
+            0.9996728897094727
+          ]
+        }
+      ]
+    }
+  ],
+  "horizon_islet": [
+    {
+      "Index": 0,
+      "BoundingBox": [
+        35.52,
+        30.0,
+        35.62
+      ],
+      "note": "A narrow tower-like rock with a green top, too tall and narrow (about 1.2 times wider than tall instead of 2).",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "114154873826473",
+          "TextureID": "114828429884590",
+          "Size": [
+            28.5764,
+            30.0,
+            28.7162
+          ],
+          "CFrame": [
+            0.01357269287109375,
+            0.09753704071044922,
+            0.021575927734375,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 1,
+      "BoundingBox": [
+        52.95,
+        30.0,
+        52.88
+      ],
+      "note": "A chunky grey rock lump with a green rim and a sand base, with good proportions and the best match.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "116267949422186",
+          "TextureID": "121620630685687",
+          "Size": [
+            42.6661,
+            30.0,
+            42.564
+          ],
+          "CFrame": [
+            0.0206756591796875,
+            -0.033087730407714844,
+            0.06391143798828125,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
+          ]
+        }
+      ]
+    },
+    {
+      "Index": 2,
+      "BoundingBox": [
+        49.09,
+        30.0,
+        48.99
+      ],
+      "note": "A cluster of pale blue-grey boulders with a pale base; the proportions are fine but the colour is off.",
+      "parts": [
+        {
+          "name": "body_geom",
+          "MeshId": "135290374314584",
+          "TextureID": "84009926649428",
+          "Size": [
+            39.5726,
+            30.0,
+            39.4212
+          ],
+          "CFrame": [
+            -0.00205230712890625,
+            -0.02902698516845703,
+            0.1089096043945312,
+            0.9593176245689392,
+            0,
+            -0.28232935070991516,
+            0,
+            1.0000001192092896,
+            0,
+            0.28232935070991516,
+            0,
+            0.9593176245689392
           ]
         }
       ]
