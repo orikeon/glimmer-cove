@@ -2078,7 +2078,7 @@
         "GDD 8 and DECISIONS.md mention T100.",
         "Human check in Studio (must not block review): walking into a lantern post stops the character and it slides around without getting stuck; the camera does not jump when the post is between camera and player; no nodes or bubbles spawn touching a post."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
