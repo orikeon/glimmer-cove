@@ -2272,7 +2272,7 @@
         "Presets tab unchanged and still shows the right charm names.",
         "Studio check (manual): equip, move, remove and buy charms on desktop and phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
