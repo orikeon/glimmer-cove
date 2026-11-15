@@ -2056,7 +2056,7 @@
         "GDD 8 and DECISIONS.md say Plastic (T99) and why Fabric was dropped.",
         "Human check in Studio (must not block review): island textures look as clean as before T98 and are less shiny than with SmoothPlastic; if a pattern still shows, switch Config.Horizon.Material to SmoothPlastic."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
