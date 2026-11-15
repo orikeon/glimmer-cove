@@ -1,5 +1,5 @@
 --!strict
--- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (sidegrades per family), Charms tab (two global slots) and
+-- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (family slots + tool Inventory, T109), Charms tab (two global slots) and
 -- Presets tab and Style tab (GDD 5.6: titles, trails, bubbles). Display only: the server owns ownership, equips
 -- and presets; buttons fire BuyGear, EquipGear, SavePreset, ApplyPreset, BuyCosmetic and EquipCosmetic.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +14,9 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local ItemIcon = require(Lib:WaitForChild("ItemIcon"))
+local SlotGrid = require(Lib:WaitForChild("SlotGrid"))
+local Inventory = require(Lib:WaitForChild("Inventory"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -30,6 +33,8 @@ local STYLE_SLOTS: { string } = Config.CosmeticRules.Slots
 local NONE_TEXT = "None"
 local KIND_TOOL = "Tool"
 local KIND_CHARM = "Charm"
+local KIND_GOOD = "good" -- Inventory action kinds
+local KIND_DISABLED = "disabled"
 local EMPTY_TEXT = "Empty"
 local CHARM_NOTE = "Every charm has a plus and a minus. Pick what fits your trip."
 local STATE_KEYS: { string } = { "tools", "charms", "presets", "stats", "level", "pearls", "cosmetics", "shells" }
@@ -294,63 +299,182 @@ local function buyButton(frame: Frame, kind: string, id: string, price: number, 
 	end)
 end
 
--- Tools tab (GDD 5.2) -------------------------------------------------------------------------------
+-- Tools tab (GDD 5.2, T109) -------------------------------------------------------------------------
+-- A SlotGrid with one cell per family (built once in init, updated in place). Pressing an unlocked family opens
+-- the tool Inventory of that family: Equip fires EquipGear and closes, Buy fires BuyGear and stays open.
 
-local function buildTools()
-	local list = freshList(TOOLS_TAB)
-	if list == nil then
+local GHOST_PREFIX = "ghost:" -- IconKey of a family's ghost glyph (locked / empty slot)
+
+local toolGrid: SlotGrid.Grid? = nil
+local toolInv: Inventory.Handle? = nil
+local invFamily: string? = nil
+
+local function familyCaption(family: string): string
+	local ability = ABILITIES[family]
+	local abilityName = if type(ability) == "table" then str(ability.Name) else ""
+	return string.format(P.GearToolCaption, family, abilityName)
+end
+
+local function drawGhostFamily(family: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glyph(holder, ItemIcon.familySpec(family), { Ghost = true })
+	end
+end
+
+local function drawTool(id: string, family: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glyph(holder, ItemIcon.toolSpec(id, family))
+	end
+end
+
+local function toolItems(family: string): { Inventory.Item }
+	local lvl = level()
+	local balance = pearls()
+	local owned, equipped = toolsState()
+	local items: { Inventory.Item } = {}
+	for _, row in TOOLS do
+		if row.Family ~= family then
+			continue
+		end
+		local id = row.Id
+		local priceText = Format.number(row.Price)
+		local lines: { Inventory.Line } = { { Text = row.Line } }
+		local badge: string
+		local badgeColor: Color3? = nil
+		local dim = false
+		local action: Inventory.Action
+		if equipped[family] == id then
+			badge = P.GearEquippedText
+			badgeColor = Ui.colors.Good
+			action = { Text = P.GearEquippedText, Kind = KIND_DISABLED }
+		elseif owned[id] == true then
+			badge = ""
+			action = {
+				Text = P.GearEquipText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					fire("EquipGear", KIND_TOOL, id, 0)
+					local inv = toolInv
+					if inv then
+						inv.close()
+					end
+				end,
+			}
+		elseif lvl < row.Level then
+			dim = true
+			badge = string.format(P.GearToolLockText, row.Level)
+			table.insert(lines, { Text = string.format(P.GearNeedsLevelText, row.Level), Color = Ui.colors.Bad })
+			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+			action = { Text = string.format(P.GearLevelText, row.Level), Kind = KIND_DISABLED }
+		else
+			badge = string.format(P.GearPriceBadge, priceText)
+			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+			action = {
+				Text = string.format(P.GearBuyText, priceText),
+				Kind = if balance >= row.Price then KIND_GOOD else KIND_DISABLED,
+				OnPress = function()
+					if pearls() >= row.Price then
+						fire("BuyGear", KIND_TOOL, id)
+					else
+						Sound.play("ui_error")
+					end
+				end,
+			}
+		end
+		table.insert(items, {
+			Id = id,
+			Name = row.Name,
+			IconKey = id,
+			DrawIcon = drawTool(id, family),
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Dim = dim,
+			Lines = lines,
+			Actions = { action },
+		})
+	end
+	return items
+end
+
+local refreshTools: () -> ()
+
+local function openToolInventory(family: string)
+	local _, equipped = toolsState()
+	local current = str(equipped[family])
+	local handle = Inventory.open(GearPanel.panel, {
+		Title = string.format(P.GearToolInvTitle, family),
+		EmptyText = P.GearToolInvEmpty,
+		SelectedId = if current ~= "" then current else nil,
+	})
+	toolInv = handle
+	invFamily = family
+	-- Back, panel close, tab change or our own close: forget the handle and drop the slot highlight.
+	handle.Frame.Destroying:Once(function()
+		if toolInv == handle then
+			toolInv = nil
+			invFamily = nil
+			refreshTools()
+		end
+	end)
+	handle.setItems(toolItems(family))
+	refreshTools()
+end
+
+-- Updates every family cell in place, then the open inventory (or closes it when its family became locked).
+refreshTools = function()
+	local grid = toolGrid
+	if grid == nil then
 		return
 	end
 	local lvl = level()
-	local owned, equipped = toolsState()
-	local height = Panel.rowHeight()
-	local width = singleWidth()
-	local reserved = rightArea(width, 1)
-	local order = 0
-
-	for _, family in FAMILIES do
-		local ability = ABILITIES[family]
-		local abilityName = if type(ability) == "table" then str(ability.Name) else ""
-		order += 1
-		textLine(list, order, `{family} ({abilityName})`, P.GearSectionHeight, Ui.colors.Accent).Name = family
-
+	local _, equipped = toolsState()
+	for n, family in FAMILIES do
+		local caption = familyCaption(family)
 		local unlock = ZoneUtil.unlockLevelOfFamily(family)
 		if lvl < unlock then
-			order += 1
-			local text = if unlock == math.huge then "Locked" else `Unlocks at level {unlock}`
-			local locked = textLine(list, order, text, height, P.Disabled)
-			locked.Name = `{family}Locked`
+			grid.set(n, {
+				Caption = caption,
+				IconKey = GHOST_PREFIX .. family,
+				DrawIcon = drawGhostFamily(family),
+				Locked = if unlock == math.huge then P.GearToolLockedText else string.format(P.GearToolLockText, unlock),
+			})
 			continue
 		end
+		local open = function()
+			openToolInventory(family)
+		end
+		local id = str(equipped[family])
+		local row = toolById[id]
+		if row ~= nil and row.Family == family then
+			grid.set(n, {
+				Caption = caption,
+				Label = row.Name,
+				IconKey = id,
+				DrawIcon = drawTool(id, family),
+				Action = P.GearToolChangeText,
+				OnPress = open,
+				Highlight = invFamily == family,
+			})
+		else
+			grid.set(n, {
+				Caption = caption,
+				Label = P.GearToolEmptyLabel,
+				LabelColor = P.SubText,
+				IconKey = GHOST_PREFIX .. family,
+				DrawIcon = drawGhostFamily(family),
+				OnPress = open,
+				Highlight = invFamily == family,
+			})
+		end
+	end
 
-		for _, row in TOOLS do
-			if row.Family ~= family then
-				continue
-			end
-			order += 1
-			local frame = Panel.row(list, height)
-			frame.Name = row.Id
-			frame.LayoutOrder = order
-			infoColumn(frame, row.Name, row.Line, reserved)
-
-			if equipped[family] == row.Id then
-				local button = rightButton(frame, "Equipped", width, height, 1)
-				button.Name = "Equipped"
-				styleDisabled(button)
-			elseif owned[row.Id] == true then
-				local button = rightButton(frame, "Equip", width, height, 1)
-				button.Name = "Equip"
-				local id = row.Id
-				button.Activated:Connect(function()
-					fire("EquipGear", KIND_TOOL, id, 0)
-				end)
-			elseif lvl < row.Level then
-				local button = rightButton(frame, `Level {row.Level}`, width, height, 1)
-				button.Name = "Level"
-				styleDisabled(button)
-			else
-				buyButton(frame, KIND_TOOL, row.Id, row.Price, width, height)
-			end
+	local inv = toolInv
+	local current = invFamily
+	if inv and current then
+		if lvl < ZoneUtil.unlockLevelOfFamily(current) then
+			inv.close()
+		else
+			inv.setItems(toolItems(current))
 		end
 	end
 end
@@ -688,7 +812,8 @@ end
 
 local function rebuildAll()
 	checkConfirm()
-	buildTools()
+	-- Tools: in place (never destroys the grid or an open Inventory overlay).
+	refreshTools()
 	buildCharms()
 	buildPresets()
 	buildStyle()
@@ -711,7 +836,9 @@ function GearPanel.init()
 	GearPanel.panel = panel
 	Panel.sideButton("Gear", "Gear", P.SideOrder.Gear, panel)
 
-	makeContent(panel.Tabs[TOOLS_TAB], TOOLS_TAB)
+	-- Tools: built once and updated in place, so the list keeps its scroll position across state changes.
+	local toolsList = Panel.list(makeContent(panel.Tabs[TOOLS_TAB], TOOLS_TAB))
+	toolGrid = SlotGrid.new(toolsList, { Count = #FAMILIES })
 	makeContent(panel.Tabs[CHARMS_TAB], CHARMS_TAB)
 	makeContent(panel.Tabs[PRESETS_TAB], PRESETS_TAB)
 	makeContent(panel.Tabs[STYLE_TAB], STYLE_TAB)

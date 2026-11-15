@@ -163,6 +163,14 @@ local Config = {
 		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
 		GearSwatchSize = 28, GearSwatchStroke = 1, GearHeaderHeight = 34, GearFromColor = hex("#8A97A6"),
 		GearFromButtons = 2, GearStyleNameFrac = 0.55,
+		-- Tools tab (T109): a SlotGrid of family slots; pressing one opens that family's tool Inventory.
+		-- Texts: %s = family / ability name / formatted price, %d = level.
+		GearToolCaption = "%s (%s)", GearToolChangeText = "Change", GearToolEmptyLabel = "Empty",
+		GearToolLockText = "Lv %d", GearToolLockedText = "Locked",
+		GearToolInvTitle = "%s tools", GearToolInvEmpty = "No tools in this family",
+		GearEquippedText = "Equipped", GearEquipText = "Equip", GearPriceBadge = "%s pearls",
+		GearNeedsLevelText = "Needs level %d", GearPriceText = "Price: %s pearls",
+		GearBuyText = "Buy %s pearls", GearLevelText = "Level %d",
 		-- Cove panel, Decor tab (GDD 5.7, T108): a hint line of DecorHintHeight over a SlotGrid of decor spots;
 		-- pressing a spot opens the decor Inventory. DecorLockedBg = locked slot background (SlotGrid).
 		-- DecorConfirmWindow: seconds after a press during which a decor change plays ui_confirm.
