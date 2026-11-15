@@ -2252,7 +2252,7 @@
         "Presets tab unchanged; Charms and Style tabs keep working (they are changed in T110/T111).",
         "Studio check (manual): buy and equip tools on desktop and phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T110",
