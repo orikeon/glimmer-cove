@@ -2019,7 +2019,7 @@
         "Everything else in the horizon is unchanged; GDD 8 and DECISIONS.md updated; files --!strict; no literals outside Config / Data.",
         "Human check in Studio (must not block review): west and north islands now show the same textures as the near ones, only softened by the haze."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
