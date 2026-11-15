@@ -1809,7 +1809,7 @@
         "Nodes Low/High, Respawn, TickInterval, MaxNodeVisuals, Bubble.luau and AbilityService are unchanged; files keep --!strict; task.* only.",
         "Human checks in Studio (must not block review): standing anywhere in Coral Terraces or Sunset Reef, new bubbles keep appearing within a few jumps (about 9-26 studs), never right on the player, never more than ~4 around one player; with two players in the zone both get bubbles; with no one in the zone bubbles spread over the whole zone."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T88",
