@@ -25,12 +25,16 @@ type LureState = {
 	CharmedUntil: number?,
 	NearSince: number?,
 	HoldStart: { [Player]: number }?,
+	-- T85: when the player's hold ended (kept until the next HoldBegan or Triggered, never cleared by HoldEnded).
+	HoldEnd: { [Player]: number }?,
+	-- T85: os.clock() when the player's root was first seen within PromptDistance + HoldCheck.RangeSlack (3D).
+	InRange: { [Player]: number }?,
 }
 
 -- At most one short-hold warning per player per session (T83).
 local warnedShortHold: { [Player]: boolean } = {}
 
--- Every live Lure node's state, so PlayerRemoving can drop a leaving player's HoldStart entries.
+-- Every live Lure node's state, so PlayerRemoving can drop a leaving player's hold / range entries.
 -- Entries are removed when the node's prompt is destroyed; weak keys are a safety net.
 local liveStates: { [LureState]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -40,6 +44,14 @@ Players.PlayerRemoving:Connect(function(player: Player)
 		local starts = state.HoldStart
 		if starts then
 			starts[player] = nil
+		end
+		local ends = state.HoldEnd
+		if ends then
+			ends[player] = nil
+		end
+		local inRange = state.InRange
+		if inRange then
+			inRange[player] = nil
 		end
 	end
 end)
@@ -77,26 +89,85 @@ local function holdStarts(state: LureState): { [Player]: number }
 	return starts
 end
 
+local function holdEnds(state: LureState): { [Player]: number }
+	local ends = state.HoldEnd
+	if not ends then
+		ends = {}
+		state.HoldEnd = ends
+	end
+	return ends
+end
+
+local function inRangeSince(state: LureState): { [Player]: number }
+	local inRange = state.InRange
+	if not inRange then
+		inRange = {}
+		state.InRange = inRange
+	end
+	return inRange
+end
+
+local function formatSeconds(seconds: number?): string
+	return if seconds then string.format("%.2f s", seconds) else "none"
+end
+
 -- T83: kelp Glims need Chime. The client sets the prompt HoldDuration from stats.HoldTimes, so the server checks
 -- that the trigger really came after the player's hold time for this node's family (minus Tolerance).
+-- T85: two sources, independent of the HoldEnded / Triggered order and of hold events reaching the server:
+-- 1) HoldBegan -> HoldEnd (if it ended after that start) or now; 2) the prompt-range timer from Lure.step,
+-- with Config.Spawn.StepInterval of sampling slack.
 local function heldLongEnough(player: Player, node: Node, state: LureState): boolean
 	local check = Config.Lure.HoldCheck
 	if not check.Enabled then
 		return true
 	end
-	local start = holdStarts(state)[player]
+	local now = os.clock()
 	local zone = node.Zone
 	local family = if type(zone) == "table" then zone.Family else nil
 	local holdTimes = StatService.get(player).HoldTimes
-	local need = if type(family) == "string" and holdTimes[family] then holdTimes[family] else Config.Base.HoldTime
-	if start and os.clock() - start >= need - check.Tolerance then
+	local hold = if type(family) == "string" and holdTimes[family] then holdTimes[family] else Config.Base.HoldTime
+	local need = hold - check.Tolerance
+
+	local start = holdStarts(state)[player]
+	local held: number? = nil
+	if start then
+		local ended = holdEnds(state)[player]
+		held = (if ended and ended >= start then ended else now) - start
+	end
+	if held ~= nil and held >= need then
 		return true
 	end
+
+	local rangeStart = inRangeSince(state)[player]
+	local inRange: number? = if rangeStart then now - rangeStart else nil
+	if inRange ~= nil and inRange >= need - Config.Spawn.StepInterval then
+		return true
+	end
+
 	if not warnedShortHold[player] then
 		warnedShortHold[player] = true
-		warn(`[Lure] ignored a short or unstarted hold from {player.Name}`)
+		warn(
+			`[Lure] ignored hold from {player.Name}: held {formatSeconds(held)}, in range {formatSeconds(inRange)}, need {formatSeconds(need)}`
+		)
 	end
 	return false
+end
+
+-- T85: one pass over Players; records when each root entered the prompt range (3D, to the anchor) and drops
+-- players who left it.
+local function updateInRange(state: LureState, position: Vector3, radius: number, now: number)
+	local inRange = inRangeSince(state)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = if character then character:FindFirstChild(ROOT_NAME) else nil
+		if root and root:IsA("BasePart") and (root.Position - position).Magnitude <= radius then
+			if not inRange[player] then
+				inRange[player] = now
+			end
+		else
+			inRange[player] = nil
+		end
+	end
 end
 
 local function anyPlayerNear(position: Vector3, radius: number): boolean
@@ -126,15 +197,19 @@ function Lure.create(node: Node)
 	prompt.RequiresLineOfSight = false
 	-- The connections die with the prompt when SpawnService destroys the anchor Part.
 	prompt.PromptButtonHoldBegan:Connect(function(player: Player)
-		holdStarts(stateOf(node))[player] = os.clock()
+		local state = stateOf(node)
+		holdStarts(state)[player] = os.clock()
+		holdEnds(state)[player] = nil
 	end)
+	-- T85: keep the start; Roblox may end the hold before or together with Triggered.
 	prompt.PromptButtonHoldEnded:Connect(function(player: Player)
-		holdStarts(stateOf(node))[player] = nil
+		holdEnds(stateOf(node))[player] = os.clock()
 	end)
 	prompt.Triggered:Connect(function(player: Player)
 		local state = stateOf(node)
 		local ok = heldLongEnough(player, node, state)
 		holdStarts(state)[player] = nil
+		holdEnds(state)[player] = nil
 		if not ok or not node.Alive then
 			return
 		end
@@ -152,6 +227,10 @@ function Lure.step(node: Node, _dt: number)
 	end
 	local state = stateOf(node)
 	local now = os.clock()
+	local L = Config.Lure
+
+	-- T85: before the charmed early return, a charmed node is exactly when players hold.
+	updateInRange(state, node.Part.Position, L.PromptDistance + L.HoldCheck.RangeSlack, now)
 
 	local charmedUntil = state.CharmedUntil
 	if charmedUntil then
@@ -165,7 +244,6 @@ function Lure.step(node: Node, _dt: number)
 		end
 	end
 
-	local L = Config.Lure
 	local part = node.Part
 	if not anyPlayerNear(part.Position, L.FleeRadius) then
 		state.NearSince = nil

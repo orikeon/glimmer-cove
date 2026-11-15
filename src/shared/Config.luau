@@ -816,12 +816,14 @@ local Config = {
 	-- they must stay before the node darts; SafeDistance: min studs from every player for the new point;
 	-- PromptDistance: prompt MaxActivationDistance (studs).
 	-- HoldCheck (T83): the server ignores a Lure prompt trigger unless it was held for the player's hold time of the
-	-- node's family; Tolerance = seconds of slack for network jitter.
+	-- node's family; Tolerance = seconds of slack for network jitter. T85: measured HoldBegan -> hold end (or trigger
+	-- time), with a fallback range timer (how long the player's root stayed within PromptDistance + RangeSlack of the
+	-- node, 3D); RangeSlack = studs added to PromptDistance (covers anchor vs root height and server position lag).
 	-- Approach (T84, Chime makes kelp Glims curious): each Chime charm steps the Glim towards the ringer once.
 	-- MaxStep: studs of the longest step; StopDistance: horizontal studs it never ends closer than to the ringer;
 	-- MinStep: studs below which no step is taken. Targets tried at step, then step / 2 (same spawn checks).
 	Lure = { FleeRadius = 12, FleeDelay = 0.6, SafeDistance = 30, PromptDistance = 9,
-		HoldCheck = { Enabled = true, Tolerance = 0.15 },
+		HoldCheck = { Enabled = true, Tolerance = 0.15, RangeSlack = 2 },
 		Approach = { Enabled = true, MaxStep = 4, StopDistance = 6, MinStep = 1 } },
 	-- Rising Bubble nodes (GDD 3.4, Coral Terraces). RiseSpeed: studs/s; TopY: world Y where the bubble pops;
 	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
