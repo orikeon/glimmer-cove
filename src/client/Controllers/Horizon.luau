@@ -1,15 +1,20 @@
 --!strict
--- Horizon islands (T92, GDD 8): client-only distant island silhouettes, sea stacks and a far lighthouse.
--- Pure decor built ONCE locally into Workspace.Horizon (like the Sea Part): never streamed, never on the server,
--- never counted by Perf.MaxWorldParts / MapAudit / MapProbe. Every part is anchored, non-collidable, non-touchable
--- and non-queryable (ignored by ground, mouse and camera rays). Layout in shared/Data/Horizon, tuning in
--- Config.Horizon. Base folder always shown; Detail folder (built lazily) only at Quality.level() >= DetailQuality,
--- toggled on SavedQualityLevel changes (event driven, no per-frame loop). Night: village windows glow and the far
--- lamp blinks through one task.delay chain guarded by a generation counter.
+-- Horizon islands (T92, rebuilt on meshes in T95, GDD 8): client-only distant island silhouettes, sea stacks and a
+-- far lighthouse. Pure decor built ONCE locally into Workspace.Horizon (like the Sea Part): never streamed, never on
+-- the server, never counted by Perf.MaxWorldParts / MapAudit / MapProbe. Every part is anchored, non-collidable,
+-- non-touchable and non-queryable (ignored by ground, mouse and camera rays), Transparency 0, SmoothPlastic.
+-- Layout in shared/Data/Horizon, tuning in Config.Horizon. Base folder always shown; Detail folder (built lazily)
+-- only at Quality.level() >= DetailQuality, toggled on SavedQualityLevel changes. Night: village windows glow and the
+-- far lamp blinks through one task.delay chain guarded by a generation counter.
+-- T95: islands are MeshFactory models (primitive Block + Wedge ridge when a mesh has no ids, never Balls / Cylinders).
+-- Every static piece rides the tide: its CFrame is stored relative to the waterline once and all of them are moved
+-- with one workspace:BulkMoveTo when WorldClock.tide().Level moved more than TideStep, bottoms Sink below the water,
+-- so nothing ever shows under the semi-transparent Sea. Palms, windows and the lighthouse are snapped onto the island
+-- mesh by a downward ray limited to that model.
 -- T93 living horizon: a primitive sailboat (Detail tier) circling the origin, position derived from WorldClock.now()
 -- so every client sees it in the same place, riding the tide level; gull flocks (graphics >= Gulls.MinQuality, day
 -- only) over the cove, all wings moved with one workspace:BulkMoveTo. One throttled Heartbeat (LifeInterval) drives
--- both and does nothing while they are hidden.
+-- the tide ride, the boat and the gulls; hidden tiers do no per-tick work.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -26,13 +31,18 @@ local TideController = require(script.Parent:WaitForChild("TideController"))
 
 type Piece = HorizonData.Piece
 type Island = HorizonData.Island
+type Stack = HorizonData.Stack
+type Spot = HorizonData.Spot
 type ColorKey = HorizonData.ColorKey
-type DomeGeom = { R: number, CenterY: number, Top: number }
+-- Parts of one tier with their CFrames relative to the waterline (Y 0) and the level they currently sit at.
+type Tier = { Parts: { BasePart }, Rel: { CFrame }, Level: number }
+-- A built island piece: Frame = centre + design yaw relative to the waterline, Ext = built box in that frame.
+type Built = { Model: Model, Frame: CFrame, Ext: Vector3 }
 
 local H = Config.Horizon
 local C = H.Colors
 local SF = Config.World.SeaFloor
-local COLORS: { [string]: Color3 } = { Sand = C.Sand, Wet = C.Wet, Grass = C.Grass, Rock = C.Rock, Far = C.Far }
+local COLORS: { [string]: Color3 } = { Sand = C.Sand, Grass = C.Grass, Rock = C.Rock, Far = C.Far }
 
 -- Playable rectangle (SeaFloor + walls + ClearMargin) and the Sea edge limit for the bounds check.
 local CLEAR = Config.World.WallThickness + H.ClearMargin
@@ -40,16 +50,37 @@ local PLAY_MIN_X = SF.MinX - CLEAR
 local PLAY_MAX_X = SF.MaxX + CLEAR
 local PLAY_MIN_Z = SF.MinZ - CLEAR
 local PLAY_MAX_Z = SF.MaxZ + CLEAR
+local PLAY_CX = (PLAY_MIN_X + PLAY_MAX_X) / 2
+local PLAY_CZ = (PLAY_MIN_Z + PLAY_MAX_Z) / 2
+local PLAY_HX = (PLAY_MAX_X - PLAY_MIN_X) / 2
+local PLAY_HZ = (PLAY_MAX_Z - PLAY_MIN_Z) / 2
 local SEA_LIMIT = math.min(Config.Water.Size.X, Config.Water.Size.Z) / 2 - H.SeaMargin
 -- Windows face the middle of the playable area.
 local COVE_X = (SF.MinX + SF.MaxX) / 2
 local COVE_Z = (SF.MinZ + SF.MaxZ) / 2
 -- Cylinder axis is X: roll it upright.
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2)
--- Every Horizon mesh: cheap far-away rendering, Box collision fidelity, never collidable.
+local QUARTER_TURN = CFrame.Angles(0, math.pi / 2, 0)
+-- Props (palms, lighthouse, stacks): cheap far-away rendering, Box collision fidelity, never collidable.
 local MESH_OPTS: MeshFactory.Opts = {
 	Anchored = true,
 	CanCollide = false,
+	PreciseCollision = false,
+	RenderFidelity = Enum.RenderFidelity.Performance,
+}
+-- Near islands keep their texture. NOTE: PreciseCollision (CollisionFidelity Default) because raycasts hit the
+-- collision geometry, not the render mesh: with Box fidelity the surface snap would put palms on the box top.
+local ISLAND_OPTS: MeshFactory.Opts = {
+	Anchored = true,
+	CanCollide = false,
+	PreciseCollision = true,
+	RenderFidelity = Enum.RenderFidelity.Performance,
+}
+-- Far islands: untextured haze silhouettes (nothing is snapped onto them, Box fidelity is enough).
+local FAR_OPTS: MeshFactory.Opts = {
+	Anchored = true,
+	CanCollide = false,
+	UseTexture = false,
 	PreciseCollision = false,
 	RenderFidelity = Enum.RenderFidelity.Performance,
 }
@@ -76,11 +107,23 @@ local root: Folder? = nil
 local baseFolder: Folder? = nil
 local detailFolder: Folder? = nil
 local detailBuilding = false
+local detailShown = false
 
 local night = false
 local windows: { BasePart } = {}
 local lamp: BasePart? = nil
 local blinkGen = 0
+
+-- T95 tide ride state.
+local baseTier: Tier = { Parts = {}, Rel = {}, Level = 0 }
+local detailTier: Tier = { Parts = {}, Rel = {}, Level = 0 }
+local builtPieces: { [Piece]: Built } = {}
+local tideParts: { BasePart } = {}
+local tideFrames: { CFrame } = {}
+local snapWarned = false
+-- Boat circle samples (XZ) for the clearance check of every built footprint.
+local shipXs: { number } = {}
+local shipZs: { number } = {}
 
 -- T93 life state.
 local shipModel: Model? = nil
@@ -94,10 +137,6 @@ local lifeElapsed = 0
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
 
--- Dome geometry per piece, validated once (warn + clamp).
-local domeCache: { [Piece]: DomeGeom } = {}
-local stackCache: { [HorizonData.Stack]: DomeGeom } = {}
-
 local function finish(part: BasePart, color: Color3, parent: Instance)
 	part.Anchored = true
 	part.CanCollide = false
@@ -105,12 +144,13 @@ local function finish(part: BasePart, color: Color3, parent: Instance)
 	part.CanQuery = false
 	part.CastShadow = false
 	part.Locked = true
+	part.Transparency = 0
 	part.Material = Enum.Material.SmoothPlastic
 	part.Color = color
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	-- MeshParts get RenderFidelity Performance and CollisionFidelity Box at creation (MESH_OPTS): both are
-	-- write-protected afterwards.
+	-- MeshParts get RenderFidelity Performance and their CollisionFidelity at creation (MESH_OPTS / ISLAND_OPTS /
+	-- FAR_OPTS): both are write-protected afterwards.
 	part.Parent = parent
 end
 
@@ -121,76 +161,218 @@ local function newPart(name: string, shape: Enum.PartType): Part
 	return part
 end
 
-local function colorFor(key: ColorKey, worldX: number, worldZ: number): Color3
-	if key == "Grass" and Vector2.new(worldX, worldZ).Magnitude > H.FarDistance then
+local function newWedge(name: string, size: Vector3): WedgePart
+	local part = Instance.new("WedgePart")
+	part.Name = name
+	part.Size = size
+	return part
+end
+
+local function colorOf(key: ColorKey, far: boolean): Color3
+	if far then
 		return C.Far
 	end
 	return COLORS[key] or C.Sand
 end
 
--- Vertical Cylinder of radius r from bottom to top, centred on (x, z).
-local function disc(name: string, x: number, z: number, r: number, bottom: number, top: number, color: Color3, parent: Instance)
-	local part = newPart(name, Enum.PartType.Cylinder)
-	local height = math.max(top - bottom, 0)
-	part.Size = Vector3.new(height, r * 2, r * 2)
-	part.CFrame = CFrame.new(x, (bottom + top) / 2, z) * UPRIGHT
-	finish(part, color, parent)
-end
-
-local function domeGeom(label: string, r: number, top: number): DomeGeom
-	local h = top - H.ShoreY
-	local minH = H.DomeMinH * r
-	local maxH = H.DomeMaxH * r
-	if h < minH or h > maxH then
-		warn(`[Horizon] {label}: dome height {h} outside {minH}..{maxH} (r {r}), clamped`)
-		h = math.clamp(h, minH, maxH)
-	end
-	local clampedTop = H.ShoreY + h
-	local radius = (r * r + h * h) / (2 * h)
-	return { R = radius, CenterY = clampedTop - radius, Top = clampedTop }
-end
-
-local function geomFor(label: string, piece: Piece): DomeGeom
-	local cached = domeCache[piece]
-	if cached then
-		return cached
-	end
-	local geom = domeGeom(label, piece.R or 0, piece.Top or H.ShoreY)
-	domeCache[piece] = geom
-	return geom
-end
-
--- Ball sunk to the given geometry; plinth Disc (Rock) when the sphere bottom is above BaseY so nothing floats.
-local function dome(name: string, x: number, z: number, r: number, geom: DomeGeom, color: Color3, parent: Instance)
-	local part = newPart(name, Enum.PartType.Ball)
-	part.Size = Vector3.one * (geom.R * 2)
-	part.CFrame = CFrame.new(x, geom.CenterY, z)
-	finish(part, color, parent)
-	if geom.CenterY - geom.R > H.BaseY then
-		disc(name .. "_Plinth", x, z, r, H.BaseY, H.ShoreY, C.Rock, parent)
-	end
-end
-
--- Highest island surface (Disc tops, Dome caps) at an offset; BaseY when nothing covers it.
-local function surfaceY(island: Island, ox: number, oz: number): number
-	local best = H.BaseY
-	for _, piece in island.Pieces do
-		local r = piece.R
-		if r == nil then
-			continue
-		end
-		local d = Vector2.new(ox - piece.X, oz - piece.Z).Magnitude
-		if d > r then
-			continue
-		end
-		if piece.Kind == "Disc" then
-			best = math.max(best, piece.Top or H.BaseY)
-		elseif piece.Kind == "Dome" then
-			local geom = geomFor(island.Id, piece)
-			best = math.max(best, geom.CenterY + math.sqrt(math.max(geom.R * geom.R - d * d, 0)))
+-- Records every BasePart under root with its CFrame relative to the tier's current waterline.
+local function register(tier: Tier, rootInstance: Instance)
+	local offset = Vector3.new(0, tier.Level, 0)
+	for _, d in rootInstance:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(tier.Parts, d)
+			table.insert(tier.Rel, d.CFrame - offset)
 		end
 	end
-	return best
+end
+
+local function appendTier(tier: Tier, level: number)
+	local offset = Vector3.new(0, level, 0)
+	for i, part in tier.Parts do
+		table.insert(tideParts, part)
+		table.insert(tideFrames, tier.Rel[i] + offset)
+	end
+	tier.Level = level
+end
+
+local function flushTide()
+	if #tideParts > 0 then
+		Workspace:BulkMoveTo(tideParts, tideFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	table.clear(tideParts)
+	table.clear(tideFrames)
+end
+
+-- Throttled tide ride: Base and the shown Detail tier follow the level in one BulkMoveTo.
+local function updateTide(t: number)
+	local level = WorldClock.tide(t).Level
+	if math.abs(level - baseTier.Level) <= H.TideStep then
+		return
+	end
+	appendTier(baseTier, level)
+	if detailShown then
+		appendTier(detailTier, level)
+	end
+	flushTide()
+end
+
+-- Primitive island / stack inside the target box, centred on the origin (pivot = box centre like a mesh model).
+-- withBlock: flat Block + Wedge ridge on it (island); otherwise the Wedge pair fills the whole box (stack).
+local function ridgeModel(name: string, size: Vector3, withBlock: boolean, blockColor: Color3, ridgeColor: Color3): (Model, Vector3)
+	local F = H.Fallback
+	local model = Instance.new("Model")
+	model.Name = name
+	local bottom = -size.Y / 2
+	local length = size.X
+	local depth = size.Z
+	local boxDepth = size.Z
+	if withBlock then
+		local blockHeight = size.Y * F.BlockHeight
+		boxDepth = size.Z * F.BlockDepth
+		local block = newPart("Base", Enum.PartType.Block)
+		block.Size = Vector3.new(size.X, blockHeight, boxDepth)
+		block.CFrame = CFrame.new(0, bottom + blockHeight / 2, 0)
+		finish(block, blockColor, model)
+		bottom += blockHeight
+		length = size.X * F.RidgeLength
+		depth = boxDepth * F.RidgeDepth
+	end
+	-- NOTE: the ridge tops out at Size.Y (block + wedges) so the fallback fills exactly the target box.
+	local ridgeHeight = size.Y / 2 - bottom
+	local half = depth / 2
+	-- Default Wedge: vertical face at +Z, slope down to -Z. Front half keeps it, back half is turned around:
+	-- the two vertical faces meet on the centre line and form the ridge.
+	local front = newWedge("RidgeFront", Vector3.new(length, ridgeHeight, half))
+	front.CFrame = CFrame.new(0, bottom + ridgeHeight / 2, -half / 2)
+	finish(front, ridgeColor, model)
+	local back = newWedge("RidgeBack", Vector3.new(length, ridgeHeight, half))
+	back.CFrame = CFrame.new(0, bottom + ridgeHeight / 2, half / 2) * CFrame.Angles(0, math.pi, 0)
+	finish(back, ridgeColor, model)
+	model.WorldPivot = CFrame.identity
+	return model, Vector3.new(size.X, size.Y, boxDepth)
+end
+
+-- MeshFactory model with the Horizon finish (Far: untextured haze colour); nil when the mesh has no ids.
+local function meshModel(mesh: string, target: Vector3, opts: MeshFactory.Opts, far: boolean): (Model?, Vector3?)
+	local model, box = MeshFactory.build(mesh, target, opts)
+	if model == nil or box == nil then
+		return nil, nil
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			finish(d, if far then C.Far else d.Color, d.Parent :: Instance)
+		end
+	end
+	return model, box
+end
+
+-- Island model, its box in the design frame and the extra yaw (radians) applied on top of the piece Yaw.
+local function islandModel(label: string, piece: Piece): (Model, Vector3, CFrame)
+	local target = piece.Size
+	local far = piece.Far == true
+	local opts = if far then FAR_OPTS else ISLAND_OPTS
+	local model, box = meshModel(piece.Mesh, target, opts, far)
+	local turn = CFrame.identity
+	-- NOTE: the uniform fit keeps the mesh's own long axis. When it lies across the target's long axis, the mesh is
+	-- fitted into the swapped target and turned a quarter: the built box still stays inside the target box (same
+	-- footprint envelope as the layout), only bigger and oriented as designed.
+	if model and box and target.X ~= target.Z and box.X ~= box.Z and (box.X > box.Z) ~= (target.X > target.Z) then
+		local swapped, swappedBox = meshModel(piece.Mesh, Vector3.new(target.Z, target.Y, target.X), opts, far)
+		if swapped and swappedBox then
+			model:Destroy()
+			model = swapped
+			box = Vector3.new(swappedBox.Z, swappedBox.Y, swappedBox.X)
+			turn = QUARTER_TURN
+		end
+	end
+	if model and box then
+		local tol = H.FitTolerance
+		if box.X < target.X * tol or box.Y < target.Y * tol or box.Z < target.Z * tol then
+			warn(
+				`[Horizon] {label} ({piece.Mesh}): built box {math.floor(box.X)} x {math.floor(box.Y)} x {math.floor(box.Z)} is much smaller than the target {target.X} x {target.Y} x {target.Z} (mesh proportions differ)`
+			)
+		end
+		return model, box, turn
+	end
+	local fallback, fallbackBox = ridgeModel(label, target, true, colorOf(piece.Ground or "Sand", far), colorOf("Grass", far))
+	return fallback, fallbackBox, CFrame.identity
+end
+
+-- Boat path point (XZ) at a lap angle; counter-clockwise seen from above (+X towards -Z).
+local function shipPoint(angle: number): (number, number)
+	return S.Radius * math.cos(angle), -S.Radius * math.sin(angle)
+end
+
+-- Built footprint (rotated box from GetBoundingBox): outside the walls + ClearMargin rectangle, inside the Sea edge
+-- - SeaMargin, and Ship.Clearance away from every boat path sample.
+local function checkFootprint(label: string, model: Model)
+	local cf, size = model:GetBoundingBox()
+	local p = cf.Position
+	local ax, az = cf.XVector, cf.ZVector
+	local hx, hz = size.X / 2, size.Z / 2
+	-- World-axis half extents of the rotated footprint.
+	local ex = math.abs(ax.X) * hx + math.abs(az.X) * hz
+	local ez = math.abs(ax.Z) * hx + math.abs(az.Z) * hz
+	-- Separating axis test against the playable rectangle (world X, world Z, box X, box Z).
+	local dx, dz = PLAY_CX - p.X, PLAY_CZ - p.Z
+	local overlap = math.abs(dx) <= ex + PLAY_HX
+		and math.abs(dz) <= ez + PLAY_HZ
+		and math.abs(dx * ax.X + dz * ax.Z) <= hx + math.abs(ax.X) * PLAY_HX + math.abs(ax.Z) * PLAY_HZ
+		and math.abs(dx * az.X + dz * az.Z) <= hz + math.abs(az.X) * PLAY_HX + math.abs(az.Z) * PLAY_HZ
+	if overlap then
+		warn(`[Horizon] {label} at ({math.floor(p.X)}, {math.floor(p.Z)}) intersects the playable area + ClearMargin`)
+	end
+	if math.abs(p.X) + ex > SEA_LIMIT or math.abs(p.Z) + ez > SEA_LIMIT then
+		warn(`[Horizon] {label} at ({math.floor(p.X)}, {math.floor(p.Z)}) reaches past the Sea edge - SeaMargin ({SEA_LIMIT})`)
+	end
+	local nearest = math.huge
+	for i, x in shipXs do
+		local qx, qz = x - p.X, shipZs[i] - p.Z
+		local lx = math.max(math.abs(qx * ax.X + qz * ax.Z) - hx, 0)
+		local lz = math.max(math.abs(qx * az.X + qz * az.Z) - hz, 0)
+		nearest = math.min(nearest, math.sqrt(lx * lx + lz * lz))
+	end
+	if nearest < S.Clearance then
+		warn(`[Horizon] Ship path passes {math.floor(nearest)} studs from {label} (Ship.Clearance {S.Clearance})`)
+	end
+end
+
+-- World XZ of a spot (fractions of the built half box in the design frame).
+local function spotXZ(rec: Built, spot: Spot): (number, number)
+	local p = rec.Frame:PointToWorldSpace(Vector3.new(spot.U * rec.Ext.X / 2, 0, spot.V * rec.Ext.Z / 2))
+	return p.X, p.Z
+end
+
+-- Surface Y relative to the waterline under (x, z) on this island model only; nil when the ray misses it.
+local function snap(rec: Built, x: number, z: number): number?
+	local level = baseTier.Level
+	local top = level + rec.Frame.Y + rec.Ext.Y / 2 + H.RayMargin
+	local parts: { BasePart } = {}
+	for _, d in rec.Model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanQuery = true
+			table.insert(parts, d)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { rec.Model }
+	local hit = Workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -(rec.Ext.Y + 2 * H.RayMargin), 0), params)
+	for _, part in parts do
+		part.CanQuery = false
+	end
+	if hit then
+		return hit.Position.Y - level
+	end
+	return nil
+end
+
+local function missed(label: string)
+	if snapWarned or not RunService:IsStudio() then
+		return
+	end
+	snapWarned = true
+	warn(`[Horizon] {label}: surface-snap ray missed its island, skipped (further misses are not reported)`)
 end
 
 local function placeMesh(part: BasePart, x: number, footY: number, z: number)
@@ -199,10 +381,11 @@ end
 
 local function palm(name: string, x: number, footY: number, z: number, parent: Instance)
 	local P = H.Palm
+	local foot = footY - P.FootSink
 	local model, box = MeshFactory.build("palm_tree", P.Size, MESH_OPTS)
 	if model and box then
 		model.Name = name
-		model:PivotTo(CFrame.new(x, footY + box.Y / 2, z))
+		model:PivotTo(CFrame.new(x, foot + box.Y / 2, z))
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") then
 				finish(d, d.Color, d.Parent :: Instance)
@@ -213,11 +396,11 @@ local function palm(name: string, x: number, footY: number, z: number, parent: I
 	end
 	local trunk = newPart(name .. "_Trunk", Enum.PartType.Cylinder)
 	trunk.Size = Vector3.new(P.TrunkHeight, P.TrunkDiameter, P.TrunkDiameter)
-	trunk.CFrame = CFrame.new(x, footY + P.TrunkHeight / 2, z) * UPRIGHT
+	trunk.CFrame = CFrame.new(x, foot + P.TrunkHeight / 2, z) * UPRIGHT
 	finish(trunk, P.TrunkColor, parent)
 	local crown = newPart(name .. "_Crown", Enum.PartType.Ball)
 	crown.Size = Vector3.one * P.CrownSize
-	crown.CFrame = CFrame.new(x, footY + P.TrunkHeight, z)
+	crown.CFrame = CFrame.new(x, foot + P.TrunkHeight, z)
 	finish(crown, P.CrownColor, parent)
 end
 
@@ -230,7 +413,7 @@ local function window(name: string, x: number, footY: number, z: number, parent:
 	local size: Vector3 = H.Window.Size
 	local part = newPart(name, Enum.PartType.Block)
 	part.Size = size
-	local pos = Vector3.new(x, footY + size.Y / 2, z)
+	local pos = Vector3.new(x, footY - H.Window.FootSink + size.Y / 2, z)
 	part.CFrame = CFrame.lookAt(pos, Vector3.new(COVE_X, pos.Y, COVE_Z))
 	finish(part, H.Window.DayColor, parent)
 	applyWindow(part)
@@ -246,8 +429,12 @@ local function setLamp(lit: boolean)
 	part.Color = if lit then H.Lamp.Color else H.Lamp.DimColor
 end
 
-local function tower(name: string, x: number, footY: number, z: number, parent: Instance)
+-- Lighthouse on the islet: snapped at the islet centre, else on the islet box top.
+local function tower(name: string, rec: Built, parent: Instance)
 	local T = H.Tower
+	local x, z = rec.Frame.X, rec.Frame.Z
+	local rel = snap(rec, x, z) or (rec.Frame.Y + rec.Ext.Y / 2)
+	local footY = baseTier.Level + rel
 	local topY: number
 	local mesh = MeshFactory.buildPart("lighthouse", Vector3.new(T.MeshWidth, T.Height, T.MeshWidth), MESH_OPTS)
 	if mesh then
@@ -273,81 +460,103 @@ local function tower(name: string, x: number, footY: number, z: number, parent: 
 	lamp = ball
 end
 
-local function buildPiece(island: Island, piece: Piece, index: number, parent: Instance)
-	local x = island.X + piece.X
-	local z = island.Z + piece.Z
-	local name = `{island.Id}_{piece.Kind}_{index}`
-	if piece.Kind == "Disc" then
-		local r = piece.R or 0
-		local top = piece.Top or H.ShoreY
-		if piece.Wet then
-			disc(name .. "_Wet", x, z, r + H.WetRing, H.BaseY, H.WetTop, C.Wet, parent)
-		end
-		disc(name, x, z, r, H.BaseY, top, colorFor(piece.Color or "Sand", x, z), parent)
-	elseif piece.Kind == "Dome" then
-		dome(name, x, z, piece.R or 0, geomFor(island.Id, piece), colorFor(piece.Color or "Grass", x, z), parent)
-	elseif piece.Kind == "Palm" then
-		palm(name, x, surfaceY(island, piece.X, piece.Z), z, parent)
-	elseif piece.Kind == "Window" then
-		window(name, x, surfaceY(island, piece.X, piece.Z), z, parent)
-	elseif piece.Kind == "Tower" then
-		tower(name, x, surfaceY(island, piece.X, piece.Z), z, parent)
-	end
+-- Island mesh (Base tier) with its bottom Sink below the current waterline; footprint checked on the built box.
+local function buildIsland(island: Island, index: number, piece: Piece, parent: Instance): Built
+	local label = `{island.Id}_{index}`
+	local model, ext, turn = islandModel(label, piece)
+	model.Name = label
+	local frame = CFrame.new(piece.X, ext.Y / 2 - H.Sink, piece.Z) * CFrame.Angles(0, math.rad(piece.Yaw), 0)
+	model:PivotTo((frame * turn) + Vector3.new(0, baseTier.Level, 0))
+	model.Parent = parent
+	local rec: Built = { Model = model, Frame = frame, Ext = ext }
+	builtPieces[piece] = rec
+	checkFootprint(label, model)
+	return rec
 end
 
--- Stack dome geometry, validated once per entry (shared by the build and the bounds check).
-local function stackGeom(index: number, st: HorizonData.Stack): DomeGeom
-	local cached = stackCache[st]
-	if cached then
-		return cached
-	end
-	local geom = domeGeom(`Stack_{index}`, st.S / 2, H.ShoreY + H.Stack.HeightFrac * st.S)
-	stackCache[st] = geom
-	return geom
-end
-
-local function stack(index: number, st: HorizonData.Stack, parent: Instance)
-	local S = H.Stack
+local function stack(index: number, st: Stack, parent: Instance)
+	local St = H.Stack
 	local name = `Stack_{index}`
-	local s, x, z = st.S, st.X, st.Z
-	local geom = stackGeom(index, st)
-	dome(name, x, z, s / 2, geom, C.Rock, parent)
-	local crown = MeshFactory.buildPart("beach_rock", S.CrownScale * s, MESH_OPTS)
-	if crown then
-		crown.Name = name .. "_Crown"
-		placeMesh(crown, x, geom.Top - crown.Size.Y * S.CrownSink, z)
-		finish(crown, C.Rock, parent)
+	local target = St.Size * st.S
+	local model: Model
+	local box: Vector3
+	local mesh, meshBox = meshModel("beach_rock", target, MESH_OPTS, false)
+	if mesh and meshBox then
+		model, box = mesh, meshBox
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Color = C.Rock
+			end
+		end
 	else
-		-- Primitive fallback when beach_rock has no mesh id: a Rock block of the same target box, sunk the same way.
-		local block = newPart(name .. "_Crown", Enum.PartType.Block)
-		block.Size = S.CrownScale * s
-		placeMesh(block, x, geom.Top - block.Size.Y * S.CrownSink, z)
-		finish(block, C.Rock, parent)
+		model, box = ridgeModel(name, target, false, C.Rock, C.Rock)
 	end
+	model.Name = name
+	local yaw = math.rad(index * St.YawStep)
+	model:PivotTo(CFrame.new(st.X, detailTier.Level - H.Sink + box.Y / 2, st.Z) * CFrame.Angles(0, yaw, 0))
+	model.Parent = parent
+	checkFootprint(name, model)
 end
 
--- Builds every island piece of one tier into per-island subfolders.
-local function buildTier(folder: Folder, detail: boolean)
+local function subFolder(parent: Instance, name: string): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
+
+-- Base: island meshes + lighthouse. Built straight into the parented folder (the snap rays need them in Workspace).
+local function buildBase(folder: Folder)
+	for _, island in HorizonData.Islands do
+		local sub = subFolder(folder, island.Id)
+		for index, piece in island.Pieces do
+			local rec = buildIsland(island, index, piece, sub)
+			if piece.Tower then
+				tower(`{island.Id}_{index}_Tower`, rec, sub)
+			end
+		end
+	end
+	register(baseTier, folder)
+end
+
+-- Detail: palms and windows snapped onto the built Base islands, plus the sea stacks. Placed at detailTier.Level.
+local function buildDetail(folder: Folder)
+	detailTier.Level = baseTier.Level
 	for _, island in HorizonData.Islands do
 		local sub: Folder? = nil
 		for index, piece in island.Pieces do
-			if (piece.Detail == true) ~= detail then
+			local rec = builtPieces[piece]
+			if rec == nil or (piece.Palms == nil and piece.Windows == nil) then
 				continue
 			end
-			if sub == nil then
-				local f = Instance.new("Folder")
-				f.Name = island.Id
-				f.Parent = folder
-				sub = f
+			local target = sub or subFolder(folder, island.Id)
+			sub = target
+			for i, spot in piece.Palms or {} do
+				local name = `{island.Id}_{index}_Palm_{i}`
+				local x, z = spotXZ(rec, spot)
+				local rel = snap(rec, x, z)
+				if rel then
+					palm(name, x, detailTier.Level + rel, z, target)
+				else
+					missed(name)
+				end
 			end
-			buildPiece(island, piece, index, sub :: Folder)
+			for i, spot in piece.Windows or {} do
+				local name = `{island.Id}_{index}_Window_{i}`
+				local x, z = spotXZ(rec, spot)
+				local rel = snap(rec, x, z)
+				if rel then
+					window(name, x, detailTier.Level + rel, z, target)
+				else
+					missed(name)
+				end
+			end
 		end
 	end
-	if detail then
-		for index, st in HorizonData.Stacks do
-			stack(index, st, folder)
-		end
+	for index, st in HorizonData.Stacks do
+		stack(index, st, folder)
 	end
+	register(detailTier, folder)
 end
 
 local function countParts(folder: Instance?): number
@@ -370,52 +579,8 @@ local function checkBudget()
 	end
 end
 
--- Square footprint (centre +- radius) must miss the playable rectangle and stay inside the Sea edge.
-local function checkFootprint(label: string, x: number, z: number, r: number)
-	if x + r > PLAY_MIN_X and x - r < PLAY_MAX_X and z + r > PLAY_MIN_Z and z - r < PLAY_MAX_Z then
-		warn(`[Horizon] {label} at ({x}, {z}) r {r} intersects the playable area + ClearMargin`)
-	end
-	if math.abs(x) + r > SEA_LIMIT or math.abs(z) + r > SEA_LIMIT then
-		warn(`[Horizon] {label} at ({x}, {z}) r {r} reaches past the Sea edge - SeaMargin ({SEA_LIMIT})`)
-	end
-end
-
--- Calls fn with the label, world centre and horizontal radius of every island piece and stack.
-local function forEachFootprint(fn: (label: string, x: number, z: number, r: number) -> ())
-	local towerRadius = math.max(H.Tower.MeshWidth, H.Tower.Diameters[1] or H.Tower.MeshWidth) / 2
-	for _, island in HorizonData.Islands do
-		for index, piece in island.Pieces do
-			local r: number
-			if piece.Kind == "Disc" then
-				r = (piece.R or 0) + (if piece.Wet then H.WetRing else 0)
-			elseif piece.Kind == "Dome" then
-				-- The sphere's horizontal extent (its radius) exceeds the ShoreY circle radius whenever h < r.
-				r = geomFor(island.Id, piece).R
-			elseif piece.Kind == "Palm" then
-				r = H.Palm.Size.X / 2
-			elseif piece.Kind == "Window" then
-				r = H.Window.Size.X / 2
-			else
-				r = towerRadius
-			end
-			fn(`{island.Id} {piece.Kind} #{index}`, island.X + piece.X, island.Z + piece.Z, r)
-		end
-	end
-	for index, st in HorizonData.Stacks do
-		fn(`Stack #{index}`, st.X, st.Z, stackGeom(index, st).R)
-	end
-end
-
-local function checkBounds()
-	forEachFootprint(checkFootprint)
-end
-
--- Boat path point (XZ) at a lap angle; counter-clockwise seen from above (+X towards -Z).
-local function shipPoint(angle: number): (number, number)
-	return S.Radius * math.cos(angle), -S.Radius * math.sin(angle)
-end
-
--- T93: sample the boat circle every SampleDeg against the walls + ClearMargin rectangle and every footprint.
+-- T93: sample the boat circle every SampleDeg (kept for the per-footprint clearance check) and test it against the
+-- walls + ClearMargin rectangle.
 local function checkShipPath()
 	local step = math.rad(S.SampleDeg)
 	if step <= 0 then
@@ -423,36 +588,20 @@ local function checkShipPath()
 		return
 	end
 	local clear = S.Clearance
-	local xs: { number } = {}
-	local zs: { number } = {}
+	table.clear(shipXs)
+	table.clear(shipZs)
 	for i = 0, math.ceil(TAU / step) - 1 do
 		local x, z = shipPoint(i * step)
-		table.insert(xs, x)
-		table.insert(zs, z)
+		table.insert(shipXs, x)
+		table.insert(shipZs, z)
 	end
-	for i, x in xs do
-		local z = zs[i]
+	for i, x in shipXs do
+		local z = shipZs[i]
 		if x > PLAY_MIN_X - clear and x < PLAY_MAX_X + clear and z > PLAY_MIN_Z - clear and z < PLAY_MAX_Z + clear then
 			warn(`[Horizon] Ship path at ({x}, {z}) is within {clear} studs of the walls + ClearMargin rectangle`)
 			break
 		end
 	end
-	forEachFootprint(function(label: string, fx: number, fz: number, r: number)
-		local nearest = math.huge
-		for i, x in xs do
-			nearest = math.min(nearest, Vector2.new(x - fx, zs[i] - fz).Magnitude - r)
-		end
-		if nearest < clear then
-			warn(`[Horizon] Ship path passes {nearest} studs from {label} (Ship.Clearance {clear})`)
-		end
-	end)
-end
-
-local function newWedge(name: string, size: Vector3): WedgePart
-	local part = Instance.new("WedgePart")
-	part.Name = name
-	part.Size = size
-	return part
 end
 
 local function applyLantern()
@@ -642,17 +791,15 @@ local function refreshLife()
 	end
 end
 
+-- One throttled Heartbeat: the tide ride (Base always shown) plus the boat and gulls when shown.
 local function lifeStep(step: number)
-	if not shipShown and not gullsShown then
-		lifeElapsed = 0
-		return
-	end
 	lifeElapsed += step
 	if lifeElapsed < H.LifeInterval then
 		return
 	end
 	lifeElapsed = 0
 	local t = WorldClock.now()
+	updateTide(t)
 	if shipShown then
 		updateShip(t)
 	end
@@ -705,7 +852,7 @@ local function refreshDetail()
 		detailBuilding = true
 		local f = Instance.new("Folder")
 		f.Name = H.DetailFolder
-		buildTier(f, true)
+		buildDetail(f)
 		detailFolder = f
 		detailBuilding = false
 		checkBudget()
@@ -715,7 +862,14 @@ local function refreshDetail()
 	local detail = detailFolder
 	if detail then
 		detail.Parent = if want then folder else nil
+		-- A hidden tier is skipped by the tide ride: catch it up with the Base tier when it is shown again
+		-- (parented first so the BulkMoveTo acts on parts in the DataModel).
+		if want and detailTier.Level ~= baseTier.Level then
+			appendTier(detailTier, baseTier.Level)
+			flushTide()
+		end
 	end
+	detailShown = want and detail ~= nil
 end
 
 -- SavedQualityLevel handler: island Detail tier plus the T93 boat / gulls.
@@ -735,17 +889,17 @@ function Horizon.start()
 	folder.Parent = Workspace
 	root = folder
 
-	checkBounds()
 	checkShipPath()
 
 	night = WorldClock.isNight()
 	TideController.nightChanged:Connect(setNight)
 
+	baseTier.Level = WorldClock.tide().Level
 	local base = Instance.new("Folder")
 	base.Name = H.BaseFolder
-	buildTier(base, false)
 	base.Parent = folder
 	baseFolder = base
+	buildBase(base)
 	checkBudget()
 	setNight(night)
 
@@ -757,7 +911,7 @@ function Horizon.start()
 		warn(`[Horizon] graphics level changes not watched: {tostring(err)}`)
 	end
 	refresh()
-	-- The single life Heartbeat (T93): an accumulator that returns at once while boat and gulls are hidden.
+	-- The single throttled Heartbeat (T93, T95 tide ride).
 	RunService.Heartbeat:Connect(lifeStep)
 end
 

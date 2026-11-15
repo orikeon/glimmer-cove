@@ -1,123 +1,112 @@
 --!strict
--- Horizon islands layout (T92, client/Controllers/Horizon). Pure data, client-only decor.
+-- Horizon islands layout (T92, rebuilt on meshes in T95; client/Controllers/Horizon). Pure data, client-only decor.
 --
--- Island X / Z are world coordinates of the island centre; piece X / Z are offsets from that centre.
--- R is a radius in studs, Top a world Y. Kinds:
---   Disc   vertical Cylinder from Config.Horizon.BaseY up to Top (default colour Sand). Wet adds a wet-sand ring
---          of radius R + WetRing up to WetTop.
---   Dome   Ball sunk so its circle at ShoreY has radius R and its top is at Top (default colour Grass).
---   Palm   palm tree standing on the highest island surface at its offset.
---   Window village window block on the surface, facing the cove.
---   Tower  far lighthouse standing on the surface at its offset, with a blinking Lamp on top.
--- Detail = true puts the piece in the Detail folder (graphics >= Config.Horizon.DetailQuality).
--- Grass pieces whose world centre lies beyond Config.Horizon.FarDistance use the Far colour.
--- Stacks: lone sea stacks (always Detail), S = size in studs.
--- Every footprint must stay outside the walls + ClearMargin and inside the Sea edge - SeaMargin (checked at build).
+-- Piece: one MeshFactory.build model of Mesh, centred at world (X, Z), fitted uniformly into the target box Size
+-- (W x H x D in the piece's own frame before Yaw), turned Yaw degrees about Y. Every piece rides the tide: its bottom
+-- sits Config.Horizon.Sink studs below WorldClock.tide().Level, so nothing ever shows under the water.
+--   Far      untextured, every MeshPart in Config.Horizon.Colors.Far (pale haze silhouette).
+--   Ground   primitive fallback block colour when the mesh has no ids (default Sand; the ridge is Grass or Far).
+--   Palms / Windows  Detail-tier props snapped onto the mesh surface by a downward ray. Spot U / V are fractions
+--            (-1..1) of the built box half width (X) / half depth (Z) in the piece frame (before Yaw); a missed ray
+--            skips the prop. Windows face the cove.
+--   Tower    far lighthouse (Base tier) snapped at the piece centre, with the blinking Lamp on top.
+-- Stacks: lone sea stacks (Detail tier), beach_rock fitted into Config.Horizon.Stack.Size * S, deterministic yaw.
+-- Every built footprint must stay outside the walls + ClearMargin, inside the Sea edge - SeaMargin and Ship.Clearance
+-- away from the boat circle (checked on the built bounding boxes).
 
-export type ColorKey = "Sand" | "Wet" | "Grass" | "Rock" | "Far"
-export type PieceKind = "Disc" | "Dome" | "Palm" | "Window" | "Tower"
+export type ColorKey = "Sand" | "Grass" | "Rock" | "Far"
+export type Spot = { U: number, V: number }
 
 export type Piece = {
-	Kind: PieceKind,
+	Mesh: string,
 	X: number,
 	Z: number,
-	R: number?,
-	Top: number?,
-	Color: ColorKey?,
-	Wet: boolean?,
-	Detail: boolean?,
+	Size: Vector3,
+	Yaw: number,
+	Far: boolean?,
+	Ground: ColorKey?,
+	Palms: { Spot }?,
+	Windows: { Spot }?,
+	Tower: boolean?,
 }
 
-export type Island = { Id: string, X: number, Z: number, Pieces: { Piece } }
+export type Island = { Id: string, Pieces: { Piece } }
 export type Stack = { X: number, Z: number, S: number }
 
 local Islands: { Island } = {
 	{
 		Id = "south_atoll",
-		X = 80,
-		Z = 860,
 		Pieces = {
-			{ Kind = "Disc", X = -90, Z = 0, R = 40, Top = 7 },
-			{ Kind = "Disc", X = 0, Z = 0, R = 55, Top = 8, Wet = true },
-			{ Kind = "Disc", X = 95, Z = 10, R = 38, Top = 7 },
-			{ Kind = "Dome", X = -20, Z = -5, R = 22, Top = 17, Color = "Grass" },
-			{ Kind = "Dome", X = 40, Z = 0, R = 16, Top = 13, Color = "Grass", Detail = true },
-			{ Kind = "Palm", X = -100, Z = 0, Detail = true },
-			{ Kind = "Palm", X = -75, Z = 5, Detail = true },
-			{ Kind = "Palm", X = -10, Z = -8, Detail = true },
-			{ Kind = "Palm", X = 15, Z = 6, Detail = true },
-			{ Kind = "Palm", X = 100, Z = 8, Detail = true },
+			{
+				Mesh = "horizon_atoll",
+				X = 80,
+				Z = 830,
+				Size = Vector3.new(260, 14, 70),
+				Yaw = 0,
+				Palms = {
+					{ U = -0.6, V = 0 },
+					{ U = -0.2, V = 0.1 },
+					{ U = 0.2, V = -0.1 },
+					{ U = 0.6, V = 0 },
+				},
+			},
 		},
 	},
 	{
 		Id = "southeast_isle",
-		X = 480,
-		Z = 620,
 		Pieces = {
-			{ Kind = "Disc", X = 0, Z = 0, R = 115, Top = 8, Wet = true },
-			{ Kind = "Dome", X = -10, Z = -10, R = 90, Top = 72, Color = "Grass" },
-			{ Kind = "Dome", X = 45, Z = -35, R = 34, Top = 34, Color = "Rock", Detail = true },
-			-- Cove-facing beach (between the hill edge and the Disc edge, towards the playable area).
-			{ Kind = "Palm", X = -102, Z = -45, Detail = true },
-			{ Kind = "Palm", X = -95, Z = -56, Detail = true },
-			{ Kind = "Palm", X = -37, Z = -105, Detail = true },
-			{ Kind = "Window", X = -87, Z = -68, Detail = true },
-			{ Kind = "Window", X = -78, Z = -76, Detail = true },
-			{ Kind = "Window", X = -69, Z = -83, Detail = true },
-			{ Kind = "Window", X = -59, Z = -91, Detail = true },
-			{ Kind = "Window", X = -50, Z = -99, Detail = true },
+			{
+				-- Piece -Z faces the cove at yaw 30: palms and the village sit on that beach.
+				Mesh = "horizon_island_green",
+				X = 480,
+				Z = 620,
+				Size = Vector3.new(200, 45, 160),
+				Yaw = 30,
+				Palms = {
+					{ U = -0.55, V = -0.7 },
+					{ U = -0.05, V = -0.8 },
+					{ U = 0.45, V = -0.7 },
+				},
+				Windows = {
+					{ U = -0.3, V = -0.55 },
+					{ U = -0.15, V = -0.6 },
+					{ U = 0, V = -0.62 },
+					{ U = 0.15, V = -0.6 },
+					{ U = 0.3, V = -0.55 },
+				},
+			},
 		},
 	},
 	{
 		Id = "southwest_peaks",
-		X = -560,
-		Z = 560,
 		Pieces = {
-			{ Kind = "Disc", X = 0, Z = 0, R = 125, Top = 8, Wet = true },
-			{ Kind = "Dome", X = -30, Z = 10, R = 92, Top = 95, Color = "Grass" },
-			{ Kind = "Dome", X = 60, Z = -25, R = 66, Top = 68, Color = "Grass" },
-			{ Kind = "Dome", X = -5, Z = -60, R = 30, Top = 25, Color = "Rock", Detail = true },
+			{ Mesh = "horizon_island_peaks", X = -600, Z = 600, Size = Vector3.new(240, 80, 190), Yaw = -20, Ground = "Rock" },
 		},
 	},
 	{
 		Id = "west_mount",
-		X = -820,
-		Z = -60,
 		Pieces = {
-			{ Kind = "Disc", X = 0, Z = 0, R = 150, Top = 8, Wet = true },
-			{ Kind = "Dome", X = 0, Z = 0, R = 140, Top = 140, Color = "Far" },
-			{ Kind = "Dome", X = -90, Z = 40, R = 60, Top = 50, Color = "Far", Detail = true },
+			{ Mesh = "horizon_island_peaks", X = -810, Z = -40, Size = Vector3.new(240, 95, 200), Yaw = 80, Far = true },
 		},
 	},
 	{
 		Id = "east_isle",
-		X = 800,
-		Z = 120,
 		Pieces = {
-			{ Kind = "Disc", X = 0, Z = 0, R = 92, Top = 8, Wet = true },
-			{ Kind = "Dome", X = 0, Z = 0, R = 80, Top = 58, Color = "Rock" },
-			{ Kind = "Dome", X = -35, Z = 20, R = 50, Top = 40, Color = "Grass", Detail = true },
+			{ Mesh = "horizon_island_green", X = 800, Z = 120, Size = Vector3.new(160, 36, 128), Yaw = -110 },
 		},
 	},
 	{
 		-- Seen from the plots and from the water behind the island.
 		Id = "north_far",
-		X = -150,
-		Z = -820,
 		Pieces = {
-			{ Kind = "Dome", X = -140, Z = 0, R = 80, Top = 48, Color = "Far" },
-			{ Kind = "Dome", X = 0, Z = 0, R = 100, Top = 58, Color = "Far" },
-			{ Kind = "Dome", X = 150, Z = 5, R = 75, Top = 45, Color = "Far" },
+			{ Mesh = "horizon_island_peaks", X = -200, Z = -790, Size = Vector3.new(260, 60, 210), Yaw = 90, Far = true },
+			{ Mesh = "horizon_island_green", X = 60, Z = -780, Size = Vector3.new(180, 40, 144), Yaw = 0, Far = true },
 		},
 	},
 	{
 		Id = "lighthouse_islet",
-		X = 600,
-		Z = 380,
 		Pieces = {
-			{ Kind = "Disc", X = 0, Z = 0, R = 30, Top = 9, Color = "Rock" },
-			{ Kind = "Dome", X = 0, Z = 0, R = 24, Top = 20, Color = "Rock" },
-			{ Kind = "Tower", X = 0, Z = 0 },
+			{ Mesh = "horizon_islet", X = 600, Z = 380, Size = Vector3.new(60, 30, 50), Yaw = 0, Ground = "Rock", Tower = true },
 		},
 	},
 }

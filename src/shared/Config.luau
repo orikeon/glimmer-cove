@@ -756,35 +756,42 @@ local Config = {
 	Water = { Size = Vector3.new(2048, 60, 2048), Color = hex("#3EC6D8"), NightColor = hex("#2B5C9E"), Transparency = 0.45,
 		UpdateInterval = 0.05, BlendSpeed = 4, EffectWait = 10 },
 	-- Horizon islands (T92, client/Controllers/Horizon, layout in shared/Data/Horizon). Client-only decor in
-	-- Workspace.Horizon: no collisions, no queries, outside the boundary walls. Heights are world Y.
+	-- Workspace.Horizon: no collisions, no queries, outside the boundary walls. T95: islands are meshes that ride the
+	-- tide (every static piece's bottom sits Sink below WorldClock.tide().Level), no geometry under the waterline.
 	Horizon = {
 		FolderName = "Horizon", -- client-local Workspace folder (never created on the server)
 		BaseFolder = "Base", -- child folder always shown
 		DetailFolder = "Detail", -- child folder shown only at Quality.level() >= DetailQuality
-		ShoreY = 5, -- Y where a Dome's circle has radius r (just above LevelHigh 4.5)
-		BaseY = -30, -- bottom of every Disc / plinth (well below LevelSpring -12)
-		WetRing = 14, -- extra radius of the wet-sand ring under a Wet Disc
-		WetTop = -2, -- top Y of the wet-sand ring (dry between LevelLow -6 and LevelHigh)
-		DomeMinH = 0.5, -- smallest Dome height h = Top - ShoreY as a fraction of r (warn + clamp below)
-		DomeMaxH = 1, -- largest Dome height as a fraction of r (h = r is a half sphere; warn + clamp above)
+		Sink = 1.5, -- T95: studs every static horizon piece's bottom sits below the current tide level
+		TideStep = 0.25, -- T95: studs the tide level must move before all pieces are re-placed (one BulkMoveTo)
+		RayMargin = 10, -- T95: studs above / below an island box the surface-snap ray starts / ends
+		FitTolerance = 0.7, -- T95: warn when a built mesh box is smaller than this fraction of its target on any axis
 		DetailQuality = 4, -- graphics level (1..10) from which the Detail folder is shown
 		ClearMargin = 80, -- studs every footprint stays outside the SeaFloor rect expanded by WallThickness
 		SeaMargin = 40, -- studs every footprint stays inside the client Sea edge (Water.Size / 2)
-		FarDistance = 780, -- piece centre farther than this from the world origin (XZ) uses Colors.Far for Grass
-		-- T93: raised from 90 for the sailboat (~7 parts) and the gulls (22 parts): Base ~27 + Detail ~45 + 29 at full graphics.
+		-- T95 counts with meshes: Base 10 (8 island meshes + lighthouse + lamp) + Detail 27 (8 stacks, 7 palms x 2,
+		-- 5 windows) + Ship 7 + Gulls 22 = 66 at full graphics; zero mesh ids: Base 28 + Detail 35 + 29 = 92.
 		MaxParts = 110, -- warn when Base + Detail + Ship + Gulls exceed this many BaseParts
 		LifeInterval = 0.1, -- T93: seconds between boat / gull moves (one throttled Heartbeat accumulator)
 		ShipName = "Ship", -- T93: boat Model under Workspace.Horizon (Detail tier)
 		GullFolder = "Gulls", -- T93: gull folder under Workspace.Horizon (Gulls.MinQuality, day only)
 		Colors = {
-			Sand = hex("#F4D9A0"), -- dry beach (GDD 10)
-			Wet = hex("#D9B77E"), -- tidal wet-sand ring (GDD 10)
-			Grass = hex("#7ED36F"), -- island hills (GDD 10)
-			Rock = hex("#8D8478"), -- rock domes, plinths, sea stacks (GDD 10)
-			Far = hex("#8FB3C9"), -- bluish hills beyond FarDistance (layered depth through the Atmosphere)
+			Sand = hex("#F4D9A0"), -- dry beach, fallback island block (GDD 10)
+			Grass = hex("#7ED36F"), -- fallback island ridge (GDD 10)
+			Rock = hex("#8D8478"), -- fallback rocky block, sea stacks (GDD 10)
+			Far = hex("#8FB3C9"), -- Far pieces: untextured haze silhouette (layered depth through the Atmosphere)
+		},
+		-- T95 primitive island when a mesh has no ids: a flat Block plus two WedgeParts back to back (a ridge) inside the
+		-- piece's target box, total height Size.Y. Stacks use the Wedge pair alone, filling the whole box.
+		Fallback = {
+			BlockHeight = 0.2, -- block height as a fraction of Size.Y
+			BlockDepth = 0.8, -- block depth as a fraction of Size.Z (block width = Size.X)
+			RidgeLength = 0.8, -- ridge length as a fraction of Size.X
+			RidgeDepth = 0.7, -- ridge depth (both Wedges) as a fraction of the block depth
 		},
 		Palm = {
 			Size = Vector3.new(16, 20, 16), -- target box for MeshFactory.build("palm_tree")
+			FootSink = 0.5, -- T95: studs the palm foot sits below the snapped island surface (no floating on slopes)
 			TrunkHeight = 16, -- primitive fallback: trunk Cylinder length (crown centre sits on its top)
 			TrunkDiameter = 2.5, -- primitive fallback: trunk Cylinder diameter
 			TrunkColor = hex("#B9814F"), -- wood (GDD 10)
@@ -793,6 +800,7 @@ local Config = {
 		},
 		Window = {
 			Size = Vector3.new(6, 5, 1.5), -- village window block (width, height, depth), faces the cove
+			FootSink = 1, -- T95: studs the window bottom sits below the snapped island surface (no floating on slopes)
 			DayColor = hex("#FFF6E5"), -- SmoothPlastic by day
 			NightColor = hex("#FFD86B"), -- Neon at night
 		},
@@ -810,9 +818,8 @@ local Config = {
 			BlinkPeriod = 4, -- seconds between blink starts
 		},
 		Stack = {
-			HeightFrac = 0.45, -- dome Top = ShoreY + HeightFrac * s
-			CrownScale = Vector3.new(0.6, 0.5, 0.5), -- beach_rock target box = CrownScale * s
-			CrownSink = 0.3, -- fraction of the crown height sunk into the dome top
+			Size = Vector3.new(1, 0.8, 0.9), -- T95: beach_rock target box = Size * s (no plinth)
+			YawStep = 137.5, -- T95: degrees of yaw per stack index (deterministic, golden-angle spread)
 		},
 		-- T93 sailboat (Detail tier). Circles the origin counter-clockwise (seen from above); angle =
 		-- (WorldClock.now() / LapSeconds) * 2pi + Phase so every client agrees. Local frame: forward -Z, pivot at the
