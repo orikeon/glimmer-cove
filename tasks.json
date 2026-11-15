@@ -2057,6 +2057,28 @@
         "Human check in Studio (must not block review): island textures look as clean as before T98 and are less shiny than with SmoothPlastic; if a pattern still shows, switch Config.Horizon.Material to SmoothPlastic."
       ],
       "status": "done"
+    },
+    {
+      "id": "T100",
+      "title": "Lantern posts: invisible cylinder collider so players stop walking through them",
+      "description": "User request 2026-11-15: players walk straight through the hub lantern posts. Cause: src/server/World/Props.luau SPEC.Lantern = { Mesh = \"lantern_post\", Collide = false }, so tryMesh/MeshFactory.build and Perf.decor make every lantern part CanCollide=false, CanQuery=false (the PrimitiveFallback path too). The 6 posts come from Config.World.Lanterns via WorldService.decorateHub into World/HubDecor.\n\nDo NOT make the mesh itself collide: its box (MeshFactory default CollisionFidelity.Box, fitted to Props.Lantern.Size) includes the 2.4-stud lantern arm, so the player would hit an invisible wall next to the post and could stand on the box top; PreciseCollision (Default fidelity) is too costly for decor. Instead add ONE invisible collider per post and keep all visual parts as they are now (CanCollide=false, CanQuery=false, CanTouch=false).\n\n1) Config.World.Props.Lantern: add ColliderDiameter = 1.2 (a bit wider than the visible post so hands do not clip in), ColliderSink = 0.5 (studs below the base, so no gap on slightly uneven ground), ColliderHeight = nil means the built model height (mesh: builtSize.Y; fallback: PostHeight + LampDiameter). Comment each value.\n2) Props.luau: new local function addCollider(model, position, height, scale) that creates a Part named \"Collider\": Shape = Enum.PartType.Cylinder, Size = Vector3.new(height + ColliderSink*scale, d, d) with d = ColliderDiameter*scale, CFrame = CFrame.new(position + Vector3.new(0, (height - ColliderSink*scale)/2, 0)) * CFrame.Angles(0, 0, math.rad(90)) (cylinder axis is X, rotate to Y), Anchored = true, CanCollide = true, CanTouch = false, CanQuery = true (the engine keeps CanCollide parts queryable anyway; say so in a comment), Transparency = 1, CastShadow = false, Massless = true, Material = SmoothPlastic, Parent = model. Call it in Props.lanternPost for both the mesh path and the fallback path, BEFORE finish(). Do not pass it through Perf.decor afterwards (that would reset CanCollide). The round cylinder lets a player slide around the post instead of snagging on a corner; at ~7 studs tall nobody can jump on top.\n3) topMostPart() must ignore the Collider (skip parts named \"Collider\" or with Transparency >= 1), otherwise the PointLight could end up on the invisible part when it is taller than the lamp.\n4) Node spawn keep-out: the collider lives in World (Geometry.root), so SpawnService footprint rays that hit it already mark the point OnDecor (same as rocks). But a 1.2-wide cylinder is thinner than the 2.5-stud footprint ring and rays can pass between it, so add an explicit check in SpawnService.checkPoint right after the seabed/owner checks: reject the point if its X/Z distance to any Config.World.Lanterns position is less than Config.Spawn.PropClearance (new, = 3.5: FootprintRadius 2.5 + collider radius 0.6 + margin; comment it). Use a cached list of lantern X/Z (6 entries, cheap). This also covers Bubble nodes near players (T87) and the T71/T72 rule that nodes never sit on or inside decor.\n5) Check (read only, change nothing unless broken) and note in the task report: CoveVisuals.groundAt, SafetyService.landingAt, SwimUtil.groundY/StatService and NodeAudit rays may now hit the collider only when cast straight through its 0.6-stud radius: lanterns are at the hub (Config.World.Lanterns), not in cove plots, not under the SpawnLocation (0, 30, 12x12) and on dry land, so no behaviour change is expected. MapAudit uses Config footprints, not raycasts, so it is unaffected. Roblox Poppercam ignores parts with Transparency > 0.25 when deciding occlusion, so the camera does not zoom in on the invisible collider.\n6) GDD 8 (props) and DECISIONS.md: one line each - lantern posts collide through an invisible cylinder collider (T100); visual mesh stays non-colliding; nodes keep Spawn.PropClearance away from lanterns.\nNo other props change (palms, kelp, coral stay Collide=false; rocks unchanged).",
+      "files": [
+        "src/server/World/Props.luau",
+        "src/shared/Config.luau",
+        "src/server/Services/SpawnService.luau",
+        "GDD.md",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Each of the 6 hub lantern posts (mesh and fallback paths) has exactly one child Part \"Collider\": Cylinder, axis vertical, Transparency 1, Anchored, CanCollide true, CanTouch false, CastShadow false, size from Config.World.Props.Lantern.ColliderDiameter / ColliderSink.",
+        "All visual lantern parts are unchanged: CanCollide false, CanQuery false, CanTouch false; MeshFactory gets no PreciseCollision for lantern_post.",
+        "The PointLight is parented to the topmost VISIBLE part, never to the Collider.",
+        "SpawnService.checkPoint rejects points closer than Config.Spawn.PropClearance (X/Z) to any Config.World.Lanterns position; nothing else in node placement changes.",
+        "No changes to CoveVisuals, SafetyService, SwimUtil, StatService, MapAudit or camera code; the task report states why each is unaffected.",
+        "GDD 8 and DECISIONS.md mention T100.",
+        "Human check in Studio (must not block review): walking into a lantern post stops the character and it slides around without getting stuck; the camera does not jump when the post is between camera and player; no nodes or bubbles spawn touching a post."
+      ],
+      "status": "pending"
     }
   ]
 }
