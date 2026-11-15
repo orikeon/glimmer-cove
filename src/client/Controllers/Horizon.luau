@@ -44,7 +44,7 @@ type Built = { Model: Model, Frame: CFrame, Ext: Vector3 }
 local H = Config.Horizon
 local C = H.Colors
 local SF = Config.World.SeaFloor
-local COLORS: { [string]: Color3 } = { Sand = C.Sand, Grass = C.Grass, Rock = C.Rock, Far = C.Far }
+local COLORS: { [string]: Color3 } = { Sand = C.Sand, Grass = C.Grass, Rock = C.Rock }
 
 -- Playable rectangle (SeaFloor + walls + ClearMargin) and the Sea edge limit for the bounds check.
 local CLEAR = Config.World.WallThickness + H.ClearMargin
@@ -70,20 +70,13 @@ local MESH_OPTS: MeshFactory.Opts = {
 	PreciseCollision = false,
 	RenderFidelity = Enum.RenderFidelity.Performance,
 }
--- Near islands keep their texture. NOTE: PreciseCollision (CollisionFidelity Default) because raycasts hit the
--- collision geometry, not the render mesh: with Box fidelity the surface snap would put palms on the box top.
+-- T97: every island keeps its own texture (distance haze comes only from Lighting.Atmosphere). NOTE: PreciseCollision
+-- (CollisionFidelity Default) because raycasts hit the collision geometry, not the render mesh: with Box fidelity the
+-- surface snap would put palms on the box top.
 local ISLAND_OPTS: MeshFactory.Opts = {
 	Anchored = true,
 	CanCollide = false,
 	PreciseCollision = true,
-	RenderFidelity = Enum.RenderFidelity.Performance,
-}
--- Far islands: untextured haze silhouettes (nothing is snapped onto them, Box fidelity is enough).
-local FAR_OPTS: MeshFactory.Opts = {
-	Anchored = true,
-	CanCollide = false,
-	UseTexture = false,
-	PreciseCollision = false,
 	RenderFidelity = Enum.RenderFidelity.Performance,
 }
 
@@ -151,8 +144,8 @@ local function finish(part: BasePart, color: Color3, parent: Instance)
 	part.Color = color
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	-- MeshParts get RenderFidelity Performance and their CollisionFidelity at creation (MESH_OPTS / ISLAND_OPTS /
-	-- FAR_OPTS): both are write-protected afterwards.
+	-- MeshParts get RenderFidelity Performance and their CollisionFidelity at creation (MESH_OPTS / ISLAND_OPTS):
+	-- both are write-protected afterwards.
 	part.Parent = parent
 end
 
@@ -170,10 +163,7 @@ local function newWedge(name: string, size: Vector3): WedgePart
 	return part
 end
 
-local function colorOf(key: ColorKey, far: boolean): Color3
-	if far then
-		return C.Far
-	end
+local function colorOf(key: ColorKey): Color3
 	return COLORS[key] or C.Sand
 end
 
@@ -254,15 +244,15 @@ local function ridgeModel(name: string, size: Vector3, withBlock: boolean, block
 	return model, Vector3.new(size.X, size.Y, boxDepth)
 end
 
--- MeshFactory model with the Horizon finish (Far: untextured haze colour); nil when the mesh has no ids.
-local function meshModel(mesh: string, target: Vector3, opts: MeshFactory.Opts, far: boolean): (Model?, Vector3?)
+-- MeshFactory model with the Horizon finish (each part keeps its own colour / texture); nil when the mesh has no ids.
+local function meshModel(mesh: string, target: Vector3, opts: MeshFactory.Opts): (Model?, Vector3?)
 	local model, box = MeshFactory.build(mesh, target, opts)
 	if model == nil or box == nil then
 		return nil, nil
 	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			finish(d, if far then C.Far else d.Color, d.Parent :: Instance)
+			finish(d, d.Color, d.Parent :: Instance)
 		end
 	end
 	return model, box
@@ -338,9 +328,7 @@ end
 -- Island model, its box in the design frame and the extra yaw (radians) applied on top of the piece Yaw.
 local function islandModel(label: string, piece: Piece): (Model, Vector3, CFrame)
 	local target = piece.Size
-	local far = piece.Far == true
-	local opts = if far then FAR_OPTS else ISLAND_OPTS
-	local model, box = meshModel(piece.Mesh, target, opts, far)
+	local model, box = meshModel(piece.Mesh, target, ISLAND_OPTS)
 	local turned = false
 	-- Target in the model's own frame (before the quarter turn).
 	local modelTarget = target
@@ -348,7 +336,7 @@ local function islandModel(label: string, piece: Piece): (Model, Vector3, CFrame
 	-- fitted into the swapped target and turned a quarter, so the T96 stretch works along the mesh's own long axis.
 	if model and box and target.X ~= target.Z and box.X ~= box.Z and (box.X > box.Z) ~= (target.X > target.Z) then
 		local swappedTarget = Vector3.new(target.Z, target.Y, target.X)
-		local swapped, swappedBox = meshModel(piece.Mesh, swappedTarget, opts, far)
+		local swapped, swappedBox = meshModel(piece.Mesh, swappedTarget, ISLAND_OPTS)
 		if swapped and swappedBox then
 			model:Destroy()
 			model = swapped
@@ -369,7 +357,7 @@ local function islandModel(label: string, piece: Piece): (Model, Vector3, CFrame
 		end
 		return model, ext, if turned then QUARTER_TURN else CFrame.identity
 	end
-	local fallback, fallbackBox = ridgeModel(label, target, true, colorOf(piece.Ground or "Sand", far), colorOf("Grass", far))
+	local fallback, fallbackBox = ridgeModel(label, target, true, colorOf(piece.Ground or "Sand"), colorOf("Grass"))
 	return fallback, fallbackBox, CFrame.identity
 end
 
@@ -558,7 +546,7 @@ local function stack(index: number, st: Stack, parent: Instance)
 	local target = St.Size * st.S
 	local model: Model
 	local box: Vector3
-	local mesh, meshBox = meshModel("beach_rock", target, MESH_OPTS, false)
+	local mesh, meshBox = meshModel("beach_rock", target, MESH_OPTS)
 	if mesh and meshBox then
 		model, box = mesh, meshBox
 		for _, d in model:GetDescendants() do

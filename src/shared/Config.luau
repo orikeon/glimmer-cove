@@ -783,7 +783,7 @@ local Config = {
 			Sand = hex("#F4D9A0"), -- dry beach, fallback island block (GDD 10)
 			Grass = hex("#7ED36F"), -- fallback island ridge (GDD 10)
 			Rock = hex("#8D8478"), -- fallback rocky block, sea stacks (GDD 10)
-			Far = hex("#8FB3C9"), -- Far pieces: untextured haze silhouette (layered depth through the Atmosphere)
+			-- T97: no Far colour; every island mesh keeps its texture, distance haze comes only from Lighting.Atmosphere.
 		},
 		-- T95 primitive island when a mesh has no ids: a flat Block plus two WedgeParts back to back (a ridge) inside the
 		-- piece's target box, total height Size.Y. Stacks use the Wedge pair alone, filling the whole box.

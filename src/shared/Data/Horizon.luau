@@ -4,8 +4,8 @@
 -- Piece: one MeshFactory.build model of Mesh, centred at world (X, Z), fitted uniformly into the target box Size
 -- (W x H x D in the piece's own frame before Yaw), turned Yaw degrees about Y. Every piece rides the tide: its bottom
 -- sits Config.Horizon.Sink studs below WorldClock.tide().Level, so nothing ever shows under the water.
---   Far      untextured, every MeshPart in Config.Horizon.Colors.Far (pale haze silhouette).
---   Ground   primitive fallback block colour when the mesh has no ids (default Sand; the ridge is Grass or Far).
+--   Every island mesh keeps its own texture (T97); distance haze comes only from the Lighting Atmosphere.
+--   Ground   primitive fallback block colour when the mesh has no ids (default Sand; the ridge is Grass).
 --   Palms / Windows  Detail-tier props snapped onto the mesh surface by a downward ray. Spot U / V are fractions
 --            (-1..1) of the built box half width (X) / half depth (Z) in the piece frame (before Yaw); a missed ray
 --            skips the prop. Windows face the cove.
@@ -14,7 +14,7 @@
 -- Every built footprint must stay outside the walls + ClearMargin, inside the Sea edge - SeaMargin and Ship.Clearance
 -- away from the boat circle (checked on the built bounding boxes).
 
-export type ColorKey = "Sand" | "Grass" | "Rock" | "Far"
+export type ColorKey = "Sand" | "Grass" | "Rock"
 export type Spot = { U: number, V: number }
 
 export type Piece = {
@@ -23,7 +23,6 @@ export type Piece = {
 	Z: number,
 	Size: Vector3,
 	Yaw: number,
-	Far: boolean?,
 	Ground: ColorKey?,
 	Palms: { Spot }?,
 	Windows: { Spot }?,
@@ -86,7 +85,7 @@ local Islands: { Island } = {
 	{
 		Id = "west_mount",
 		Pieces = {
-			{ Mesh = "horizon_island_peaks", X = -810, Z = -40, Size = Vector3.new(240, 95, 200), Yaw = 80, Far = true },
+			{ Mesh = "horizon_island_peaks", X = -810, Z = -40, Size = Vector3.new(240, 95, 200), Yaw = 80 },
 		},
 	},
 	{
@@ -99,8 +98,8 @@ local Islands: { Island } = {
 		-- Seen from the plots and from the water behind the island.
 		Id = "north_far",
 		Pieces = {
-			{ Mesh = "horizon_island_peaks", X = -200, Z = -790, Size = Vector3.new(260, 60, 210), Yaw = 90, Far = true },
-			{ Mesh = "horizon_island_green", X = 60, Z = -780, Size = Vector3.new(180, 40, 144), Yaw = 0, Far = true },
+			{ Mesh = "horizon_island_peaks", X = -200, Z = -790, Size = Vector3.new(260, 60, 210), Yaw = 90 },
+			{ Mesh = "horizon_island_green", X = 60, Z = -780, Size = Vector3.new(180, 40, 144), Yaw = 0 },
 		},
 	},
 	{
