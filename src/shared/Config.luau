@@ -153,11 +153,11 @@ local Config = {
 		SeasonCell = Vector2.new(120, 96), SeasonCellGap = 6, SeasonCellInset = 4, SeasonCellTierFrac = 0.2,
 		SeasonCellTextFrac = 0.3, SeasonTrackTitleHeight = 30, SeasonTrackTitleWidth = 110, SeasonLockedBg = hex("#3A4652"),
 		SeasonNoteHeight = 40,
-		-- Gear panel (GDD 5.2, 5.3, 5.8, 9): family section titles, charm slot chip row, footer note; rows have a name
-		-- over line column (UpgradeNameFrac) and right-aligned buttons: one GearButtonWidth button, or up to two
-		-- GearSmallButtonWidth buttons (charm slots, preset Save/Apply). GearConfirmWindow: seconds after a button
+		-- Gear panel (GDD 5.2, 5.3, 5.8, 9): Style section titles, Charms footer note; rows have a name over line
+		-- column (UpgradeNameFrac) and right-aligned buttons: one GearButtonWidth button, or up to two
+		-- GearSmallButtonWidth buttons (preset Save/Apply). GearConfirmWindow: seconds after a button
 		-- press during which an equip/ownership change plays ui_confirm.
-		GearSectionHeight = 34, GearChipHeight = 52, GearChipGap = 6, GearNoteHeight = 30,
+		GearSectionHeight = 34, GearNoteHeight = 30,
 		GearButtonWidth = 140, GearSmallButtonWidth = 96, GearConfirmWindow = 3,
 		-- Style tab: colour swatch size and outline thickness, header height, grey "From:" label colour,
 		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
@@ -171,6 +171,11 @@ local Config = {
 		GearEquippedText = "Equipped", GearEquipText = "Equip", GearPriceBadge = "%s pearls",
 		GearNeedsLevelText = "Needs level %d", GearPriceText = "Price: %s pearls",
 		GearBuyText = "Buy %s pearls", GearLevelText = "Level %d",
+		-- Charms tab (T110): a SlotGrid of charm slots; pressing an unlocked slot opens the charm Inventory.
+		-- Texts: %d = slot number. Locked / empty / Change texts reuse the GearTool* texts above.
+		GearCharmCaption = "Slot %d", GearCharmInvTitle = "Slot %d: choose a charm",
+		GearCharmInvEmpty = "No charms yet", GearCharmHereText = "Here", GearCharmSlotBadge = "Slot %d",
+		GearCharmEquipText = "Equip in slot %d", GearCharmMoveText = "Move to slot %d", GearCharmRemoveText = "Remove",
 		-- Cove panel, Decor tab (GDD 5.7, T108): a hint line of DecorHintHeight over a SlotGrid of decor spots;
 		-- pressing a spot opens the decor Inventory. DecorLockedBg = locked slot background (SlotGrid).
 		-- DecorConfirmWindow: seconds after a press during which a decor change plays ui_confirm.

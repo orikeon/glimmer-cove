@@ -1,5 +1,5 @@
 --!strict
--- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (family slots + tool Inventory, T109), Charms tab (two global slots) and
+-- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (family slots + tool Inventory, T109), Charms tab (charm slots + charm Inventory, T110),
 -- Presets tab and Style tab (GDD 5.6: titles, trails, bubbles). Display only: the server owns ownership, equips
 -- and presets; buttons fire BuyGear, EquipGear, SavePreset, ApplyPreset, BuyCosmetic and EquipCosmetic.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,6 +34,7 @@ local NONE_TEXT = "None"
 local KIND_TOOL = "Tool"
 local KIND_CHARM = "Charm"
 local KIND_GOOD = "good" -- Inventory action kinds
+local KIND_BAD = "bad"
 local KIND_DISABLED = "disabled"
 local EMPTY_TEXT = "Empty"
 local CHARM_NOTE = "Every charm has a plus and a minus. Pick what fits your trip."
@@ -281,24 +282,6 @@ local function styleGood(button: TextButton)
 	button.TextColor3 = P.DarkText
 end
 
--- "Buy <price>": green when affordable; fires BuyGear only when the client sees enough pearls.
-local function buyButton(frame: Frame, kind: string, id: string, price: number, width: number, height: number)
-	local button = rightButton(frame, `Buy {Format.number(price)}`, width, height, 1)
-	button.Name = "Buy"
-	if pearls() >= price then
-		styleGood(button)
-	else
-		button.BackgroundColor3 = P.Disabled
-	end
-	button.Activated:Connect(function()
-		if pearls() >= price then
-			fire("BuyGear", kind, id)
-		else
-			Sound.play("ui_error")
-		end
-	end)
-end
-
 -- Tools tab (GDD 5.2, T109) -------------------------------------------------------------------------
 -- A SlotGrid with one cell per family (built once in init, updated in place). Pressing an unlocked family opens
 -- the tool Inventory of that family: Equip fires EquipGear and closes, Buy fires BuyGear and stays open.
@@ -486,99 +469,205 @@ local function charmName(id: any): string
 	return if row then row.Name else EMPTY_TEXT
 end
 
-local function buildCharmChips(list: ScrollingFrame, order: number, slots: number, equipped: { [any]: any })
-	local bar = Instance.new("Frame")
-	bar.Name = "Slots"
-	bar.BackgroundTransparency = 1
-	bar.BorderSizePixel = 0
-	bar.Size = UDim2.new(1, 0, 0, math.max(P.GearChipHeight, P.ButtonMin.Y))
-	bar.LayoutOrder = order
-	bar.Parent = list
+-- A SlotGrid of MAX_CHARM_SLOTS cells (built once in init, updated in place) over the CHARM_NOTE hint. Pressing an
+-- unlocked slot opens the charm Inventory for that slot: Equip / Move / Remove fire EquipGear and close, Buy fires
+-- BuyGear and stays open.
 
-	local share = 1 / math.max(MAX_CHARM_SLOTS, 1)
-	local gapShare = P.GearChipGap * (MAX_CHARM_SLOTS - 1) / math.max(MAX_CHARM_SLOTS, 1)
-	for slot = 1, MAX_CHARM_SLOTS do
-		local text: string
-		local filled = false
-		if slot > slots then
-			local unlock = charmSlotUnlock[slot]
-			text = if unlock then `Slot {slot}: Locked (level {unlock})` else `Slot {slot}: Locked`
-		else
-			local id = equipped[slot]
-			filled = type(id) == "string" and charmById[id] ~= nil
-			text = `Slot {slot}: {charmName(id)}`
-		end
-		local chip = Panel.button(bar, text)
-		chip.Name = `Slot{slot}`
-		chip.Size = UDim2.new(share, -gapShare, 1, 0)
-		chip.Position = UDim2.new(share * (slot - 1), (P.GearChipGap - gapShare) * (slot - 1), 0, 0)
-		if filled then
-			-- Pressing a filled chip empties that slot.
-			chip.Activated:Connect(function()
-				fire("EquipGear", KIND_CHARM, "", slot)
-			end)
-		elseif slot > slots then
-			styleDisabled(chip)
-		else
-			chip.BackgroundColor3 = Ui.colors.Panel
-			chip.AutoButtonColor = false
-		end
+local CHARM_GHOST_KEY = Config.Icons.CharmGeneric.Key -- IconKey of the generic charm ghost glyph (empty / locked slot)
+
+local charmGrid: SlotGrid.Grid? = nil
+local charmInv: Inventory.Handle? = nil
+local invSlot: number? = nil
+
+local function drawGhostCharm(holder: Frame)
+	ItemIcon.glyph(holder, Config.Icons.CharmGeneric, { Ghost = true })
+end
+
+local function drawCharm(id: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glyph(holder, ItemIcon.charmSpec(id))
 	end
 end
 
-local function buildCharms()
-	local list = freshList(CHARMS_TAB)
-	if list == nil then
-		return
+-- Slot index holding `id` among the unlocked slots, or nil.
+local function slotOfCharm(equipped: { [any]: any }, id: string, slots: number): number?
+	for i = 1, slots do
+		if equipped[i] == id then
+			return i
+		end
 	end
+	return nil
+end
+
+local function closeCharmInv()
+	local inv = charmInv
+	if inv then
+		inv.close()
+	end
+end
+
+local function charmItems(slot: number): { Inventory.Item }
 	local lvl = level()
+	local balance = pearls()
 	local slots = charmSlots()
 	local owned, equipped = charmsState()
-	local height = Panel.rowHeight()
-	local small = smallWidth()
-	local single = singleWidth()
-	local reserved = math.max(rightArea(single, 1), rightArea(small, MAX_CHARM_SLOTS))
-
-	local order = 1
-	buildCharmChips(list, order, slots, equipped)
-
+	local items: { Inventory.Item } = {}
 	for _, row in CHARMS do
-		order += 1
-		local frame = Panel.row(list, height)
-		frame.Name = row.Id
-		frame.LayoutOrder = order
-		infoColumn(frame, row.Name, row.Line, reserved)
-
-		if owned[row.Id] == true then
-			-- Slot buttons for unlocked slots only, Slot 1 leftmost.
-			for slot = 1, slots do
-				local index = slots - slot + 1
-				if equipped[slot] == row.Id then
-					local button = rightButton(frame, "Equipped", small, height, index)
-					button.Name = `Slot{slot}`
-					styleDisabled(button)
+		local id = row.Id
+		local priceText = Format.number(row.Price)
+		local lines: { Inventory.Line } = { { Text = row.Line } }
+		local badge = ""
+		local badgeColor: Color3? = nil
+		local dim = false
+		local action: Inventory.Action
+		if owned[id] == true then
+			local at = slotOfCharm(equipped, id, slots)
+			if at == slot then
+				badge = P.GearCharmHereText
+				badgeColor = Ui.colors.Good
+				action = {
+					Text = P.GearCharmRemoveText,
+					Kind = KIND_BAD,
+					OnPress = function()
+						fire("EquipGear", KIND_CHARM, "", slot)
+						closeCharmInv()
+					end,
+				}
+			else
+				local actionText: string
+				if at ~= nil then
+					badge = string.format(P.GearCharmSlotBadge, at)
+					badgeColor = Ui.colors.Accent
+					actionText = string.format(P.GearCharmMoveText, slot)
 				else
-					local button = rightButton(frame, `Slot {slot}`, small, height, index)
-					button.Name = `Slot{slot}`
-					local id = row.Id
-					button.Activated:Connect(function()
-						fire("EquipGear", KIND_CHARM, id, slot)
-					end)
+					actionText = string.format(P.GearCharmEquipText, slot)
 				end
+				action = {
+					Text = actionText,
+					Kind = KIND_GOOD,
+					OnPress = function()
+						fire("EquipGear", KIND_CHARM, id, slot)
+						closeCharmInv()
+					end,
+				}
 			end
 		elseif lvl < row.Level then
-			local button = rightButton(frame, `Level {row.Level}`, single, height, 1)
-			button.Name = "Level"
-			styleDisabled(button)
+			dim = true
+			badge = string.format(P.GearToolLockText, row.Level)
+			table.insert(lines, { Text = string.format(P.GearNeedsLevelText, row.Level), Color = Ui.colors.Bad })
+			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+			action = { Text = string.format(P.GearLevelText, row.Level), Kind = KIND_DISABLED }
 		else
-			buyButton(frame, KIND_CHARM, row.Id, row.Price, single, height)
+			badge = string.format(P.GearPriceBadge, priceText)
+			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+			action = {
+				Text = string.format(P.GearBuyText, priceText),
+				Kind = if balance >= row.Price then KIND_GOOD else KIND_DISABLED,
+				OnPress = function()
+					if pearls() >= row.Price then
+						fire("BuyGear", KIND_CHARM, id)
+					else
+						Sound.play("ui_error")
+					end
+				end,
+			}
+		end
+		table.insert(items, {
+			Id = id,
+			Name = row.Name,
+			IconKey = id,
+			DrawIcon = drawCharm(id),
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Dim = dim,
+			Lines = lines,
+			Actions = { action },
+		})
+	end
+	return items
+end
+
+local refreshCharms: () -> ()
+
+local function openCharmInventory(slot: number)
+	local _, equipped = charmsState()
+	local current = str(equipped[slot])
+	local handle = Inventory.open(GearPanel.panel, {
+		Title = string.format(P.GearCharmInvTitle, slot),
+		EmptyText = P.GearCharmInvEmpty,
+		SelectedId = if charmById[current] ~= nil then current else nil,
+	})
+	charmInv = handle
+	invSlot = slot
+	-- Back, panel close, tab change or our own close: forget the handle and drop the slot highlight.
+	handle.Frame.Destroying:Once(function()
+		if charmInv == handle then
+			charmInv = nil
+			invSlot = nil
+			refreshCharms()
+		end
+	end)
+	handle.setItems(charmItems(slot))
+	refreshCharms()
+end
+
+-- Updates every charm slot cell in place, then the open inventory (or closes it when its slot became locked).
+refreshCharms = function()
+	local grid = charmGrid
+	if grid == nil then
+		return
+	end
+	local slots = charmSlots()
+	local _, equipped = charmsState()
+	for slot = 1, MAX_CHARM_SLOTS do
+		local caption = string.format(P.GearCharmCaption, slot)
+		if slot > slots then
+			local unlock = charmSlotUnlock[slot]
+			grid.set(slot, {
+				Caption = caption,
+				IconKey = CHARM_GHOST_KEY,
+				DrawIcon = drawGhostCharm,
+				Locked = if unlock then string.format(P.GearToolLockText, unlock) else P.GearToolLockedText,
+			})
+			continue
+		end
+		local open = function()
+			openCharmInventory(slot)
+		end
+		local id = str(equipped[slot])
+		local row = charmById[id]
+		if row ~= nil then
+			grid.set(slot, {
+				Caption = caption,
+				Label = row.Name,
+				IconKey = id,
+				DrawIcon = drawCharm(id),
+				Action = P.GearToolChangeText,
+				OnPress = open,
+				Highlight = invSlot == slot,
+			})
+		else
+			grid.set(slot, {
+				Caption = caption,
+				Label = P.GearToolEmptyLabel,
+				LabelColor = P.SubText,
+				IconKey = CHARM_GHOST_KEY,
+				DrawIcon = drawGhostCharm,
+				OnPress = open,
+				Highlight = invSlot == slot,
+			})
 		end
 	end
 
-	order += 1
-	local note = textLine(list, order, CHARM_NOTE, P.GearNoteHeight, P.SubText)
-	note.Name = "Note"
-	Ui.hintText(note)
+	local inv = charmInv
+	local current = invSlot
+	if inv and current then
+		if current > slots then
+			inv.close()
+		else
+			inv.setItems(charmItems(current))
+		end
+	end
 end
 
 -- Presets tab (GDD 5.8) -----------------------------------------------------------------------------
@@ -814,7 +903,8 @@ local function rebuildAll()
 	checkConfirm()
 	-- Tools: in place (never destroys the grid or an open Inventory overlay).
 	refreshTools()
-	buildCharms()
+	-- Charms: in place as well (T110).
+	refreshCharms()
 	buildPresets()
 	buildStyle()
 end
@@ -839,7 +929,11 @@ function GearPanel.init()
 	-- Tools: built once and updated in place, so the list keeps its scroll position across state changes.
 	local toolsList = Panel.list(makeContent(panel.Tabs[TOOLS_TAB], TOOLS_TAB))
 	toolGrid = SlotGrid.new(toolsList, { Count = #FAMILIES })
-	makeContent(panel.Tabs[CHARMS_TAB], CHARMS_TAB)
+	local charmsList = Panel.list(makeContent(panel.Tabs[CHARMS_TAB], CHARMS_TAB))
+	charmGrid = SlotGrid.new(charmsList, { Count = MAX_CHARM_SLOTS, LayoutOrder = 1 })
+	local note = textLine(charmsList, 2, CHARM_NOTE, P.GearNoteHeight, P.SubText)
+	note.Name = "Note"
+	Ui.hintText(note)
 	makeContent(panel.Tabs[PRESETS_TAB], PRESETS_TAB)
 	makeContent(panel.Tabs[STYLE_TAB], STYLE_TAB)
 	rebuildAll()

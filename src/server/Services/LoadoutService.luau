@@ -273,9 +273,10 @@ local function onEquipGear(player: Player, kind: any, id: any, slot: any)
 	if not row or not ownsCharm(profile, row) then
 		return
 	end
+	-- Already in another slot: move it (empty the old slot) in the same request (T110).
 	for i = 1, slots do
 		if i ~= slot and equipped[i] == id then
-			return
+			equipped[i] = ""
 		end
 	end
 	equipped[slot] = id
