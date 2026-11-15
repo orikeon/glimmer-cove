@@ -2000,6 +2000,26 @@
         "Human checks in Studio (must not block review): the atoll is a long flat sandy strip with palms on it; the islands are not visibly distorted (bushes/peaks only moderately stretched); nothing floats and nothing shows under the water."
       ],
       "status": "done"
+    },
+    {
+      "id": "T97",
+      "title": "Horizon: every island keeps its mesh texture (remove the untextured Far haze silhouettes)",
+      "description": "User feedback 2026-11-15 (screenshot): two islands built from the same mesh look different, one textured, one flat pale blue. Cause: the T95 layout rule 'Far = true -> UseTexture false and every MeshPart Color = Config.Horizon.Colors.Far' (west_mount and both north_far pieces in Data/Horizon). It is a fixed per-piece flag in the data, not distance-based LOD and not the graphics level. The user wants all islands of one mesh to look the same, textured.\n\nRead src/client/Controllers/Horizon.luau (FAR_OPTS, meshModel, islandModel, colorOf, ridgeModel fallback), src/shared/Data/Horizon.luau, Config.Horizon.Colors, Config.Lighting.Atmosphere.\n\n1) Remove the Far concept: drop FAR_OPTS, the Far field from the Piece type and from every Data/Horizon entry, the Far branch in meshModel / islandModel / colorOf, Colors.Far in Config, and the FarDistance key if nothing else uses it. Every island mesh is built with the normal ISLAND_OPTS (UseTexture true, its own texture, RenderFidelity Performance). Do not override MeshPart.Color on textured parts.\n2) Distance haze comes only from the existing Lighting Atmosphere (Density 0.22, Haze 1.2), which already fades every far part evenly; no per-island colour tint (a TextureID MeshPart ignores Color, so a script tint is not possible without SurfaceAppearance, which scripts cannot create with a ColorMap at runtime).\n3) Zero-id fallback ridges use the normal Sand / Grass / Rock colours for every island (no Far colour).\n4) Layout, sizes, stretch (T96), tide ride, snaps, tiers, boat, gulls, clouds unchanged.\n5) GDD 8 Horizon row and DECISIONS.md (2026-11-15): all horizon islands keep their textures, haze only from the Atmosphere, Far silhouettes removed (T97).",
+      "files": [
+        "src/client/Controllers/Horizon.luau",
+        "src/shared/Data/Horizon.luau",
+        "src/shared/Config.luau",
+        "GDD.md",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "No Far flag, FAR_OPTS, Colors.Far or Far colour branch remains; nothing references them.",
+        "Every horizon island mesh is built textured with ISLAND_OPTS and keeps its own colours; two pieces of the same mesh look identical apart from size, yaw and Atmosphere haze.",
+        "Zero-id fallback uses Sand / Grass / Rock colours only.",
+        "Everything else in the horizon is unchanged; GDD 8 and DECISIONS.md updated; files --!strict; no literals outside Config / Data.",
+        "Human check in Studio (must not block review): west and north islands now show the same textures as the near ones, only softened by the haze."
+      ],
+      "status": "pending"
     }
   ]
 }

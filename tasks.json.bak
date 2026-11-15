@@ -1981,6 +1981,25 @@
         "Human checks in Studio (must not block review): from the beach and the water the horizon shows several island silhouettes (green hills, rocky peaks, a flat atoll with palms, pale far ridges) with no sphere or cylinder shapes and nothing visible under the water at high, low and spring low tide; the far lighthouse stands on its islet; nothing floats."
       ],
       "status": "done"
+    },
+    {
+      "id": "T96",
+      "title": "Horizon islands: stretch meshes per axis to their target box (atoll is a 26 x 14 x 52 lump)",
+      "description": "Follow-up to T95 (done; its escalation crashed after round 3, the code is in HEAD). Read src/client/Controllers/Horizon.luau (meshModel, islandModel, the QUARTER_TURN swap, FitTolerance warning), src/shared/Data/Horizon.luau, Config.Horizon, src/shared/MeshFactory.luau (build: uniform fit = min over axes), src/shared/Meshes.luau (horizon_* bounding boxes and part CFrames).\n\nPROBLEM: MeshFactory.build fits uniformly, so the generated meshes come out far smaller than the layout target. Recorded boxes: horizon_atoll 25.7 x 14 x 52 (target 260 x 14 x 70 -> it stays 26 x 14 x 52 even after the quarter-turn swap, because Y already fits), horizon_island_green 148 x 45 x 102 (target 200 x 45 x 160), horizon_island_peaks 200 x 77 x 216, horizon_islet 53 x 30 x 53. The atoll reads as a small lump instead of a long flat strip.\n\nFIX (Horizon.luau only, plus one Config key):\n1) After the uniform build (and after the existing quarter-turn swap), stretch the island model per axis so its world-aligned box matches the target box: for every MeshPart of the model, scale its Size and its position offset from the model pivot by the factors f = target / box in the model's frame, mapping X/Z through each part's recorded rotation (the horizon parts are yawed about 16 degrees or 90 degrees in Meshes.luau: scale in world-aligned model space, i.e. convert the part Size to the axis-aligned extents it covers, or simply rebuild with MeshFactory.buildPart for these single-part meshes and set the part Size in its own axes from target mapped through its rotation). Each factor is clamped to [1, Config.Horizon.MaxStretch] (new, 5, commented) relative to the uniform fit, so a mesh is never squashed.\n2) Return the stretched box so Sink placement, surface snap (palms, windows, lighthouse), the bounds check and the boat-clearance check all use the real stretched geometry; snaps happen after stretching.\n3) The FitTolerance warning then only fires when a factor hit MaxStretch.\n4) Stacks (beach_rock), palms, the lighthouse and the zero-id Block + Wedge fallback are unchanged.\n5) Expected after the change: atoll about 260 x 14 x 70 along world X with its 4 palms on the strip, green isles and peaks fill their target boxes; no bounds / boat warnings with the shipped layout (target boxes are what the layout was checked against).\n6) GDD 8 Horizon row: one clause 'meshes are stretched per axis to the layout box (MaxStretch 5)'.",
+      "files": [
+        "src/client/Controllers/Horizon.luau",
+        "src/shared/Config.luau",
+        "GDD.md"
+      ],
+      "acceptance": [
+        "Horizon island meshes are stretched per axis (part sizes and offsets) so the built box equals the Data/Horizon target box, each factor clamped to [1, Config.Horizon.MaxStretch = 5] relative to the uniform fit; Config key commented.",
+        "The returned box, Sink placement, surface snaps, bounds check and boat-clearance check all use the stretched geometry; snapping happens after stretching.",
+        "With the current meshes the atoll is about 260 x 14 x 70 along world X; no FitTolerance, bounds or boat warnings with the shipped layout.",
+        "Stacks, palms, lighthouse, lamp, tide ride, quality tiers, boat, gulls and clouds are unchanged; the zero-id fallback is unchanged.",
+        "GDD 8 updated; files --!strict; task.* only; no literals outside Config / Data.",
+        "Human checks in Studio (must not block review): the atoll is a long flat sandy strip with palms on it; the islands are not visibly distorted (bushes/peaks only moderately stretched); nothing floats and nothing shows under the water."
+      ],
+      "status": "done"
     }
   ]
 }
