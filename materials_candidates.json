@@ -58,5 +58,35 @@
       "MetalnessMap": "73725278875211",
       "Index": 3
     }
+  ],
+  "glass_sand": [
+    {
+      "ColorMap": "136840248616759",
+      "NormalMap": "79017653525761",
+      "RoughnessMap": "75206774124278",
+      "MetalnessMap": "139775363672961",
+      "Index": 0
+    },
+    {
+      "ColorMap": "89748084579526",
+      "NormalMap": "85728609093476",
+      "RoughnessMap": "79014621761746",
+      "MetalnessMap": "140502482919988",
+      "Index": 1
+    },
+    {
+      "ColorMap": "136654331609157",
+      "NormalMap": "110801701266429",
+      "RoughnessMap": "87512696040784",
+      "MetalnessMap": "80443123713005",
+      "Index": 2
+    },
+    {
+      "ColorMap": "98236918190055",
+      "NormalMap": "77208806271642",
+      "RoughnessMap": "134211253635407",
+      "MetalnessMap": "76370028496891",
+      "Index": 3
+    }
   ]
 }

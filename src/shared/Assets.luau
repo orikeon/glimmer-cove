@@ -73,6 +73,10 @@ local IDS: {[string]: string} = {
 	["quest_claim"] = "rbxassetid://119804136935260",
 	["ability_whoosh"] = "rbxassetid://120777847710409",
 	["ambience_night"] = "rbxassetid://9112792684",
+	["glass_sand_color"] = "rbxassetid://98236918190055",
+	["glass_sand_normal"] = "rbxassetid://77208806271642",
+	["glass_sand_roughness"] = "rbxassetid://134211253635407",
+	["glass_sand_metalness"] = "rbxassetid://76370028496891",
 	-- IDS-END
 }
 

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "T90",
+    "title": "Server swim speed: floating players move at Swim.SpeedMult, GDD and DECISIONS updated",
+    "description": "Depends on T89 (Config.Swim, src/shared/SwimUtil.luau). Read src/server/Services/StatService.luau (applyWalkSpeed, tempAdd, setTempSpeed), src/server/Services/AbilityService.luau (Dash), src/shared/SwimUtil.luau, WorldClock.tide and GDD 8 / 16 first.\n\nGOAL: floating in deep water (T89) is slower than walking, decided by the server so WalkSpeed is never fought between client and server.\n\nDESIGN:\n1) StatService keeps a per-player swimming flag. A single loop (task.spawn + task.wait(Config.Swim.CheckInterval * 2), not per player) checks every player with a living character: level = WorldClock.tide().Level, groundY = SwimUtil.groundY(root.Position, {character}), depth = SwimUtil.depth(level, groundY), flag = SwimUtil.shouldFloat(previous flag, depth). When the flag changes, call applyWalkSpeed(player).\n2) applyWalkSpeed (and the CharacterAdded path) become: (StatService.get(player).WalkSpeed + tempAdd(player)) * (if swimming then Config.Swim.SpeedMult else 1). Dash still adds its SpeedAdd and is multiplied too. Clamp to Config.Base.WalkMin..WalkMax is NOT applied to the swim result (swimming may be slower than WalkMin is fine; keep the existing clamp on the derived stat only). Clear the flag on CharacterRemoving and PlayerRemoving.\n3) Expose StatService.isSwimming(player): boolean (for future quests/telemetry). No new remotes: the client does not report swimming.\n4) GDD.md: section 8 water paragraph -> 'Players wade in shallow water; where the water is deeper than Swim.EnterDepth (8.5) they float at the surface (client buoyancy, swim animation, Swim.SpeedMult speed) and cannot walk on the seabed. The sea stays a client-local Part, no Terrain water.' Section 16: replace 'Swimming or boats (players wade and walk under the water plane)' with 'Diving, free swimming in 3D or boats (deep water only floats players at the surface, GDD 8).'\n5) DECISIONS.md: one line (2026-11-15): high tide - deep water (> 8.5 studs) floats players at the surface at 0.6 speed instead of Terrain swimming; seabed no longer walkable at high tide (T89/T90).",
+    "files": [
+      "src/server/Services/StatService.luau",
+      "GDD.md",
+      "DECISIONS.md"
+    ],
+    "acceptance": [
+      "StatService runs one shared loop that computes the swimming flag with SwimUtil (same EnterDepth/ExitDepth as the client) and re-applies WalkSpeed only when the flag changes.",
+      "WalkSpeed = (derived WalkSpeed + Dash temp add) * Swim.SpeedMult while swimming, unchanged otherwise; flag cleared on character / player removal.",
+      "StatService.isSwimming exists; no new remotes; the client never sets WalkSpeed.",
+      "GDD 8 and 16 and DECISIONS.md updated as described; files keep --!strict; task.* only; no new literals outside Config.",
+      "Human checks in Studio (must not block review): floating at high tide is visibly slower than walking, Dash while floating still speeds up, speed returns to normal as soon as the player climbs onto a zone plate or the tide falls."
+    ]
+  }
+]

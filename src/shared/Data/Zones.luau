@@ -243,8 +243,8 @@ local Zones: { Zone } = {
 			}, FLATS_STYLE),
 		},
 		Areas = {
-			{ Id = "shore", MinX = -116, MaxX = 116, MinZ = 62, MaxZ = 112, Y = 2, Nodes = { Low = 10, High = 10 } },
-			{ Id = "flats", MinX = -116, MaxX = 116, MinZ = 124, MaxZ = 204, Y = -2, Nodes = { Low = 16, High = 0 } },
+			{ Id = "shore", MinX = -116, MaxX = 116, MinZ = 62, MaxZ = 112, Y = 2, Nodes = { Low = 10, High = 8 } },
+			{ Id = "flats", MinX = -116, MaxX = 116, MinZ = 124, MaxZ = 204, Y = -2, Nodes = { Low = 12, High = 0 } },
 			{
 				Id = "shelf",
 				MinX = -116,
@@ -397,7 +397,7 @@ local Zones: { Zone } = {
 			}, CORAL_STYLE),
 		},
 		Areas = {
-			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 20, High = 20 } },
+			{ Id = "terraces", MinX = -312, MaxX = -128, MinZ = -52, MaxZ = 104, Y = 2, Nodes = { Low = 12, High = 12 } },
 		},
 	},
 	-- Content wave 2 (GDD 14): reuses the Kelp archetype north of Kelp Shallows.
@@ -619,7 +619,7 @@ local Zones: { Zone } = {
 			ramp(Vector3.new(-40, -10, -186), Vector3.new(-40, 6, -160), 80, HUB_STYLE),
 		},
 		Areas = {
-			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 20, High = 20 } },
+			{ Id = "reef", MinX = -312, MaxX = -128, MinZ = -178, MaxZ = -68, Y = 2, Nodes = { Low = 12, High = 12 } },
 		},
 	},
 	-- Content wave 3 (GDD 14): reuses the Flats archetype south of Kelp Shallows.
@@ -742,7 +742,7 @@ local Zones: { Zone } = {
 			}, GLASS_STYLE),
 		},
 		Areas = {
-			{ Id = "glass", MinX = 142, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 18, High = 6 } },
+			{ Id = "glass", MinX = 142, MaxX = 314, MinZ = 130, MaxZ = 284, Y = -2, Nodes = { Low = 12, High = 6 } },
 		},
 	},
 }

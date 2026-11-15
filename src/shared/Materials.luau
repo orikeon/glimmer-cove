@@ -5,6 +5,7 @@ local Materials: {[string]: {Base: string, StudsPerTile: number, Pattern: string
 	["cliff_rock"] = { Base = "Rock", StudsPerTile = 10, Pattern = "Organic" },
 	["coral_stone"] = { Base = "Limestone", StudsPerTile = 10, Pattern = "Organic" },
 	["dock_planks"] = { Base = "WoodPlanks", StudsPerTile = 10, Pattern = "Regular" },
+	["glass_sand"] = { Base = "Sand", StudsPerTile = 10, Pattern = "Organic" },
 	["island_grass"] = { Base = "Grass", StudsPerTile = 10, Pattern = "Organic" },
 	["kelp_floor"] = { Base = "Ground", StudsPerTile = 10, Pattern = "Organic" },
 	["sand_dry"] = { Base = "Sand", StudsPerTile = 10, Pattern = "Organic" },

@@ -1789,7 +1789,7 @@
         "Bubble.luau, TopY, RiseSpeed, PopRadius, MinSpacing, Zones.luau Nodes and Respawn are unchanged; files keep --!strict.",
         "Human checks in Studio (must not block review): in Coral Terraces and Sunset Reef bubbles appear on mesa tops across the whole zone, not only on the edge strips; none sits on a mesa edge, inside a coral cluster or on a level-4 mesa; Kelp / Shell zones spawn as before."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T87",
@@ -1808,6 +1808,47 @@
         "With no living player inside the area rect, or when every candidate fails, randomPoint runs unchanged.",
         "Nodes Low/High, Respawn, TickInterval, MaxNodeVisuals, Bubble.luau and AbilityService are unchanged; files keep --!strict; task.* only.",
         "Human checks in Studio (must not block review): standing anywhere in Coral Terraces or Sunset Reef, new bubbles keep appearing within a few jumps (about 9-26 studs), never right on the player, never more than ~4 around one player; with two players in the zone both get bubbles; with no one in the zone bubbles spread over the whole zone."
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T88",
+      "title": "Coral bubbles that pop unclaimed no longer delay the next spawn by the zone Respawn",
+      "description": "Read src/server/Services/SpawnService.luau (spawnNode Consume, tick), src/server/Nodes/Bubble.luau, src/server/Services/CatchService.luau (how a catch consumes a node) first.\n\nPROBLEM: Bubble.step calls node.Consume() when a bubble reaches TopY unclaimed, and Consume sets state.NextSpawnAt = now + zone.Respawn, the same as a catch. A bubble lives ~14 s (rise from ~4 to 34 at 2.2 studs/s), and every natural pop blocks spawning in that area for Respawn seconds, so the spawn rate settles near 1 / (Respawn + 1) per second: about 0.2/s in Coral Terraces (Respawn 4) and 0.14/s in Sunset Reef (Respawn 6), i.e. only ~3 and ~2 bubbles alive at a time instead of the 20/20 in Zones.luau. That is a big part of why coral catching feels slow and empty.\n\nFIX:\n1) Node gets Expire: () -> () next to Consume (export type Node updated). Expire removes the node like Consume but sets state.NextSpawnAt = math.max(state.NextSpawnAt, os.clock() + Config.Bubble.ExpireRespawn) instead of now + zone.Respawn. Consume (catch path) is unchanged.\n2) Bubble.step: the TopY branch calls node.Expire() instead of node.Consume().\n3) Config.Bubble.ExpireRespawn = 1 (seconds after an unclaimed pop before the area may spawn again; comment that catches still use zone.Respawn).\n4) Unchanged: Zones.luau Nodes Low/High and Respawn, tick's one spawn per area per TickInterval, other behaviours (Lure / Scoop never expire), T87 near-player path and MaxPerPlayer cap.\n5) DECISIONS.md: one line (2026-11-15): zone Respawn applies only after a catch; an unclaimed Bubble pop waits Bubble.ExpireRespawn (T88).",
+      "files": [
+        "src/server/Services/SpawnService.luau",
+        "src/server/Nodes/Bubble.luau",
+        "src/shared/Config.luau",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Node has Expire; it removes the node and sets NextSpawnAt to max(current, now + Config.Bubble.ExpireRespawn); Consume still uses zone.Respawn.",
+        "Bubble.step uses Expire at TopY and nothing else changes in Bubble.luau.",
+        "Config.Bubble.ExpireRespawn = 1 with a comment; no new literals; files keep --!strict.",
+        "Zones.luau, TickInterval, Lure.luau, Scoop.luau and CatchService are unchanged.",
+        "Human checks in Studio (must not block review): with nobody catching, the number of bubbles in Coral Terraces climbs well above 3 (towards ~14) within a minute; after catching one, the next spawn still waits the zone Respawn."
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T89",
+      "title": "Deep water float: at high tide players float at the surface instead of walking on the seabed",
+      "description": "Read src/client/Controllers/TideController.luau, src/shared/WorldClock.luau, src/client/Controllers/AbilityController.luau (Updraft sets root.AssemblyLinearVelocity.Y), src/client/Main.client.luau (ORDER), src/shared/Config.luau (Tide, Water, Abilities), src/shared/Data/Zones.luau (area Y) and GDD 8 / 16 first.\n\nGOAL: at high tide (level 4.5) the seabed (Y -10) is 14.5 studs deep and players run along it fully submerged. In deep water the character must float at the surface instead. Wading stays exactly as now: zone plates at Y 2 (2.5 deep) and Shell Flats / Glass Flats at Y -2 (6.5 deep, Glass has High-tide nodes) must stay walkable. No Terrain water, no Humanoid Swimming state: the sea stays the client-local Part.\n\nDESIGN:\n1) Config.Swim = { Enabled = true, EnterDepth = 8.5, ExitDepth = 7.5, FloatDepth = 1.6, RayLength = 40, Gain = 6, MaxRise = 14, MaxForce = 60000, SurfaceBand = 0.6, JumpVelocity = 34, JumpGrace = 0.5, SpeedMult = 0.6, CheckInterval = 0.1, Debug = false }, each field commented: EnterDepth / ExitDepth = water depth (tide level minus the ground Y under the root) at which floating starts / stops (hysteresis; both > 6.5 so Glass Flats and Shell Flats never float); FloatDepth = studs the root rests below the water surface (head above water); RayLength = downward ray from the root to find the ground; Gain / MaxRise / MaxForce = vertical velocity controller (vy = clamp((targetY - rootY) * Gain, -MaxRise, MaxRise), limited force for a soft stop when falling in); SurfaceBand = above targetY + SurfaceBand the controller is off so gravity, jumps and Updraft work; JumpVelocity / JumpGrace = jump out of the water; SpeedMult = used by T90 (server); CheckInterval = seconds between depth checks.\n2) New shared module src/shared/SwimUtil.luau (pure, --!strict): SwimUtil.groundY(origin: Vector3, ignore: {Instance}): number? (workspace:Raycast straight down RayLength, RaycastParams Exclude the character, CanQuery parts only; nil if no hit), SwimUtil.depth(level: number, groundY: number?): number (no hit -> math.huge, i.e. deep), SwimUtil.shouldFloat(wasFloating: boolean, depth: number): boolean (enter at > EnterDepth, leave at < ExitDepth). Server T90 reuses it, so both sides agree.\n3) New client controller src/client/Controllers/SwimController.luau, added to Main ORDER right after TideController. On CharacterAdded: create one Attachment on HumanoidRootPart and one LinearVelocity (VelocityConstraintMode = Line, LineDirection = Vector3.yAxis, RelativeTo = World, MaxForce = Config.Swim.MaxForce, Enabled = false). Every CheckInterval (Heartbeat accumulator, like TideController) compute level = WorldClock.tide().Level (the same value TideController draws), groundY, depth and the floating flag with SwimUtil.\n   - While floating, each Heartbeat: targetY = level - FloatDepth. If rootY > targetY + SurfaceBand -> constraint Enabled = false (gravity pulls the player back into the water; Updraft and jumps are never fought). Otherwise Enabled = true, LineVelocity = clamp((targetY - rootY) * Gain, -MaxRise, MaxRise).\n   - Horizontal movement stays the normal Humanoid move direction (keyboard, thumbstick, touch joystick: no new controls). Humanoid will mostly be in Freefall, which keeps air control; do not set PlatformStand.\n   - Jump: UserInputService.JumpRequest while floating and rootY >= targetY - SurfaceBand -> root.AssemblyLinearVelocity Y = JumpVelocity and disable the constraint for JumpGrace seconds (lets players climb out onto a ledge; works for Space, ButtonA and the touch jump button).\n   - Animation: while floating, play the swim animation from the character's own Animate script (Animate.swim.Swim, idle: Animate.swimidle.SwimIdle when horizontal speed < 1) at Enum.AnimationPriority.Action, looped; stop it when floating ends. If the Animate script or those values are missing, skip the animation silently (no hardcoded asset ids).\n   - Leaving: when shouldFloat turns false (tide falls, or the player reaches shallow ground), disable the constraint and stop the animation. On death / respawn / character removal clean everything up (no leaked connections or instances).\n   - Exposes SwimController.isFloating(): boolean and SwimController.changed Signal (bool) for other controllers.\n4) Edge cases to handle: falling from the island into deep water at high tide (soft stop at the surface, no bounce loop); tide rising under a player standing on the seabed (they rise with the water once depth > EnterDepth); Spring Low (-12) and normal Low (-6): nothing floats on the seabed because depth is small; Updraft from the water works and the player falls back into the float; Dash works while floating.\n5) Debug (Config.Swim.Debug, default false): a Studio-only print on every float start / stop with depth, level and position.\n6) No server code in this task (speed is T90). files keep --!strict, task.* only, no new literals outside Config.",
+      "files": [
+        "src/client/Controllers/SwimController.luau",
+        "src/shared/SwimUtil.luau",
+        "src/shared/Config.luau",
+        "src/client/Main.client.luau"
+      ],
+      "acceptance": [
+        "Config.Swim has every listed field with a comment; SwimController and SwimUtil use no new literals.",
+        "SwimUtil is pure and shared: groundY (downward raycast excluding the character), depth (no hit -> math.huge), shouldFloat with EnterDepth/ExitDepth hysteresis.",
+        "SwimController is in Main ORDER after TideController, uses one Attachment + one LinearVelocity (Line, Y axis) per character, disabled when not floating and when the root is above targetY + SurfaceBand.",
+        "Float target is WorldClock.tide().Level - FloatDepth; the water stays a Part; no Terrain, no Humanoid:ChangeState, no PlatformStand.",
+        "JumpRequest while floating at the surface gives JumpVelocity and suspends the controller for JumpGrace; Updraft is not fought.",
+        "Swim animation comes from the character's Animate script (swim / swimidle) at Action priority, skipped silently when missing.",
+        "All connections and instances are cleaned up on death, respawn and character removal; files keep --!strict; task.* only.",
+        "Human checks in Studio (must not block review): at high tide walking off the Shell Flats ramp onto the seabed makes the player float with the head above water, swim animation playing; WASD, gamepad stick and touch joystick move the player; jump at the edge of a zone plate climbs out; wading on zone plates, Shell Flats and Glass Flats is unchanged; at low tide the seabed is walkable as before; when the tide falls a floating player settles onto the ground and walks normally."
       ],
       "status": "pending"
     }

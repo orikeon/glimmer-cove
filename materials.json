@@ -38,5 +38,10 @@
     "Base": "WoodPlanks",
     "StudsPerTile": 10,
     "Pattern": "Regular"
+  },
+  "glass_sand": {
+    "Base": "Sand",
+    "StudsPerTile": 10,
+    "Pattern": "Organic"
   }
 }
