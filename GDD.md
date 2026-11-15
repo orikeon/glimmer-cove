@@ -634,6 +634,7 @@ white dot), which reads at a distance and at low quality.
 Ambient #8FA6B8, OutdoorAmbient #B8C7D6, ColorShift_Top #FFF1D0, EnvironmentDiffuseScale 0.6,
 EnvironmentSpecularScale 0.4, GlobalShadows on, ShadowSoftness 0.4, ExposureCompensation -0.3.
 Atmosphere: Density 0.22, Offset 0.1, Color #CFEFFF, Decay #9ED8F0, Glare 0.2, Haze 1.2.
+Clouds (Terrain, server-created, replicated): Cover 0.45, Density 0.4, Color #FFFFFF (white).
 Bloom: Intensity 0.25, Size 20, Threshold 1.5 (night: Intensity 0.4). ColorCorrection: Saturation 0.1,
 Contrast 0.1, TintColor #FFF8EC (underwater: TintColor #9ED8FF, Glow Hour: TintColor #FFE9C2).
 `ClockTime` follows the world clock on each client.

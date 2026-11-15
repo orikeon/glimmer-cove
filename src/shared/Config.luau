@@ -738,7 +738,16 @@ local Config = {
 	Lighting = {
 		Brightness = 2, Ambient = hex("#8FA6B8"), OutdoorAmbient = hex("#B8C7D6"), ColorShiftTop = hex("#FFF1D0"),
 		EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.4, ShadowSoftness = 0.4, Exposure = -0.3,
+		-- Atmosphere Density and Haze also decide how far the T92 horizon islands read: 0.22 / 1.2 keeps islands at
+		-- 550-950 studs as soft silhouettes; lower Density if playtests show they vanish.
 		Atmosphere = { Density = 0.22, Offset = 0.1, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.2 },
+		-- Terrain Clouds (T94), created once by the server and replicated. Roblox scales cloud rendering with the graphics level.
+		Clouds = {
+			Enabled = true, -- false: LightingService neither creates nor touches a Terrain Clouds instance
+			Cover = 0.45, -- 0..1 share of sky covered
+			Density = 0.4, -- 0..1 cloud opacity / thickness
+			Color = hex("#FFFFFF"), -- white; the engine darkens it at night with the sky
+		},
 		Bloom = { Intensity = 0.25, NightIntensity = 0.4, Size = 20, Threshold = 1.5 },
 		Grade = { Saturation = 0.1, Contrast = 0.1, Tint = hex("#FFF8EC"), UnderwaterTint = hex("#9ED8FF"), GlowTint = hex("#FFE9C2") },
 	},

@@ -27,6 +27,25 @@ local function ensureAtmosphere(): Atmosphere
 	return atmosphere
 end
 
+-- Terrain Clouds layer for the horizon (T94). Finds an existing Clouds first; skipped entirely when disabled.
+local function ensureClouds(): Clouds?
+	local c = L.Clouds
+	if not c.Enabled then
+		return nil
+	end
+	local terrain = workspace.Terrain
+	local existing = terrain:FindFirstChildOfClass("Clouds")
+	if existing then
+		return existing
+	end
+	local clouds = Instance.new("Clouds")
+	clouds.Cover = c.Cover
+	clouds.Density = c.Density
+	clouds.Color = c.Color
+	clouds.Parent = terrain
+	return clouds
+end
+
 local function ensureBloom(): BloomEffect
 	local existing = Lighting:FindFirstChild("Bloom")
 	if existing and existing:IsA("BloomEffect") then
@@ -67,6 +86,7 @@ function LightingService.init()
 	Lighting.ExposureCompensation = L.Exposure
 
 	ensureAtmosphere()
+	ensureClouds()
 	ensureBloom()
 	ensureGrade()
 end
