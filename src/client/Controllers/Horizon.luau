@@ -11,6 +11,8 @@
 -- with one workspace:BulkMoveTo when WorldClock.tide().Level moved more than TideStep, bottoms Sink below the water,
 -- so nothing ever shows under the semi-transparent Sea. Palms, windows and the lighthouse are snapped onto the island
 -- mesh by a downward ray limited to that model.
+-- T96: after the uniform fit (and quarter turn) every island mesh is stretched per axis to its Data/Horizon box
+-- (factors clamped to [1, MaxStretch]); Sink, snaps and footprint checks all use the stretched geometry.
 -- T93 living horizon: a primitive sailboat (Detail tier) circling the origin, position derived from WorldClock.now()
 -- so every client sees it in the same place, riding the tide level; gull flocks (graphics >= Gulls.MinQuality, day
 -- only) over the cove, all wings moved with one workspace:BulkMoveTo. One throttled Heartbeat (LifeInterval) drives
@@ -266,33 +268,106 @@ local function meshModel(mesh: string, target: Vector3, opts: MeshFactory.Opts, 
 	return model, box
 end
 
+-- Rotation snapped to the nearest quarter-turn yaw (MeshFactory parts are upright: yaw only).
+local function quarterYaw(rot: CFrame): CFrame
+	local look = rot.LookVector
+	local quarter = math.pi / 2
+	local yaw = math.atan2(-look.X, -look.Z)
+	return CFrame.Angles(0, math.round(yaw / quarter) * quarter, 0)
+end
+
+-- T96: per-axis stretch of a freshly built island model (model frame, i.e. before the quarter turn) so its box
+-- reaches the target box. Factors f = target / box (box = the uniform fit) clamped to [1, MaxStretch]: a mesh is
+-- never squashed. Returns the stretched box and whether a factor was clamped at MaxStretch.
+local function stretch(model: Model, box: Vector3, target: Vector3): (Vector3, boolean)
+	local maxStretch = H.MaxStretch
+	local need = target / box
+	local f = need:Max(Vector3.one):Min(Vector3.one * maxStretch)
+	local clamped = need.X > maxStretch or need.Y > maxStretch or need.Z > maxStretch
+	local stretched = box * f
+	local pivot = model:GetPivot()
+	local parts: { BasePart } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	if #parts == 1 then
+		-- NOTE: a box yawed by a non-right angle (the horizon meshes record about 16 degrees in Meshes.luau) cannot be
+		-- stretched along the model axes without shear, and keeping that yaw makes the stretched strip overshoot its
+		-- box (the atoll would span about 100 studs instead of 70). Single-part islands therefore drop the residual
+		-- yaw (kept to the nearest quarter turn, e.g. island_green's 90 degrees) and their part fills the stretched
+		-- box exactly, centred on the pivot: the box, Sink, snaps and footprint checks then match the geometry.
+		local part = parts[1]
+		local rot = quarterYaw(pivot:ToObjectSpace(part.CFrame).Rotation)
+		local size = rot:VectorToObjectSpace(stretched)
+		part.Size = Vector3.new(math.abs(size.X), math.abs(size.Y), math.abs(size.Z))
+		part.CFrame = pivot * rot
+	elseif #parts > 1 then
+		-- Multi-part: offsets scaled by f, sizes by f mapped through each part's rotation (no shear), box measured.
+		local lo = Vector3.one * math.huge
+		local hi = -lo
+		for _, part in parts do
+			local rel = pivot:ToObjectSpace(part.CFrame)
+			local r = rel.Rotation
+			local xv, yv, zv = r.XVector, r.YVector, r.ZVector
+			part.Size *= Vector3.new((xv * f).Magnitude, (yv * f).Magnitude, (zv * f).Magnitude)
+			local pos = rel.Position * f
+			part.CFrame = pivot * (CFrame.new(pos) * r)
+			local half = part.Size / 2
+			local ext = Vector3.new(
+				math.abs(xv.X) * half.X + math.abs(yv.X) * half.Y + math.abs(zv.X) * half.Z,
+				math.abs(xv.Y) * half.X + math.abs(yv.Y) * half.Y + math.abs(zv.Y) * half.Z,
+				math.abs(xv.Z) * half.X + math.abs(yv.Z) * half.Y + math.abs(zv.Z) * half.Z
+			)
+			lo = lo:Min(pos - ext)
+			hi = hi:Max(pos + ext)
+		end
+		stretched = hi - lo
+	end
+	-- Keep the model pivot where it was (PivotOffset is relative to the moved / resized primary part).
+	local primary = model.PrimaryPart
+	if primary then
+		primary.PivotOffset = primary.CFrame:ToObjectSpace(pivot)
+	else
+		model.WorldPivot = pivot
+	end
+	return stretched, clamped
+end
+
 -- Island model, its box in the design frame and the extra yaw (radians) applied on top of the piece Yaw.
 local function islandModel(label: string, piece: Piece): (Model, Vector3, CFrame)
 	local target = piece.Size
 	local far = piece.Far == true
 	local opts = if far then FAR_OPTS else ISLAND_OPTS
 	local model, box = meshModel(piece.Mesh, target, opts, far)
-	local turn = CFrame.identity
+	local turned = false
+	-- Target in the model's own frame (before the quarter turn).
+	local modelTarget = target
 	-- NOTE: the uniform fit keeps the mesh's own long axis. When it lies across the target's long axis, the mesh is
-	-- fitted into the swapped target and turned a quarter: the built box still stays inside the target box (same
-	-- footprint envelope as the layout), only bigger and oriented as designed.
+	-- fitted into the swapped target and turned a quarter, so the T96 stretch works along the mesh's own long axis.
 	if model and box and target.X ~= target.Z and box.X ~= box.Z and (box.X > box.Z) ~= (target.X > target.Z) then
-		local swapped, swappedBox = meshModel(piece.Mesh, Vector3.new(target.Z, target.Y, target.X), opts, far)
+		local swappedTarget = Vector3.new(target.Z, target.Y, target.X)
+		local swapped, swappedBox = meshModel(piece.Mesh, swappedTarget, opts, far)
 		if swapped and swappedBox then
 			model:Destroy()
 			model = swapped
-			box = Vector3.new(swappedBox.Z, swappedBox.Y, swappedBox.X)
-			turn = QUARTER_TURN
+			box = swappedBox
+			modelTarget = swappedTarget
+			turned = true
 		end
 	end
 	if model and box then
+		-- T96: stretch per axis to the layout box before anything is placed or snapped on it.
+		local built, clamped = stretch(model, box, modelTarget)
+		local ext = if turned then Vector3.new(built.Z, built.Y, built.X) else built
 		local tol = H.FitTolerance
-		if box.X < target.X * tol or box.Y < target.Y * tol or box.Z < target.Z * tol then
+		if clamped and (ext.X < target.X * tol or ext.Y < target.Y * tol or ext.Z < target.Z * tol) then
 			warn(
-				`[Horizon] {label} ({piece.Mesh}): built box {math.floor(box.X)} x {math.floor(box.Y)} x {math.floor(box.Z)} is much smaller than the target {target.X} x {target.Y} x {target.Z} (mesh proportions differ)`
+				`[Horizon] {label} ({piece.Mesh}): stretched box {math.floor(ext.X)} x {math.floor(ext.Y)} x {math.floor(ext.Z)} is much smaller than the target {target.X} x {target.Y} x {target.Z} (stretch capped at MaxStretch {H.MaxStretch})`
 			)
 		end
-		return model, box, turn
+		return model, ext, if turned then QUARTER_TURN else CFrame.identity
 	end
 	local fallback, fallbackBox = ridgeModel(label, target, true, colorOf(piece.Ground or "Sand", far), colorOf("Grass", far))
 	return fallback, fallbackBox, CFrame.identity
