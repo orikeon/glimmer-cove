@@ -165,7 +165,7 @@ local function measure(params: RaycastParams, origin: Vector3, box: Vector3): Sh
 	end
 
 	local postTop = bottom + PROBE.TopFallback * box.Y
-	local arm = nil
+	local arm: { From: Vector3, To: Vector3, Thickness: number }? = nil
 	if armLow < math.huge then
 		postTop = armLow
 		-- Clearly on one side: the other side reaches no further than the post itself.
