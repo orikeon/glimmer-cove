@@ -1,0 +1,20 @@
+[
+  {
+    "id": "T109",
+    "title": "Gear panel, Tools tab: three square tool slots (Net, Bell, Wand) with a tool inventory window",
+    "description": "User request 2026-11-15 (UI overhaul, part 5 of 7; the user calls this tab 'Gear', the tab name stays 'Tools'). Use the T106 kit (src/client/Lib/ItemIcon.luau, SlotGrid.luau, Inventory.luau, Config.Icons) exactly as specified there; do not build a second slot or inventory implementation inside the controller.\n\nCurrent code (read first): src/client/Controllers/GearPanel.luau buildTools (~299): per family (Config.Loadout.Families) a section title, a 'Unlocks at level n' line or one row per tool with Equipped / Equip / Level n / Buy buttons. State: tools { Owned, Equipped[family] }, level, pearls. Remotes EquipGear(KIND_TOOL, id, 0) and BuyGear(KIND_TOOL, id). Price 0 tools count as owned from their Level (LoadoutService.ownsTool). rebuildAll() rebuilds every tab on any of STATE_KEYS.\n\n1. Tools tab = a SlotGrid of #Families cells, one per family in Families order:\n   - Caption = '<Family> (<ability name>)' (Config.Abilities[family].Name).\n   - unlocked: icon = ItemIcon.glyph(Config.Icons.Tools[equippedId], falling back to Families[family]) (IconKey = tool id), Label = tool name, Action 'Change'.\n   - family locked (level < ZoneUtil.unlockLevelOfFamily): ghost Families[family] glyph + Lock 'Lv n' (or 'Locked' if math.huge); not pressable.\n   - a family with no equipped tool (should not happen, defensive): ghost family glyph, Label 'Empty'.\n   - under the grid: the equipped tool's Line for each family is NOT needed (info lives in the inventory); keep the tab clean.\n2. Pressing a slot opens Inventory (Title '<Family> tools'): items = every tool row of that family in catalogue order: owned (badge 'Equipped' on the equipped one), buyable at the player's level (badge = price), level-locked (Dim, badge 'Lv n'). Icons from Config.Icons.Tools. Side lines: tool Line, 'Needs level n' when locked, price when not owned. Actions: owned not equipped -> 'Equip' (good, fires EquipGear, closes); equipped -> 'Equipped' (disabled); buyable -> 'Buy <price> pearls' (good if affordable else disabled; fires BuyGear; stays open so Equip can follow); level-locked -> 'Level n' (disabled).\n3. Open inventories survive GearPanel rebuilds: rebuildAll must not destroy the Inventory overlay; instead the Tools part of the rebuild updates the SlotGrid (grid.set) and calls the open handle's setItems. Keep checkConfirm / ui_confirm behaviour.\n4. Remove the old tool rows code and Config.Panel keys that become unused (only if no other tab uses them: Charms/Style/Presets still use some of infoColumn, rightButton, GearButtonWidth, etc.; T110/T111 remove theirs).",
+    "files": [
+      "src/client/Controllers/GearPanel.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config (Config.Panel or the new Config.Icons), not in logic.",
+      "Use the T106 kit (src/client/Lib/ItemIcon.luau, SlotGrid.luau, Inventory.luau, Config.Icons) exactly as specified there; do not build a second slot or inventory implementation inside the controller.",
+      "Tools tab shows one square slot per family (Net, Bell, Wand) with the equipped tool's coloured family glyph, its name and a Change button; locked families show the ghost family glyph and 'Lv n'.",
+      "A slot opens an inventory of that family's tools with icons, badges (Equipped / price / Lv n), side info and Equip / Buy / disabled actions that fire the existing remotes; Equip closes the window, Buy keeps it open.",
+      "State changes update the slots and an open inventory in place; the overlay is never destroyed by rebuildAll.",
+      "Presets tab unchanged; Charms and Style tabs keep working (they are changed in T110/T111).",
+      "Studio check (manual): buy and equip tools on desktop and phone emulator."
+    ]
+  }
+]
