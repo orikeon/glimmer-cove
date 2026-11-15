@@ -5,6 +5,10 @@
 -- delayed tasks); the shell wiggle is two short tweens, both started from that Heartbeat step.
 -- T78: a freshly spawned shell drills up out of the sand (spin + rise) and a shell removed by the tide drills back
 -- down; both are per-frame CFrame writes from the same step(), over the small `emerging` / `sinking` sets only.
+-- T104: shells are drawn only within E.Radius (+E.Hysteresis to hide). A shell that cannot drill up fades in, and a
+-- shell leaving the radius (or removed by the tide when it cannot sink) fades out: LocalTransparencyModifier writes
+-- from the same step(), over the small `fading` / `fadingOut` sets only. The anchor prompt is enabled on this client
+-- only while the shell is shown (setPrompt owns every write).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -77,15 +81,18 @@ local E = Config.Fx.ShellNodeEmerge
 local SPAWN_TIME_ATTR: string = Config.Spawn.SpawnTimeAttribute
 local TWO_PI = 2 * math.pi
 
--- One running drill-up. start/duration in os.clock() seconds; full = graphics level passes E.MinQuality (spin,
--- ring, sound); surface = rest surface point under the shell; prompt = the anchor prompt this client disabled.
+-- One running drill-up. start in os.clock() seconds; surface = rest surface point under the shell.
 type Emerge = {
 	start: number,
-	duration: number,
-	full: boolean,
 	surface: Vector3,
 	fxDone: boolean,
-	prompt: ProximityPrompt?,
+	glowDisc: BasePart?,
+	glowLight: PointLight?,
+}
+
+-- One running fade-in (T104). start in os.clock() seconds.
+type Fade = {
+	start: number,
 	glowDisc: BasePart?,
 	glowLight: PointLight?,
 }
@@ -97,9 +104,17 @@ type Sinker = {
 	bases: { CFrame },
 	center: Vector3,
 	start: number,
-	duration: number,
-	full: boolean,
 }
+
+-- A detached shell visual fading out (T104): LocalTransparencyModifier from -> 1 over E.FadeOut, then destroyed.
+type Fader = {
+	model: Instance,
+	parts: { BasePart },
+	from: number,
+	start: number,
+}
+
+type AppearMode = "drill" | "fade" | "instant"
 
 type Mover = {
 	glim: Model,
@@ -136,8 +151,15 @@ type Entry = {
 	-- emerge: drill-up in progress (T78); while set, step() skips the wiggle and glow sparkle of this entry.
 	emerge: Emerge?,
 	-- buildStarted: set by the first build() of this entry. Only that first build may start an emerge (T78);
-	-- later rebuilds (cull re-rank, dropped-while-building retries) appear instantly as before.
+	-- later rebuilds (cull re-rank, dropped-while-building retries) fade in (T104).
 	buildStarted: boolean,
+	-- fade: fade-in in progress (T104); while set, step() skips the wiggle and glow sparkle of this entry.
+	fade: Fade?,
+	-- shell: the anchor's Kind is "Shell" (read once in track()).
+	shell: boolean,
+	-- prompt / promptOn: the anchor prompt and the Enabled state setPrompt last asked for (T104, client-only).
+	prompt: ProximityPrompt?,
+	promptOn: boolean,
 }
 
 local NodeVisuals = {}
@@ -147,12 +169,17 @@ local active: { [Entry]: boolean } = {}
 local emerging: { [Entry]: boolean } = {}
 local emergingCount = 0
 local sinking: { Sinker } = {}
+local fading: { [Entry]: boolean } = {}
+local fadingOut: { Fader } = {}
 local lastSound = -math.huge
 local lastGroup: string? = nil
 local lastSpring: boolean? = nil
 local lastTideChange = -math.huge
 local folder: Folder? = nil
 local heartbeat: RBXScriptConnection? = nil
+local connections: { RBXScriptConnection } = {}
+-- State.onChanged returns an unsubscribe function, not a connection: kept separately and called in stop().
+local unsubStats: (() -> ())? = nil
 local started = false
 local rng = Random.new()
 
@@ -367,13 +394,11 @@ local function surfaceColor(surface: Vector3): Color3
 	return if WorldClock.tide().Level > surface.Y then E.WetColor else E.SandColor
 end
 
--- Sand puff (pooled Fx) when the shell top breaks the surface; ring and sound only at full quality.
-local function surfaceFx(surface: Vector3, full: boolean)
+-- Sand puff (pooled Fx), ring and sound when the shell top breaks the surface. The drill-up only plays at
+-- graphics level >= E.MinQuality (T104), so there is no reduced variant any more.
+local function surfaceFx(surface: Vector3)
 	local color = surfaceColor(surface)
 	Fx.burst(surface, color, E.BurstCount)
-	if not full then
-		return
-	end
 	Fx.ring(surface, E.RingRadius, color, E.RingTime)
 	if E.Sound ~= "" then
 		local now = os.clock()
@@ -384,12 +409,33 @@ local function surfaceFx(surface: Vector3, full: boolean)
 	end
 end
 
-local function releasePrompt(em: Emerge)
-	local prompt = em.prompt
-	if prompt then
-		em.prompt = nil
-		prompt.Enabled = true
+-- T104: the only writer of a shell anchor's ProximityPrompt.Enabled on this client (the server's prompt is
+-- untouched). No-op unless E.Enabled and E.LockPrompt and the entry is a shell. Remembers the wanted state so
+-- cull() can apply it to a prompt that replicates after the anchor.
+local function setPrompt(e: Entry, on: boolean)
+	if not (E.Enabled and E.LockPrompt and e.shell) then
+		return
 	end
+	e.promptOn = on
+	local prompt = e.prompt
+	if prompt == nil or prompt.Parent ~= e.anchor then
+		prompt = e.anchor:FindFirstChildOfClass("ProximityPrompt")
+		e.prompt = prompt
+	end
+	if prompt and prompt.Enabled ~= on then
+		prompt.Enabled = on
+	end
+end
+
+local function glowOf(e: Entry, visual: Instance): (BasePart?, PointLight?)
+	if not e.glow then
+		return nil, nil
+	end
+	local disc = visual:FindFirstChild("Glow")
+	if disc and disc:IsA("BasePart") then
+		return disc, disc:FindFirstChildOfClass("PointLight")
+	end
+	return nil, nil
 end
 
 -- Stops a wiggle/settle in progress so nothing else writes the shell CFrames (emerge/sink own them, T78).
@@ -410,7 +456,7 @@ local function finishEmerge(e: Entry)
 	e.emerge = nil
 	emerging[e] = nil
 	emergingCount -= 1
-	releasePrompt(em)
+	setPrompt(e, true)
 	local disc = em.glowDisc
 	if disc then
 		disc.Transparency = GLOW_TRANSPARENCY
@@ -434,20 +480,20 @@ end
 local function advanceEmerge(e: Entry, em: Emerge, now: number)
 	local parts = e.shellParts
 	local bases = e.shellBase
-	local t = math.max((now - em.start) / em.duration, 0)
+	local t = math.max((now - em.start) / E.Duration, 0)
 	if t >= 1 or parts == nil or bases == nil then
 		finishEmerge(e)
 		return
 	end
 	local dy = riseDy(t)
-	local yaw = if em.full then -E.SpinTurns * TWO_PI * (1 - t) ^ 2 else 0
+	local yaw = -E.SpinTurns * TWO_PI * (1 - t) ^ 2
 	pose(parts, bases, e.center, dy, yaw)
 	if not em.fxDone and dy + SHELL_SIZE.Y >= 0 then
 		em.fxDone = true
-		surfaceFx(em.surface, em.full)
+		surfaceFx(em.surface)
 	end
-	if em.prompt and t >= E.PromptAt then
-		releasePrompt(em)
+	if not e.promptOn and t >= E.PromptAt then
+		setPrompt(e, true)
 	end
 	if t >= E.RiseFrac then
 		local light = em.glowLight
@@ -462,41 +508,40 @@ local function advanceEmerge(e: Entry, em: Emerge, now: number)
 	end
 end
 
--- Called once per build of a shell visual (before it is parented). Plays only for a node spawned within E.Window,
--- near the camera, under the E.MaxActive cap; everything else keeps the old instant appearance.
-local function startEmerge(e: Entry)
+-- T104: the single appear decision of a shell build. "drill" only for the entry's first build of a node spawned
+-- within E.Window, under the E.MaxActive cap, at graphics level >= E.MinQuality; "fade" for every other shell
+-- (old shell entering the radius, rebuild, over the cap, low quality, missing spawn time); "instant" (pre-T78
+-- behaviour) when E.Enabled is false.
+local function appearMode(e: Entry, firstBuild: boolean): AppearMode
 	if not E.Enabled then
-		return
+		return "instant"
 	end
+	if not firstBuild or busyCount() >= E.MaxActive or qualityLevel() < E.MinQuality then
+		return "fade"
+	end
+	local spawnT = e.anchor:GetAttribute(SPAWN_TIME_ATTR)
+	if type(spawnT) ~= "number" or WorldClock.now() - spawnT >= E.Window then
+		return "fade"
+	end
+	return "drill"
+end
+
+-- Starts the drill-up of a freshly built shell visual (before it is parented). appearMode chose "drill".
+-- A late build joins at progress age / Duration, capped at E.JoinMax.
+local function startEmerge(e: Entry)
 	local visual = e.visual
 	local spawnT = e.anchor:GetAttribute(SPAWN_TIME_ATTR)
 	if visual == nil or e.shellParts == nil or e.shellBase == nil or type(spawnT) ~= "number" then
 		return
 	end
 	local age = math.max(WorldClock.now() - spawnT, 0)
-	if age >= E.Window or busyCount() >= E.MaxActive or cameraDistance(e.center) > E.Radius then
-		return
-	end
-	local full = qualityLevel() >= E.MinQuality
-	local duration = if full then E.Duration else E.Duration * E.LowQualityScale
-	local t0 = math.clamp(age / duration, 0, E.JoinMax)
+	local t0 = math.clamp(age / E.Duration, 0, E.JoinMax)
 	local now = os.clock()
-	local glowDisc: BasePart? = nil
-	local glowLight: PointLight? = nil
-	if e.glow then
-		local disc = visual:FindFirstChild("Glow")
-		if disc and disc:IsA("BasePart") then
-			glowDisc = disc
-			glowLight = disc:FindFirstChildOfClass("PointLight")
-		end
-	end
+	local glowDisc, glowLight = glowOf(e, visual)
 	local em: Emerge = {
-		start = now - t0 * duration,
-		duration = duration,
-		full = full,
+		start = now - t0 * E.Duration,
 		surface = surfacePoint(e.center),
 		fxDone = false,
-		prompt = nil,
 		glowDisc = glowDisc,
 		glowLight = glowLight,
 	}
@@ -504,7 +549,7 @@ local function startEmerge(e: Entry)
 	emerging[e] = true
 	emergingCount += 1
 	-- Wiggle and glow sparkle wait until the drill-up is over.
-	local endAt = em.start + duration
+	local endAt = em.start + E.Duration
 	e.nextWiggle = endAt + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
 	cancelWiggle(e)
 	e.nextFx = endAt + rng:NextNumber(0, GLOW_FX_INTERVAL)
@@ -514,15 +559,87 @@ local function startEmerge(e: Entry)
 	if glowLight then
 		glowLight.Enabled = false
 	end
-	if E.LockPrompt and t0 < E.PromptAt then
-		-- Client-only: the server's prompt is untouched; released at PromptAt, on finish and in unbuild.
-		local prompt = e.anchor:FindFirstChildOfClass("ProximityPrompt")
-		if prompt then
-			em.prompt = prompt
-			prompt.Enabled = false
+	-- The prompt stays off (since track()) until advanceEmerge reaches E.PromptAt.
+	advanceEmerge(e, em, now)
+end
+
+-- Fade-in (T104) -----------------------------------------------------------------------------
+
+local function easeOutQuad(u: number): number
+	return 1 - (1 - u) * (1 - u)
+end
+
+local function setFadeAlpha(e: Entry, fade: Fade, alpha: number)
+	local parts = e.shellParts
+	if parts then
+		for _, p in parts do
+			p.LocalTransparencyModifier = 1 - alpha
 		end
 	end
-	advanceEmerge(e, em, now)
+	local disc = fade.glowDisc
+	if disc then
+		disc.Transparency = 1 + (GLOW_TRANSPARENCY - 1) * alpha
+	end
+end
+
+-- Removes the entry from the fading set without touching the visual (the caller decides what it looks like).
+local function stopFade(e: Entry): Fade?
+	local fade = e.fade
+	if fade then
+		e.fade = nil
+		fading[e] = nil
+	end
+	return fade
+end
+
+-- Ends a fade-in: fully opaque, glow on, prompt on. Safe to call without one.
+local function finishFade(e: Entry)
+	local fade = stopFade(e)
+	if fade == nil then
+		return
+	end
+	setFadeAlpha(e, fade, 1)
+	local light = fade.glowLight
+	if light then
+		light.Enabled = true
+	end
+	setPrompt(e, true)
+end
+
+local function advanceFade(e: Entry, fade: Fade, now: number)
+	local u = (now - fade.start) / E.FadeIn
+	if u >= 1 or e.shellParts == nil then
+		finishFade(e)
+		return
+	end
+	local alpha = easeOutQuad(math.max(u, 0))
+	setFadeAlpha(e, fade, alpha)
+	if not e.promptOn and alpha >= E.FadePromptAt then
+		setPrompt(e, true)
+	end
+end
+
+-- Starts the fade-in of a freshly built shell visual. Must run before the visual is parented, so it is never
+-- seen at full opacity for a frame.
+local function startFade(e: Entry)
+	local visual = e.visual
+	if visual == nil or e.shellParts == nil then
+		return
+	end
+	local now = os.clock()
+	local glowDisc, glowLight = glowOf(e, visual)
+	local fade: Fade = { start = now, glowDisc = glowDisc, glowLight = glowLight }
+	e.fade = fade
+	fading[e] = true
+	-- No motion, burst or wiggle while fading; wiggle and glow sparkle start after it.
+	local endAt = now + E.FadeIn
+	e.nextWiggle = endAt + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
+	cancelWiggle(e)
+	e.nextFx = endAt + rng:NextNumber(0, GLOW_FX_INTERVAL)
+	if glowLight then
+		glowLight.Enabled = false
+	end
+	setFadeAlpha(e, fade, 0)
 end
 
 -- Tracks when the tide group or Spring flag last changed (sampled in cull() and on every removal).
@@ -535,10 +652,19 @@ local function sampleTide()
 	lastSpring = tide.Spring
 end
 
--- On removal by the tide: detach the shell visual from the entry and let step() drill it back down.
--- Returns false when the old pop path should run instead.
+-- True when a node removed now counts as removed by the tide (within E.SinkWindow of a group / Spring change).
+local function tideRemoval(): boolean
+	if not E.Enabled then
+		return false
+	end
+	sampleTide()
+	return os.clock() - lastTideChange <= E.SinkWindow
+end
+
+-- On removal by the tide: detach the shell visual from the entry and let step() drill it back down, under the
+-- drill-up conditions (cap, MinQuality, radius). Returns false when the shell should fade out instead (T104).
 local function trySink(e: Entry): boolean
-	if not (E.Enabled and E.Sink) then
+	if not (E.Enabled and E.Sink) or e.fade ~= nil then
 		return false
 	end
 	local visual = e.visual
@@ -547,12 +673,8 @@ local function trySink(e: Entry): boolean
 	if visual == nil or parts == nil or bases == nil then
 		return false
 	end
-	sampleTide()
-	if os.clock() - lastTideChange > E.SinkWindow then
-		return false
-	end
 	local own = if e.emerge then 1 else 0
-	if busyCount() - own >= E.MaxActive or cameraDistance(e.center) > E.Radius then
+	if busyCount() - own >= E.MaxActive or qualityLevel() < E.MinQuality or cameraDistance(e.center) > E.Radius then
 		return false
 	end
 	finishEmerge(e)
@@ -568,15 +690,12 @@ local function trySink(e: Entry): boolean
 	end
 	-- Detach: unbuild() must not destroy it; step() destroys it at the end of the sink.
 	e.visual = nil
-	local full = qualityLevel() >= E.MinQuality
 	table.insert(sinking, {
 		model = visual,
 		parts = parts,
 		bases = bases,
 		center = e.center,
 		start = os.clock(),
-		duration = if full then E.SinkDuration else E.SinkDuration * E.LowQualityScale,
-		full = full,
 	})
 	local surface = surfacePoint(e.center)
 	Fx.burst(surface, surfaceColor(surface), E.BurstCount)
@@ -586,14 +705,62 @@ end
 local function stepSinking(now: number)
 	for i = #sinking, 1, -1 do
 		local s = sinking[i]
-		local t = (now - s.start) / s.duration
+		local t = (now - s.start) / E.SinkDuration
 		if t >= 1 then
 			s.model:Destroy()
 			sinking[i] = sinking[#sinking]
 			sinking[#sinking] = nil
 		else
-			local yaw = if s.full then E.SinkTurns * TWO_PI * t * t else 0
-			pose(s.parts, s.bases, s.center, -E.Depth * t * t * t, yaw)
+			pose(s.parts, s.bases, s.center, -E.Depth * t * t * t, E.SinkTurns * TWO_PI * t * t)
+		end
+	end
+end
+
+-- T104: detach the shell visual from the entry and let step() fade it out (from its current fade-in alpha), then
+-- destroy it. Over E.MaxFading running fade-outs the visual is destroyed at once. Returns false (nothing detached)
+-- when fades are off or the entry has no shell visual.
+local function fadeOut(e: Entry): boolean
+	local visual = e.visual
+	local parts = e.shellParts
+	if not E.Enabled or visual == nil or parts == nil then
+		return false
+	end
+	local from = if e.fade ~= nil and parts[1] then parts[1].LocalTransparencyModifier else 0
+	stopFade(e)
+	finishEmerge(e)
+	cancelWiggle(e)
+	-- Detach: unbuild() must not destroy it; step() destroys it at the end of the fade.
+	e.visual = nil
+	if #fadingOut >= E.MaxFading then
+		visual:Destroy()
+		return true
+	end
+	local all: { BasePart } = {}
+	for _, d in visual:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = from
+			table.insert(all, d)
+		elseif d:IsA("PointLight") then
+			d.Enabled = false
+		end
+	end
+	table.insert(fadingOut, { model = visual, parts = all, from = from, start = os.clock() })
+	return true
+end
+
+local function stepFadingOut(now: number)
+	for i = #fadingOut, 1, -1 do
+		local f = fadingOut[i]
+		local u = (now - f.start) / E.FadeOut
+		if u >= 1 then
+			f.model:Destroy()
+			fadingOut[i] = fadingOut[#fadingOut]
+			fadingOut[#fadingOut] = nil
+		else
+			local mod = f.from + (1 - f.from) * u
+			for _, p in f.parts do
+				p.LocalTransparencyModifier = mod
+			end
 		end
 	end
 end
@@ -602,6 +769,9 @@ end
 
 local function unbuild(e: Entry)
 	finishEmerge(e)
+	stopFade(e)
+	-- Not shown any more: no usable prompt on an invisible shell (T104).
+	setPrompt(e, false)
 	e.gen += 1
 	e.building = false
 	active[e] = nil
@@ -639,6 +809,8 @@ local function build(e: Entry)
 		if not ok or result == nil then
 			-- Record the failure so cull() does not re-run the builder (and warn) every CullInterval.
 			e.failed = true
+			-- Never strand a node the server lets you catch (T104).
+			setPrompt(e, true)
 			if not ok then
 				warn(`[NodeVisuals] build failed for {e.anchor:GetFullName()}: {tostring(result)}`)
 			end
@@ -660,13 +832,30 @@ local function build(e: Entry)
 		e.nextWiggle = now + rng:NextNumber(WIGGLE_MIN, WIGGLE_MAX)
 		e.wiggleBack = 0
 		e.nextFx = now + rng:NextNumber(0, GLOW_FX_INTERVAL)
-		if result.shellParts and firstBuild then
-			-- Only on the entry's first build: a culled-and-rebuilt node never replays (T78).
-			-- Before parenting, so a fresh shell is never seen at its rest pose first (T78).
-			local emerged, err = pcall(startEmerge, e)
-			if not emerged then
-				finishEmerge(e)
-				warn(`[NodeVisuals] shell emerge failed for {e.anchor:GetFullName()}: {tostring(err)}`)
+		if result.shellParts then
+			-- Before parenting, so a shell is never seen at its rest pose / full opacity first (T78, T104).
+			local mode = appearMode(e, firstBuild)
+			if mode == "drill" then
+				local emerged, err = pcall(startEmerge, e)
+				if not emerged then
+					finishEmerge(e)
+					warn(`[NodeVisuals] shell emerge failed for {e.anchor:GetFullName()}: {tostring(err)}`)
+				end
+				if e.emerge == nil then
+					-- The drill could not start (no base pose, bad SpawnT, error): fade in instead of popping,
+					-- and never leave the prompt off on a shown shell. finishEmerge may have re-enabled the prompt:
+					-- lock it again so the fade's FadePromptAt rule applies.
+					setPrompt(e, false)
+					startFade(e)
+					if e.fade == nil then
+						setPrompt(e, true)
+					end
+				end
+			elseif mode == "fade" then
+				startFade(e)
+				if e.fade == nil then
+					setPrompt(e, true)
+				end
 			end
 		end
 		result.visual.Parent = getFolder()
@@ -804,7 +993,7 @@ local function step(dt: number)
 			if charm then
 				charm.Enabled = charmed
 			end
-		elseif e.shellParts and e.emerge == nil then
+		elseif e.shellParts and e.emerge == nil and e.fade == nil then
 			if e.wiggleBack > 0 then
 				if now >= e.wiggleBack then
 					e.wiggleBack = 0
@@ -820,14 +1009,27 @@ local function step(dt: number)
 			end
 		end
 	end
-	-- Drill-ups and sinks (T78): only the small in-flight sets, resting shells are not visited here.
+	-- Drill-ups, sinks (T78) and fades (T104): only the small in-flight sets, resting shells are not visited here.
 	for e in emerging do
 		local em = e.emerge
 		if em then
 			advanceEmerge(e, em, now)
 		end
 	end
-	stepSinking(now)
+	if next(fading) ~= nil then
+		for e in fading do
+			local fade = e.fade
+			if fade then
+				advanceFade(e, fade, now)
+			end
+		end
+	end
+	if #sinking > 0 then
+		stepSinking(now)
+	end
+	if #fadingOut > 0 then
+		stepFadingOut(now)
+	end
 end
 
 -- Tracking ---------------------------------------------------------------------------------
@@ -854,8 +1056,14 @@ local function track(inst: Instance)
 		charm = nil,
 		emerge = nil,
 		buildStarted = false,
+		fade = nil,
+		shell = inst:GetAttribute("Kind") == SHELL_KIND,
+		prompt = nil,
+		promptOn = false,
 	}
 	tracked[inst] = e
+	-- T104: a shell's prompt stays off on this client until its visual is shown.
+	setPrompt(e, false)
 	applyHold(e)
 end
 
@@ -868,11 +1076,23 @@ local function untrack(inst: Instance)
 		return
 	end
 	tracked[inst] = nil
-	-- A shell removed right after a tide change drills back down (T78); everything else pops as before.
-	if e.visual ~= nil and not trySink(e) then
-		-- NOTE: no catch_pop here. The spec asks for it on removal, but CatchFx already plays catch_pop on
-		-- CatchResult, and removals also happen on despawn/timeouts; playing it here would double-pop catches.
-		Fx.burst(e.center, rarityColor(inst), POP_COUNT)
+	-- A shell removed right after a tide change drills back down (T78) or, when it cannot, fades out (T104);
+	-- everything else (catches, despawns) pops as before.
+	if e.visual ~= nil then
+		local removed = e.shell and tideRemoval() and (trySink(e) or fadeOut(e))
+		if not removed then
+			-- NOTE: no catch_pop here. The spec asks for it on removal, but CatchFx already plays catch_pop on
+			-- CatchResult, and removals also happen on despawn/timeouts; playing it here would double-pop catches.
+			Fx.burst(e.center, rarityColor(inst), POP_COUNT)
+		end
+	end
+	unbuild(e)
+end
+
+-- Unbuild by cull (out of range or out of the nearest MaxNodeVisuals): a shown shell fades out (T104).
+local function drop(e: Entry)
+	if e.shell then
+		fadeOut(e)
 	end
 	unbuild(e)
 end
@@ -882,18 +1102,28 @@ local function cull()
 	if camera == nil then
 		return
 	end
-	if E.Enabled and E.Sink then
+	if E.Enabled then
 		sampleTide()
 	end
 	local origin = camera.CFrame.Position
 	-- Collect in-range nodes, then keep visuals only for the nearest MaxNodeVisuals of them.
+	-- T104: shells are drawn only within E.Radius (the drill-up radius) and hidden only beyond E.Radius +
+	-- E.Hysteresis, so a camera at the edge does not flicker them; Glim / Bubble nodes keep V.NodeRadius.
 	local near: { { e: Entry, d: number } } = {}
 	for anchor, e in tracked do
 		local d = if anchor.Parent ~= nil then (anchor.Position - origin).Magnitude else math.huge
-		if d <= V.NodeRadius then
+		local limit = V.NodeRadius
+		if E.Enabled and e.shell then
+			limit = if e.visual ~= nil or e.building then E.Radius + E.Hysteresis else E.Radius
+			if e.prompt == nil then
+				-- The prompt replicated after the anchor: apply the state setPrompt last asked for.
+				setPrompt(e, e.promptOn)
+			end
+		end
+		if d <= limit then
 			table.insert(near, { e = e, d = d })
 		elseif e.visual ~= nil or e.building then
-			unbuild(e)
+			drop(e)
 		end
 	end
 	table.sort(near, function(a, b)
@@ -903,7 +1133,7 @@ local function cull()
 		if i <= V.MaxNodeVisuals then
 			build(item.e)
 		elseif item.e.visual ~= nil or item.e.building then
-			unbuild(item.e)
+			drop(item.e)
 		end
 	end
 end
@@ -914,30 +1144,68 @@ function NodeVisuals.start()
 	end
 	started = true
 	getFolder()
-	if E.Enabled and E.Sink then
+	if E.Enabled then
 		sampleTide()
 	end
 
-	CollectionService:GetInstanceAddedSignal(TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrack)
+	table.insert(connections, CollectionService:GetInstanceAddedSignal(TAG):Connect(track))
+	table.insert(connections, CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrack))
 	for _, inst in CollectionService:GetTagged(TAG) do
 		track(inst)
 	end
 
-	State.onChanged("stats", function()
+	unsubStats = State.onChanged("stats", function()
 		for _, e in tracked do
 			applyHold(e)
 		end
 	end)
 
-	heartbeat = RunService.Heartbeat:Connect(step)
+	local hb = RunService.Heartbeat:Connect(step)
+	heartbeat = hb
 
 	task.spawn(function()
-		while heartbeat ~= nil do
+		-- Ends on stop(); a later start() runs its own loop.
+		while heartbeat == hb do
 			cull()
 			task.wait(V.CullInterval)
 		end
 	end)
+end
+
+-- Cleanup: stops the step / cull loop and tag tracking, destroys every visual, including detached sinking and
+-- fading-out ones (T104: nothing leaks), and leaves shell prompts enabled (the server's default).
+function NodeVisuals.stop()
+	if not started then
+		return
+	end
+	started = false
+	local hb = heartbeat
+	heartbeat = nil
+	if hb then
+		hb:Disconnect()
+	end
+	for _, c in connections do
+		c:Disconnect()
+	end
+	table.clear(connections)
+	local unsub = unsubStats
+	unsubStats = nil
+	if unsub then
+		unsub()
+	end
+	for anchor, e in tracked do
+		tracked[anchor] = nil
+		unbuild(e)
+		setPrompt(e, true)
+	end
+	for _, s in sinking do
+		s.model:Destroy()
+	end
+	table.clear(sinking)
+	for _, f in fadingOut do
+		f.model:Destroy()
+	end
+	table.clear(fadingOut)
 end
 
 return NodeVisuals

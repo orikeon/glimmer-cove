@@ -722,24 +722,31 @@ local Config = {
 		-- Idle pooled parts are parked at this Y; the Cylinder axis (X) is rolled by RingRoll degrees to stand vertical.
 		HiddenY = -10000, RingRoll = 90,
 		-- Shell node drill-up (T78, client/Controllers/NodeVisuals; Kind "Shell" only). Seconds, studs, turns.
-		-- A shell plays it only when built within Window seconds of the anchor's Config.Spawn.SpawnTimeAttribute,
-		-- within Radius of the camera and while fewer than MaxActive emerges + sinks run; otherwise it appears as
-		-- before. A late build joins at progress age / Duration, capped at JoinMax. Over Duration the shell rises
+		-- T104: shells are drawn only within Radius of the camera (+Hysteresis to hide), the same radius the drill-up
+		-- uses (Glim / Bubble nodes keep Config.Visuals.NodeRadius). A shell drills up only on its first build, within
+		-- Window seconds of the anchor's Config.Spawn.SpawnTimeAttribute, while fewer than MaxActive emerges + sinks
+		-- run and at graphics level >= MinQuality; every other shell (old shell entering the radius, rebuild, over
+		-- the cap, low quality, missing spawn time) fades in over FadeIn instead. A shell leaving the radius, or
+		-- removed by the tide when it cannot sink, fades out over FadeOut; at most MaxFading fade-outs run at once
+		-- (overflow is removed at once). LockPrompt: the client keeps the node's prompt off while the shell is not
+		-- shown, until PromptAt of the drill-up or FadePromptAt of the fade-in alpha.
+		-- A late build joins at progress age / Duration, capped at JoinMax. Over Duration the shell rises
 		-- from Depth below its rest pose to Overshoot above it by RiseFrac (ease-out cubic), then settles (in-out
 		-- sine) while spinning SpinTurns turns about its vertical axis, decelerating to its rest yaw. When its top
 		-- crosses the rest surface: one Fx.burst of BurstCount and an Fx.ring (RingRadius, RingTime) in SandColor,
 		-- WetColor when the tide level is above the surface; Sound (name, "" = silent) at SoundVolume within
-		-- SoundRadius, at most MaxSoundsPerSecond. LockPrompt: the client disables the node's prompt until PromptAt
-		-- of the progress. Clip: hide the shell while it is fully under the surface. Below graphics level MinQuality
-		-- (Enum.SavedQualitySetting level 1..10 (UserGameSettings.SavedQualityLevel); Automatic counts as 1 on
-		-- touch-only devices, 10 otherwise) there is no spin, ring or sound and Duration is scaled by LowQualityScale. Sink: a shell removed within
-		-- SinkWindow of a tide group / Spring change drills back down over SinkDuration (SinkTurns turns).
+		-- SoundRadius, at most MaxSoundsPerSecond. Clip: hide the shell while it is fully under the surface.
+		-- MinQuality: Enum.SavedQualitySetting level 1..10 (UserGameSettings.SavedQualityLevel); Automatic counts as 1
+		-- on touch-only devices, 10 otherwise. Sink: a shell removed within SinkWindow of a tide group / Spring change
+		-- drills back down over SinkDuration (SinkTurns turns) under the same cap / MinQuality rule, else fades out.
+		-- Enabled = false: shells appear instantly within Config.Visuals.NodeRadius as before T78.
 		ShellNodeEmerge = {
 			Enabled = true, Duration = 1.0, SpinTurns = 1.5, Depth = 2.4, Overshoot = 0.25, RiseFrac = 0.7, Window = 1.5,
-			JoinMax = 0.5, Radius = 90, MaxActive = 12, PromptAt = 0.6, LockPrompt = true, Clip = false,
+			JoinMax = 0.5, Radius = 90, Hysteresis = 12, MaxActive = 12, PromptAt = 0.6, LockPrompt = true, Clip = false,
 			BurstCount = 8, RingRadius = 1.8, RingTime = 0.35, SandColor = hex("#E8CFA0"), WetColor = hex("#BFEFFF"),
 			Sound = "", SoundVolume = 0.35, SoundRadius = 40, MaxSoundsPerSecond = 2,
-			MinQuality = 2, LowQualityScale = 0.6,
+			MinQuality = 2,
+			FadeIn = 0.4, FadeOut = 0.3, FadePromptAt = 0.5, MaxFading = 24,
 			Sink = true, SinkDuration = 0.5, SinkTurns = 0.75, SinkWindow = 3,
 		},
 	},
