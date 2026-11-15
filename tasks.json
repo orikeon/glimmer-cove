@@ -1868,7 +1868,7 @@
         "GDD 8 and 16 and DECISIONS.md updated as described; files keep --!strict; task.* only; no new literals outside Config.",
         "Human checks in Studio (must not block review): floating at high tide is visibly slower than walking, Dash while floating still speeds up, speed returns to normal as soon as the player climbs onto a zone plate or the tide falls."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
