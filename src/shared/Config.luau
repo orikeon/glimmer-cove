@@ -521,6 +521,14 @@ local Config = {
 				Size = Vector3.new(8, 14, 8),
 				PostHeight = 6, PostDiameter = 0.6, LampDiameter = 1.4,
 				LightRange = 24, LightBrightness = 1,
+				-- Invisible cylinder collider (T100); the visual mesh / fallback stays non-colliding.
+				-- ColliderDiameter: studs, a bit wider than the visible post so hands do not clip into it.
+				ColliderDiameter = 1.2,
+				-- ColliderSink: studs the collider reaches below the base, so no gap shows on slightly uneven ground.
+				ColliderSink = 0.5,
+				-- ColliderHeight: studs above the base (times scale); nil = PostHeight, i.e. the post top below the lamp,
+				-- so there is no invisible disc at lamp height to stand on. Always capped at the built model height.
+				ColliderHeight = nil :: number?,
 			},
 			Kelp = { Size = Vector3.new(4, 13, 4), Segment = Vector3.new(1.2, 4, 1.2), Offsets = { 0, 0.5, -0.3 } },
 			Coral = { Size = Vector3.new(8, 6, 8), Heights = { 5, 3.5, 2.5 }, Diameter = 1.6, Spacing = 2 },
@@ -1082,6 +1090,10 @@ local Config = {
 		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
 		WorldWaitTimeout = 30, RestAttribute = "RestY", SpawnTimeAttribute = "SpawnT",
+		-- PropClearance (T100): min X/Z distance (studs) from a node point to any World.Lanterns post. The 1.2-wide
+		-- lantern collider is thinner than the footprint ring, so rays can miss it: FootprintRadius 2.5 + collider
+		-- radius 0.6 + margin.
+		PropClearance = 3.5,
 	},
 	-- Studio dev tools (T71). NodeAudit (server/Dev/NodeAudit): off by default; runs when NodeAudit is true or the
 	-- workspace attribute NodeAuditAttribute is set true (also mid-session). NodeAuditDelay: seconds after the world

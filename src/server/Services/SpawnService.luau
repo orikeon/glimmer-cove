@@ -370,7 +370,25 @@ function SpawnService.bubbleRiseOk(restY: number): boolean
 	return restY + B.StartLift <= B.TopY - B.MinRise
 end
 
--- Every per-point rule of randomPoint (T72) for one candidate X/Z: seabed / owner rule, footprint ring on no decor,
+-- Lantern post X/Z (T100), cached once: their 1.2-wide colliders are thinner than the footprint ring, so rays can
+-- slip past them; checkPoint keeps Config.Spawn.PropClearance away explicitly.
+local lanternXZ: { Vector2 } = {}
+for _, position in Config.World.Lanterns do
+	table.insert(lanternXZ, Vector2.new(position.X, position.Z))
+end
+
+local function nearLantern(x: number, z: number): boolean
+	local point = Vector2.new(x, z)
+	for _, lantern in lanternXZ do
+		if (lantern - point).Magnitude < Config.Spawn.PropClearance then
+			return true
+		end
+	end
+	return false
+end
+
+-- Every per-point rule of randomPoint (T72) for one candidate X/Z: seabed / owner rule, lantern clearance (T100),
+-- footprint ring on no decor,
 -- no hit/miss straddle, ring slope within MaxSlopeDeg, MinSpacing to `others`, minDistanceFromPlayers to `roots`;
 -- for kind Bubble also the minimum rise below TopY (T86, SpawnService.bubbleRiseOk).
 -- Returns the resting anchor centre (footprintRest) or nil when the candidate fails any rule.
@@ -397,6 +415,10 @@ local function checkPoint(
 	-- point, which would bury the node far below the area's floor. Skip those points so every land node
 	-- rests on a real designed surface.
 	if not seabed and owner == nil then
+		return nil
+	end
+	-- Too close to a lantern post (T100): the node would touch or sit inside its collider.
+	if nearLantern(x, z) then
 		return nil
 	end
 	local fp = footprintRays(x, z, radius)

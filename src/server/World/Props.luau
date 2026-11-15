@@ -43,16 +43,43 @@ local function newModel(name: string, position: Vector3): Model
 	return model
 end
 
--- Tries the mesh; on success the model's bottom rests on `position`. Not parented yet.
-local function tryMesh(mesh: string, size: Vector3, scale: number, collide: boolean, position: Vector3): Model?
+-- Tries the mesh; on success the model's bottom rests on `position`. Not parented yet. Also returns the built
+-- height (0 when the mesh is missing).
+local function tryMesh(mesh: string, size: Vector3, scale: number, collide: boolean, position: Vector3): (Model?, number)
 	local model, builtSize = MeshFactory.build(mesh, size * scale, { Anchored = true, CanCollide = collide })
 	if not model then
-		return nil
+		return nil, 0
 	end
 	local height = if builtSize then builtSize.Y else size.Y * scale
 	model:PivotTo(CFrame.new(position + Vector3.new(0, height / 2, 0)))
 	Perf.decor(model, collide)
-	return model
+	return model, height
+end
+
+local COLLIDER_NAME = "Collider"
+
+-- One invisible vertical cylinder (T100) from ColliderSink below `position` up to `height` above it. Added after
+-- Perf.decor and never passed through it (that would reset CanCollide). Round, so players slide around the post.
+local function addCollider(model: Model, position: Vector3, height: number, scale: number)
+	local t = TUNE.Lantern
+	local sink = t.ColliderSink * scale
+	local d = t.ColliderDiameter * scale
+	local part = Instance.new("Part")
+	part.Name = COLLIDER_NAME
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(height + sink, d, d)
+	-- Cylinder axis is X: rotate it to Y.
+	part.CFrame = CFrame.new(position + Vector3.new(0, (height - sink) / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	part.Anchored = true
+	part.CanCollide = true
+	part.CanTouch = false
+	-- The engine keeps CanCollide parts queryable anyway; set explicitly so it is obvious.
+	part.CanQuery = true
+	part.Transparency = 1
+	part.CastShadow = false
+	part.Massless = true
+	part.Material = Enum.Material.SmoothPlastic
+	part.Parent = model
 end
 
 local function finish(model: Model, parent: Instance): Model
@@ -105,7 +132,8 @@ local function topMostPart(model: Model): BasePart?
 	local best: BasePart? = nil
 	local bestY = -math.huge
 	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
+		-- Skip the invisible collider (T100): it may be taller than the lamp.
+		if d:IsA("BasePart") and d.Name ~= COLLIDER_NAME and d.Transparency < 1 then
 			local y = d.Position.Y + d.Size.Y / 2
 			if y > bestY then
 				bestY = y
@@ -118,10 +146,11 @@ end
 
 function Props.lanternPost(position: Vector3, scale: number, parent: Instance): Model
 	local s, t = SPEC.Lantern, TUNE.Lantern
-	local model = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	local model, builtHeight = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	if not model then
 		local fallback = newModel("LanternPost", position)
 		local postHeight = t.PostHeight * scale
+		builtHeight = postHeight + t.LampDiameter * scale
 		Geometry.cylinder(
 			position + Vector3.new(0, postHeight / 2, 0),
 			postHeight,
@@ -149,6 +178,10 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 		light.Color = LAMP
 		light.Parent = top
 	end
+	-- Capped at the post top, below the lamp (T100 review): a collider up to the lamp top would leave an invisible
+	-- disc beside / above the lamp that players could stand on in mid-air. Never taller than the built model.
+	local colliderHeight = math.min((t.ColliderHeight or t.PostHeight) * scale, builtHeight)
+	addCollider(built, position, colliderHeight, scale)
 	return finish(built, parent)
 end
 
