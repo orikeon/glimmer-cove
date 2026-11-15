@@ -1999,7 +1999,7 @@
         "GDD 8 updated; files --!strict; task.* only; no literals outside Config / Data.",
         "Human checks in Studio (must not block review): the atoll is a long flat sandy strip with palms on it; the islands are not visibly distorted (bushes/peaks only moderately stretched); nothing floats and nothing shows under the water."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
