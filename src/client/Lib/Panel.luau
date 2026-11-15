@@ -63,7 +63,7 @@ end
 
 function Panel.create(opts: PanelOpts): PanelObj
 	local name = opts.Name
-	local designSize = opts.Size or (if Responsive.isTouch() then P.SizeTouch else P.Size)
+	local explicitSize = opts.Size
 
 	local gui = Ui.screen(name .. "Panel")
 	gui.DisplayOrder = SIDE.PanelDisplayOrder
@@ -76,7 +76,21 @@ function Panel.create(opts: PanelOpts): PanelObj
 		Size = UDim2.fromScale(P.ScreenFrac, P.ScreenFrac),
 		Parent = gui,
 	})
-	Ui.fitPanel(frame, designSize)
+	if explicitSize ~= nil then
+		-- Opt-out: the previous ScreenFrac + design-size cap layout.
+		Ui.fitPanel(frame, explicitSize)
+	else
+		-- T105: fill the free area of the gui (Config.Panel Fill* rule), in UI units. The anchor stays at the
+		-- centre so the OpenScale tween grows from the middle of the panel.
+		local function layoutFrame()
+			local pos, size = Responsive.panelFillRect(gui)
+			frame.Size = UDim2.fromOffset(size.X, size.Y)
+			frame.Position = UDim2.fromOffset(pos.X + size.X / 2, pos.Y + size.Y / 2)
+		end
+		layoutFrame()
+		Responsive.onChanged(layoutFrame)
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutFrame)
+	end
 	Ui.corner(frame)
 	Ui.stroke(frame, Ui.colors.Accent)
 

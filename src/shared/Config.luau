@@ -89,6 +89,14 @@ local Config = {
 		TabHeight = 44, TabHeightTouch = 60, CloseSize = 48, Pad = 12, ButtonMin = Vector2.new(96, 48),
 		SideOrder = { Journal = 1, Cove = 2, Gear = 3, Goals = 4, Friends = 5, Store = 6 }, -- side button order (GDD 12.4)
 		ScreenFrac = 0.94, -- share of the screen the panel may fill before Ui.fitPanel caps it at its design size
+		-- T105 fill rule (default for every Panel.create without opts.Size): the frame fills the FREE area of its
+		-- ScreenGui (UI units): gui size minus, on desktop, the side-menu column (Responsive.leftColumnRight() +
+		-- FillGap) on the left so the side buttons stay clickable; nothing on the phone layout (the drawer closes on
+		-- tab choice). Then FillMargin (FillMarginTouch on the phone layout) on every side; size = min(free, FillMax)
+		-- per axis (caps ultrawide / 4K), centred in the free area; no aspect constraint. Recomputed on
+		-- Responsive.onChanged and gui AbsoluteSize changes. Size / SizeTouch / ScreenFrac above are kept for the
+		-- opt-out: a caller passing opts.Size gets the old ScreenFrac + Ui.fitPanel layout.
+		FillMargin = 16, FillMarginTouch = 8, FillGap = 12, FillMax = Vector2.new(1500, 940),
 		TabGap = 6, ListPadding = 6, ScrollBarThickness = 6, RowInset = 4, RowTextPad = 10,
 		FriendsHeaderLines = 3, -- Friends panel: header text lines above the player list (gifts, splashes+bonus, hint)
 		DarkText = hex("#17304A"), SubText = hex("#B8CCE0"), Disabled = hex("#6E7B88"),

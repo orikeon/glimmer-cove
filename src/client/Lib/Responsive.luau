@@ -345,6 +345,23 @@ function Responsive.leftColumnRight(): number
 	return Config.SideMenu.X + Config.Ui.StrokeThickness + pop + Config.SideMenu.ButtonSize.X + Config.Ui.StrokeThickness
 end
 
+-- T105: rect (top-left, size; UI units in `gui`) a side-menu panel fills (Config.Panel Fill* rule). Desktop
+-- leaves the side-menu column + FillGap free on the left so the side buttons stay clickable; the phone layout
+-- reserves nothing on the left (the drawer closes when a tab is chosen). FillMargin(Touch) on every side, size
+-- capped at FillMax per axis, centred in the free area.
+function Responsive.panelFillRect(gui: ScreenGui): (Vector2, Vector2)
+	local P = Config.Panel
+	local touch = Responsive.isTouch()
+	local margin = if touch then P.FillMarginTouch else P.FillMargin
+	local left = if touch then 0 else Responsive.leftColumnRight() + P.FillGap
+	local guiSize = Responsive.guiSize(gui)
+	local freeMin = Vector2.new(left + margin, margin)
+	local freeSize = Vector2.new(math.max(0, guiSize.X - left - margin * 2), math.max(0, guiSize.Y - margin * 2))
+	local size = Vector2.new(math.floor(math.min(freeSize.X, P.FillMax.X)), math.floor(math.min(freeSize.Y, P.FillMax.Y)))
+	local pos = freeMin + (freeSize - size) / 2
+	return Vector2.new(math.floor(pos.X), math.floor(pos.Y)), size
+end
+
 -- Top (UI units, in the side-menu gui) of the drawer handle on the touch layout: under the tide card
 -- (follows the card height, which grows with the T57 text scale). The two-column strip is wider than the
 -- card, so the handle and strip stay below it.
