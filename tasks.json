@@ -1828,7 +1828,7 @@
         "Zones.luau, TickInterval, Lure.luau, Scoop.luau and CatchService are unchanged.",
         "Human checks in Studio (must not block review): with nobody catching, the number of bubbles in Coral Terraces climbs well above 3 (towards ~14) within a minute; after catching one, the next spawn still waits the zone Respawn."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
