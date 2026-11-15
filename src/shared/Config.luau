@@ -779,6 +779,9 @@ local Config = {
 		LifeInterval = 0.1, -- T93: seconds between boat / gull moves (one throttled Heartbeat accumulator)
 		ShipName = "Ship", -- T93: boat Model under Workspace.Horizon (Detail tier)
 		GullFolder = "Gulls", -- T93: gull folder under Workspace.Horizon (Gulls.MinQuality, day only)
+		-- T98: material of every non-light horizon part (and of lights while off). Fabric is the least specular
+		-- built-in material; its weave pattern is invisible at 400-950 studs. Reflectance is forced to 0.
+		Material = Enum.Material.Fabric,
 		Colors = {
 			Sand = hex("#F4D9A0"), -- dry beach, fallback island block (GDD 10)
 			Grass = hex("#7ED36F"), -- fallback island ridge (GDD 10)

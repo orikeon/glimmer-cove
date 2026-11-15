@@ -2,7 +2,8 @@
 -- Horizon islands (T92, rebuilt on meshes in T95, GDD 8): client-only distant island silhouettes, sea stacks and a
 -- far lighthouse. Pure decor built ONCE locally into Workspace.Horizon (like the Sea Part): never streamed, never on
 -- the server, never counted by Perf.MaxWorldParts / MapAudit / MapProbe. Every part is anchored, non-collidable,
--- non-touchable and non-queryable (ignored by ground, mouse and camera rays), Transparency 0, SmoothPlastic.
+-- non-touchable and non-queryable (ignored by ground, mouse and camera rays), Transparency 0, matte H.Material
+-- (Fabric, Reflectance 0, T98); lights are Neon only while lit.
 -- Layout in shared/Data/Horizon, tuning in Config.Horizon. Base folder always shown; Detail folder (built lazily)
 -- only at Quality.level() >= DetailQuality, toggled on SavedQualityLevel changes. Night: village windows glow and the
 -- far lamp blinks through one task.delay chain guarded by a generation counter.
@@ -140,7 +141,8 @@ local function finish(part: BasePart, color: Color3, parent: Instance)
 	part.CastShadow = false
 	part.Locked = true
 	part.Transparency = 0
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = H.Material -- T98: matte, no specular / sky reflection
+	part.Reflectance = 0
 	part.Color = color
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
@@ -469,7 +471,7 @@ local function palm(name: string, x: number, footY: number, z: number, parent: I
 end
 
 local function applyWindow(part: BasePart)
-	part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if night then Enum.Material.Neon else H.Material
 	part.Color = if night then H.Window.NightColor else H.Window.DayColor
 end
 
@@ -489,7 +491,7 @@ local function setLamp(lit: boolean)
 	if part == nil then
 		return
 	end
-	part.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if lit then Enum.Material.Neon else H.Material
 	part.Color = if lit then H.Lamp.Color else H.Lamp.DimColor
 end
 
@@ -675,7 +677,7 @@ local function applyLantern()
 	if part == nil then
 		return
 	end
-	part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if night then Enum.Material.Neon else H.Material
 	part.Color = if night then S.LanternColor else S.LanternDimColor
 end
 
