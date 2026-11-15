@@ -2211,7 +2211,7 @@
         "CoveService.onSetResident moves a key that sits in another slot (old slot emptied) in one call; all validation and rate limiting kept; no other server behaviour changes.",
         "Studio check (manual): place, move and remove residents on desktop and phone emulator; slot icons match the glims at the pool."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T108",
