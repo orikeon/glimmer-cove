@@ -1768,6 +1768,67 @@
         "Human checks in Studio (must not block review): with Chime active a kelp Glim is caught after a normal full hold, in both Kelp Shallows and Mangrove Maze, with Quick Hands 0 and 10; without Chime it still flees before the hold completes; no '[Lure] ignored hold' warning during normal play."
       ],
       "status": "done"
+    },
+    {
+      "id": "T86",
+      "title": "Fix Coral bubbles spawning only at zone edges: allow free mesa tops as Bubble spawn surfaces",
+      "description": "BUG: in Coral Terraces and Sunset Reef (Archetype Terraces, CatchType Bubble) bubbles now spawn only along the west/east (Sunset: also north/south) edges of the area; before 2026-11-14 they came up across the whole zone. Read src/server/Services/SpawnService.luau (onDecor, checkPoint, randomPoint, footprintRays), src/server/World/ZoneBuilder.luau (Terraces decorator), src/server/Nodes/Bubble.luau, src/server/Dev/NodeAudit.server.luau and Config.Spawn / Config.Bubble / Config.World first.\n\nCAUSE (git): T71 (landed in commit 2a25dbe 'chore: tooling') added onDecor: a spawn point whose surface ray hits a non-MapPiece part more than Config.Spawn.DecorTolerance (0.2) above ZoneUtil.groundY is rejected, and its comment names the Terraces mesas explicitly. T72 (381c9e6) made it a footprint ring of radius BubbleDiameter/2 = 2.5. The Terraces decorator fills the area with a 5x5 (Sunset 5x3) grid of 30-stud mesas on a 34-stud pitch, centred in zone.Rect: in coral_terraces the mesas cover X -303..-137 and Z -57..109, i.e. the whole area Z range (-52..104); the 4-stud gaps between mesas are narrower than the 5-stud ring, so every ring there touches a mesa. The only floor left is the 9-stud strips at X -312..-303 and -137..-128 (Sunset: also ~6-stud strips at the Z ends). Before T71 nodes were placed on the designed floor under the mesas and rose out of them, which read as 'from the middle'.\n\nFIX (keep T71/T72 protection against rocks and props, but treat mesa tops as real ground):\n1) Config.World.SpawnSurfaceTag = \"SpawnSurface\" (comment: collidable decor whose flat top is a valid node surface; onDecor ignores it).\n2) ZoneBuilder Terraces decorator: CollectionService:AddTag(block, Config.World.SpawnSurfaceTag) on every mesa block that does NOT carry a coral cluster (same (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery test). Mesas with coral stay plain decor, so no bubble spawns inside the cluster visual.\n3) SpawnService.onDecor: return false when the hit part has PieceTag OR SpawnSurfaceTag. Nothing else in checkPoint changes: the ring at a mesa edge straddles top and floor, fails MaxSlopeDeg and is rejected, so bubbles never sit on mesa edges; on a top all rays hit the flat top and the node rests there via footprintRest.\n4) Minimum rise: Config.Bubble.MinRise = 10 (studs between the spawn height rest + StartLift and TopY). In randomPoint (and any other Bubble candidate path), when the area's node kind is Bubble reject a candidate whose rest Y + Config.Bubble.StartLift > Config.Bubble.TopY - MinRise (the highest mesas, level 4, otherwise give a bubble only ~2-4 s of life). Implement it as one small helper used by every Bubble candidate (T87 will reuse it), not inline literals.\n5) NodeAudit: if it reports nodes on decor, it must accept SpawnSurface-tagged parts the same way (reuse the same rule, no duplicate logic if possible).\n6) No change to Bubble.luau behaviour, TopY 34, RiseSpeed, PopRadius, MinSpacing 8, Nodes Low/High, Respawn or other archetypes (Kelp rocks, Flats rocks stay rejected).\n7) DECISIONS.md: one line (2026-11-15): Terraces mesa tops without coral are spawn surfaces (SpawnSurface tag); bubbles keep >= MinRise studs of rise below TopY (T86).",
+      "files": [
+        "src/server/Services/SpawnService.luau",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Dev/NodeAudit.server.luau",
+        "src/shared/Config.luau",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Config.World.SpawnSurfaceTag and Config.Bubble.MinRise exist with comments; no new literals in SpawnService / ZoneBuilder.",
+        "Terraces decorator tags exactly the mesas without a coral cluster with SpawnSurfaceTag; mesas with coral are untagged.",
+        "onDecor returns false for PieceTag and SpawnSurfaceTag hits; rocks / props / coral-mesas are still rejected; footprint ring, slope and straddle rules are unchanged.",
+        "Bubble candidates with rest + StartLift > TopY - MinRise are rejected through one shared helper.",
+        "NodeAudit does not flag nodes on SpawnSurface mesa tops as on decor.",
+        "Bubble.luau, TopY, RiseSpeed, PopRadius, MinSpacing, Zones.luau Nodes and Respawn are unchanged; files keep --!strict.",
+        "Human checks in Studio (must not block review): in Coral Terraces and Sunset Reef bubbles appear on mesa tops across the whole zone, not only on the edge strips; none sits on a mesa edge, inside a coral cluster or on a level-4 mesa; Kelp / Shell zones spawn as before."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T87",
+      "title": "Coral bubbles spawn near players inside the zone (gentle spawn), random spawn when nobody is there",
+      "description": "Depends on T86 (mesa tops are spawn surfaces, Bubble MinRise helper). Read src/server/Services/SpawnService.luau (spawnNode, randomPoint, checkPoint, rootPositions), src/server/Nodes/Bubble.luau, Config.Bubble / Config.Spawn / Config.Tide and WorldClock.tide first.\n\nGOAL: hopping between reef mesas to reach a random bubble is slow; most new bubbles should appear around the players who are in the zone, within easy reach, but not on top of them (no free catch) and not stacked.\n\nDESIGN (Bubble areas only: the area's behaviour Kind == \"Bubble\"; Lure / Scoop / seabed areas unchanged):\n1) Config.Bubble.NearPlayer = { Enabled = true, Chance = 0.8, MinRadius = 9, MaxRadius = 26, MaxPerPlayer = 4, Attempts = 12, EdgeInset = 6, MaxAbove = 6, MaxWaterDepth = 3 }, each field commented: Chance = probability a spawn tries the near-player path; MinRadius / MaxRadius = horizontal (X/Z) studs from the chosen player's root (MinRadius > PopRadius 5.5 so a bubble never spawns already caught); MaxPerPlayer = alive bubbles of this area within MaxRadius (X/Z) of a player before that player gets no more near spawns; Attempts = candidate tries; EdgeInset = studs a near-player candidate must stay inside the area rect (no edge spawns); MaxAbove = a candidate's rest Y may be at most this above the player's root Y (a bubble that starts far above is out of reach without Updraft; bubbles below are fine, they rise toward the player); MaxWaterDepth = reject a candidate whose surface (rest Y - nodeHalfHeight - LiftMargin) is more than this below the current WorldClock.tide().Level.\n2) In spawnNode for a Bubble area, before the normal randomPoint: with probability Chance, collect players whose HumanoidRootPart X/Z is inside the area rect and whose Humanoid.Health > 0. For each, count alive nodes of this area within MaxRadius (X/Z). Pick the player with the fewest (random among ties) whose count < MaxPerPlayer; if none, skip to step 4.\n3) Up to Attempts candidates around that root: angle uniform, distance = sqrt(uniform(MinRadius^2, MaxRadius^2)) (uniform over the ring); reject outside the rect inset by EdgeInset; then the same checkPoint as randomPoint (seabed/owner, footprint ring, decor/SpawnSurface, slope, MinSpacing 8 to this area's nodes) with minDistanceFromPlayers = MinRadius against ALL player roots; then the T86 MinRise helper, MaxAbove and MaxWaterDepth. First passing candidate is the spawn point. Put this in a new function SpawnService.nearPlayerPoint(area, root): Vector3? so it can be tested and audited.\n4) Fallback: no player in the area, the roll failed, every player is at MaxPerPlayer, or no candidate passed -> SpawnService.randomPoint(area) exactly as now (with T86 rules).\n5) Everything else unchanged: Zones.luau Nodes Low/High (coral_terraces and sunset_reef 20/20), zone Respawn (4 / 6 s), one spawn per area per TickInterval, Visuals.MaxNodeVisuals 40 (near-player bubbles are the nearest, so they always win the visual budget), Bubble.step, PopRadius, TopY, Updraft.\n6) Diagnostics: a counter per area of near / fallback spawns, printed by NodeAudit (or one Studio-only print every 60 s behind Config.Bubble.NearPlayer.Debug = false). No per-frame cost: the work runs only inside spawnNode.\n7) DECISIONS.md: one line (2026-11-15): gentle Coral spawn, most bubbles appear 9-26 studs around players in the zone, max 4 per player, random spawn otherwise (T87).",
+      "files": [
+        "src/server/Services/SpawnService.luau",
+        "src/shared/Config.luau",
+        "src/server/Dev/NodeAudit.server.luau",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Config.Bubble.NearPlayer has all listed fields with comments; SpawnService uses no new literals.",
+        "Only Bubble-kind areas use the near-player path; Lure, Scoop and seabed areas spawn exactly as before.",
+        "SpawnService.nearPlayerPoint picks the in-zone player with the fewest nearby bubbles (< MaxPerPlayer), samples uniformly in the MinRadius..MaxRadius ring, stays EdgeInset inside the area, passes checkPoint (MinSpacing 8, MinRadius from every player), the T86 MinRise helper, MaxAbove and MaxWaterDepth.",
+        "With no living player inside the area rect, or when every candidate fails, randomPoint runs unchanged.",
+        "Nodes Low/High, Respawn, TickInterval, MaxNodeVisuals, Bubble.luau and AbilityService are unchanged; files keep --!strict; task.* only.",
+        "Human checks in Studio (must not block review): standing anywhere in Coral Terraces or Sunset Reef, new bubbles keep appearing within a few jumps (about 9-26 studs), never right on the player, never more than ~4 around one player; with two players in the zone both get bubbles; with no one in the zone bubbles spread over the whole zone."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T88",
+      "title": "Coral bubbles that pop unclaimed no longer delay the next spawn by the zone Respawn",
+      "description": "Read src/server/Services/SpawnService.luau (spawnNode Consume, tick), src/server/Nodes/Bubble.luau, src/server/Services/CatchService.luau (how a catch consumes a node) first.\n\nPROBLEM: Bubble.step calls node.Consume() when a bubble reaches TopY unclaimed, and Consume sets state.NextSpawnAt = now + zone.Respawn, the same as a catch. A bubble lives ~14 s (rise from ~4 to 34 at 2.2 studs/s), and every natural pop blocks spawning in that area for Respawn seconds, so the spawn rate settles near 1 / (Respawn + 1) per second: about 0.2/s in Coral Terraces (Respawn 4) and 0.14/s in Sunset Reef (Respawn 6), i.e. only ~3 and ~2 bubbles alive at a time instead of the 20/20 in Zones.luau. That is a big part of why coral catching feels slow and empty.\n\nFIX:\n1) Node gets Expire: () -> () next to Consume (export type Node updated). Expire removes the node like Consume but sets state.NextSpawnAt = math.max(state.NextSpawnAt, os.clock() + Config.Bubble.ExpireRespawn) instead of now + zone.Respawn. Consume (catch path) is unchanged.\n2) Bubble.step: the TopY branch calls node.Expire() instead of node.Consume().\n3) Config.Bubble.ExpireRespawn = 1 (seconds after an unclaimed pop before the area may spawn again; comment that catches still use zone.Respawn).\n4) Unchanged: Zones.luau Nodes Low/High and Respawn, tick's one spawn per area per TickInterval, other behaviours (Lure / Scoop never expire), T87 near-player path and MaxPerPlayer cap.\n5) DECISIONS.md: one line (2026-11-15): zone Respawn applies only after a catch; an unclaimed Bubble pop waits Bubble.ExpireRespawn (T88).",
+      "files": [
+        "src/server/Services/SpawnService.luau",
+        "src/server/Nodes/Bubble.luau",
+        "src/shared/Config.luau",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Node has Expire; it removes the node and sets NextSpawnAt to max(current, now + Config.Bubble.ExpireRespawn); Consume still uses zone.Respawn.",
+        "Bubble.step uses Expire at TopY and nothing else changes in Bubble.luau.",
+        "Config.Bubble.ExpireRespawn = 1 with a comment; no new literals; files keep --!strict.",
+        "Zones.luau, TickInterval, Lure.luau, Scoop.luau and CatchService are unchanged.",
+        "Human checks in Studio (must not block review): with nobody catching, the number of bubbles in Coral Terraces climbs well above 3 (towards ~14) within a minute; after catching one, the next spawn still waits the zone Respawn."
+      ],
+      "status": "pending"
     }
   ]
 }

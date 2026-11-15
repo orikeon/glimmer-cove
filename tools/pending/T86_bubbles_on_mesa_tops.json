@@ -1,0 +1,23 @@
+[
+  {
+    "id": "T86",
+    "title": "Fix Coral bubbles spawning only at zone edges: allow free mesa tops as Bubble spawn surfaces",
+    "description": "BUG: in Coral Terraces and Sunset Reef (Archetype Terraces, CatchType Bubble) bubbles now spawn only along the west/east (Sunset: also north/south) edges of the area; before 2026-11-14 they came up across the whole zone. Read src/server/Services/SpawnService.luau (onDecor, checkPoint, randomPoint, footprintRays), src/server/World/ZoneBuilder.luau (Terraces decorator), src/server/Nodes/Bubble.luau, src/server/Dev/NodeAudit.server.luau and Config.Spawn / Config.Bubble / Config.World first.\n\nCAUSE (git): T71 (landed in commit 2a25dbe 'chore: tooling') added onDecor: a spawn point whose surface ray hits a non-MapPiece part more than Config.Spawn.DecorTolerance (0.2) above ZoneUtil.groundY is rejected, and its comment names the Terraces mesas explicitly. T72 (381c9e6) made it a footprint ring of radius BubbleDiameter/2 = 2.5. The Terraces decorator fills the area with a 5x5 (Sunset 5x3) grid of 30-stud mesas on a 34-stud pitch, centred in zone.Rect: in coral_terraces the mesas cover X -303..-137 and Z -57..109, i.e. the whole area Z range (-52..104); the 4-stud gaps between mesas are narrower than the 5-stud ring, so every ring there touches a mesa. The only floor left is the 9-stud strips at X -312..-303 and -137..-128 (Sunset: also ~6-stud strips at the Z ends). Before T71 nodes were placed on the designed floor under the mesas and rose out of them, which read as 'from the middle'.\n\nFIX (keep T71/T72 protection against rocks and props, but treat mesa tops as real ground):\n1) Config.World.SpawnSurfaceTag = \"SpawnSurface\" (comment: collidable decor whose flat top is a valid node surface; onDecor ignores it).\n2) ZoneBuilder Terraces decorator: CollectionService:AddTag(block, Config.World.SpawnSurfaceTag) on every mesa block that does NOT carry a coral cluster (same (ix + TerracesCoralRowStride * iz) % TerracesCoralEvery test). Mesas with coral stay plain decor, so no bubble spawns inside the cluster visual.\n3) SpawnService.onDecor: return false when the hit part has PieceTag OR SpawnSurfaceTag. Nothing else in checkPoint changes: the ring at a mesa edge straddles top and floor, fails MaxSlopeDeg and is rejected, so bubbles never sit on mesa edges; on a top all rays hit the flat top and the node rests there via footprintRest.\n4) Minimum rise: Config.Bubble.MinRise = 10 (studs between the spawn height rest + StartLift and TopY). In randomPoint (and any other Bubble candidate path), when the area's node kind is Bubble reject a candidate whose rest Y + Config.Bubble.StartLift > Config.Bubble.TopY - MinRise (the highest mesas, level 4, otherwise give a bubble only ~2-4 s of life). Implement it as one small helper used by every Bubble candidate (T87 will reuse it), not inline literals.\n5) NodeAudit: if it reports nodes on decor, it must accept SpawnSurface-tagged parts the same way (reuse the same rule, no duplicate logic if possible).\n6) No change to Bubble.luau behaviour, TopY 34, RiseSpeed, PopRadius, MinSpacing 8, Nodes Low/High, Respawn or other archetypes (Kelp rocks, Flats rocks stay rejected).\n7) DECISIONS.md: one line (2026-11-15): Terraces mesa tops without coral are spawn surfaces (SpawnSurface tag); bubbles keep >= MinRise studs of rise below TopY (T86).",
+    "files": [
+      "src/server/Services/SpawnService.luau",
+      "src/server/World/ZoneBuilder.luau",
+      "src/server/Dev/NodeAudit.server.luau",
+      "src/shared/Config.luau",
+      "DECISIONS.md"
+    ],
+    "acceptance": [
+      "Config.World.SpawnSurfaceTag and Config.Bubble.MinRise exist with comments; no new literals in SpawnService / ZoneBuilder.",
+      "Terraces decorator tags exactly the mesas without a coral cluster with SpawnSurfaceTag; mesas with coral are untagged.",
+      "onDecor returns false for PieceTag and SpawnSurfaceTag hits; rocks / props / coral-mesas are still rejected; footprint ring, slope and straddle rules are unchanged.",
+      "Bubble candidates with rest + StartLift > TopY - MinRise are rejected through one shared helper.",
+      "NodeAudit does not flag nodes on SpawnSurface mesa tops as on decor.",
+      "Bubble.luau, TopY, RiseSpeed, PopRadius, MinSpacing, Zones.luau Nodes and Respawn are unchanged; files keep --!strict.",
+      "Human checks in Studio (must not block review): in Coral Terraces and Sunset Reef bubbles appear on mesa tops across the whole zone, not only on the edge strips; none sits on a mesa edge, inside a coral cluster or on a level-4 mesa; Kelp / Shell zones spawn as before."
+    ]
+  }
+]
