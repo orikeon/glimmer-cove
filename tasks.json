@@ -2101,7 +2101,7 @@
         "GDD 8 and DECISIONS.md mention T101 and the bounding-box-centre reason.",
         "Human check in Studio (must not block review): with DebugColliders = true the red cylinders sit exactly on the lantern posts and palm trunks; walking into a post or trunk stops the character and it slides around; walking under the lamp and under palm leaves is free. If a lantern cylinder sits on the lamp side instead, flip the sign of Lantern.Collider.Offset Z."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
