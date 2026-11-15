@@ -1939,7 +1939,7 @@
         "GDD 8 and DECISIONS.md updated; files --!strict; task.* only.",
         "Human checks in Studio (must not block review): the boat is visible slowly sailing around the horizon and never passes through an island; gulls circle over Shell Flats, Kelp and Coral by day and disappear at night; clicks and ProximityPrompts are never blocked by gulls; no FPS drop on a phone with high graphics."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T94",
