@@ -2190,7 +2190,7 @@
         "No tab (Cove, Gear) behaviour changes in this task; server files untouched.",
         "Studio check (manual): with the dev helper, the inventory looks right at 1920x1080, 1280x720 and a phone emulator; emoji glyphs render (report any glyph that shows as a box)."
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T107",

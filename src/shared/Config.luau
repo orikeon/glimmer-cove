@@ -17,6 +17,7 @@ local Sets = require(Data:WaitForChild("Sets"))
 local Cosmetics = require(Data:WaitForChild("Cosmetics"))
 local Decor = require(Data:WaitForChild("Decor"))
 local Store = require(Data:WaitForChild("Store"))
+local Icons = require(Data:WaitForChild("Icons"))
 
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
@@ -166,6 +167,55 @@ local Config = {
 		-- is StoreAdButtonWidth wide. Status refreshed every StoreTick seconds while open.
 		StoreLine = 28, StoreButtonWidth = 180, StoreStatusHeight = 30, StoreFooterHeight = 30,
 		StoreAdButtonWidth = 120, StoreTick = 1, StoreSecondsPerMinute = 60,
+		-- T106 UI kit. ItemIcon (client/Lib/ItemIcon): glyph tile background = spec colour lerped towards IconTileDark
+		-- by IconTileDarken; glyph takes IconGlyphFrac of the tile; IconStroke = tile outline. Ghost (empty slot) look:
+		-- glyph TextTransparency IconGhostAlpha, tile IconGhostBg, thinner IconGhostStroke outline at IconGhostStrokeAlpha.
+		IconTileDark = hex("#0B1622"), IconTileDarken = 0.55, IconGlyphFrac = 0.7, IconStroke = 2,
+		IconGhostAlpha = 0.65, IconGhostBg = hex("#26323E"), IconGhostStroke = 1, IconGhostStrokeAlpha = 0.5,
+		-- Swatches: Trail = bar of IconTrailBarFrac of the tile height with a gradient at IconTrailRotation degrees;
+		-- Bubble = circle with an IconHighlight dot of IconBubbleHighlightFrac at IconBubbleHighlightPos (scale);
+		-- Title = IconTitleText (IconTitleFrac of the tile) in the colour with an IconTitleStroke-thick IconTileDark outline.
+		IconTrailRotation = 30, IconTrailBarFrac = 0.4, IconHighlight = hex("#FFFFFF"),
+		IconBubbleHighlightFrac = 0.28, IconBubbleHighlightPos = Vector2.new(0.32, 0.3),
+		IconTitleText = "Aa", IconTitleStroke = 2, IconTitleFrac = 0.6,
+		IconRoundScale = 0.5, -- UICorner scale of round shapes (bubble, highlight dot, trail bar ends)
+		-- SlotGrid (client/Lib/SlotGrid): square slot cells SlotCell (SlotCellTouch on the phone layout; the cell
+		-- side is the larger axis, never under ButtonMin), SlotGap between cells. Inside a cell (SlotInset padding): caption on top (SlotCaptionFrac of the
+		-- height), label at the bottom (SlotLabelFrac), icon in the middle; Action strip over the bottom of the icon
+		-- area, SlotActionHeight(Touch) tall. Badge chip (top-right): SlotBadgeHeight tall, SlotBadgeTextSize text,
+		-- SlotBadgePad side padding, background SlotBadgeBg, SlotZIndexBoost above the icon. Cell outline SlotStroke
+		-- in SubText; highlighted cells JournalSelectedStroke in Accent. Locked cells: DecorLockedBg, Lock glyph in
+		-- SlotLockGlyphFrac of the icon area, the lock text below it.
+		SlotCell = Vector2.new(144, 144), SlotCellTouch = Vector2.new(168, 168), SlotGap = 10,
+		SlotCaptionFrac = 0.16, SlotLabelFrac = 0.18, SlotInset = 6,
+		SlotActionHeight = 30, SlotActionHeightTouch = 40,
+		SlotBadgeHeight = 22, SlotBadgeTextSize = 14, SlotBadgePad = 6, SlotBadgeBg = hex("#0B1622"),
+		SlotStroke = 1, SlotLockGlyphFrac = 0.6, SlotZIndexBoost = 2,
+		-- Inventory window (client/Lib/Inventory): overlay over the whole panel (ZIndex InvZIndex, above every body)
+		-- in InvDim at InvDimAlpha; header bar InvHeaderHeight (Back button InvBackWidth wide, sort text in the right
+		-- InvSortFrac of the bar). Item grid cells InvCell (InvCellTouch on the phone layout), gap InvCellGap, widened
+		-- so the columns fill the width; icon area InvIconFrac of the cell height; Dim cells get an InvDim shade at
+		-- InvDimCellAlpha. Side panel width = clamp(InvSideFrac * overlay width, InvSideMin, InvSideMax); under
+		-- InvStackBelow units of overlay width it moves under the grid and takes InvSideHeightFrac of the content
+		-- height. Side panel: big icon up to InvSideIconFrac of its height (InvStackIconFrac of its width when
+		-- stacked), name InvNameHeight, info lines InvLineHeight each, action buttons InvButtonHeight(Touch)
+		-- (>= ButtonMin.Y), in an InvActionWidth column on the right when stacked.
+		InvDim = hex("#0B1622"), InvDimAlpha = 0.05, InvZIndex = 20,
+		InvCell = Vector2.new(104, 124), InvCellTouch = Vector2.new(124, 144), InvCellGap = 8, InvIconFrac = 0.72,
+		InvDimCellAlpha = 0.45,
+		InvSideFrac = 0.32, InvSideMin = 240, InvSideMax = 380, InvStackBelow = 560, InvSideHeightFrac = 0.42,
+		InvHeaderHeight = 52, InvBackWidth = 110, InvSortFrac = 0.3,
+		InvSideIconFrac = 0.38, InvStackIconFrac = 0.22, InvNameHeight = 34, InvLineHeight = 40,
+		InvButtonHeight = 48, InvButtonHeightTouch = 60, InvActionWidth = 180,
+		InvBackText = "< Back",
+		-- Studio-only Dev/InventoryProbe: set this attribute to true on the LocalPlayer to open a test Inventory
+		-- with InvProbeCount fake items in the InvProbePanel panel (inert in live servers).
+		-- The probe refreshes its items every InvProbeTick seconds (badges change) to exercise the setItems diff;
+		-- every InvProbeDimEvery-th item is Dim; InvProbeText = the probe's own labels (BadgePrefix + count = badge).
+		InvProbeAttr = "DevInventoryProbe", InvProbeCount = 30, InvProbePanel = "Gear", InvProbeTick = 1,
+		InvProbeDimEvery = 4,
+		InvProbeText = { Title = "Inventory probe", Sort = "Sort: data order", Empty = "Nothing here",
+			Good = "Equip", Plain = "Details", Disabled = "Locked", Close = "Close", BadgePrefix = "x" },
 	},
 
 	ToolButton = { Size = 120, Margin = 24 },
@@ -989,6 +1039,7 @@ local Config = {
 	Upgrades = Upgrades,
 	Tools = Tools, -- tool sidegrades per family (GDD 5.2)
 	Charms = Charms, -- charms with a plus and a minus (GDD 5.3)
+	Icons = Icons, -- UI icon specs (glyph, colour, Assets key suffix) drawn by client/Lib/ItemIcon (T106)
 	-- Loadout (GDD 5.8): Presets = preset slots once Unlocks.Presets is reached; Families = tool families.
 	-- RateInterval: min seconds between BuyGear/EquipGear/SavePreset/ApplyPreset calls per player.
 	Loadout = { Presets = 2, Families = { "Net", "Bell", "Wand" } :: { string }, RateInterval = 0.25 },

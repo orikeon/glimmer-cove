@@ -13,6 +13,7 @@ local Sound = require(script.Parent:WaitForChild("Sound"))
 local P = Config.Panel
 local SIDE = Config.SideMenu
 local MAIN_TAB = "Main"
+local GUI_SUFFIX = "Panel" -- ScreenGui name = opts.Name .. GUI_SUFFIX
 
 export type PanelOpts = {
 	Name: string,
@@ -32,7 +33,8 @@ export type PanelObj = {
 	setTab: (name: string) -> (),
 	addTab: (name: string) -> Frame,
 	onOpen: (fn: () -> ()) -> (),
-	onTab: (fn: (name: string) -> ()) -> (),
+	-- Returns a disconnect function (T106: the Inventory overlay unhooks itself when it closes).
+	onTab: (fn: (name: string) -> ()) -> () -> (),
 }
 
 local Panel = {}
@@ -65,7 +67,7 @@ function Panel.create(opts: PanelOpts): PanelObj
 	local name = opts.Name
 	local explicitSize = opts.Size
 
-	local gui = Ui.screen(name .. "Panel")
+	local gui = Ui.screen(name .. GUI_SUFFIX)
 	gui.DisplayOrder = SIDE.PanelDisplayOrder
 	gui.Enabled = false
 
@@ -256,7 +258,8 @@ function Panel.create(opts: PanelOpts): PanelObj
 			body.Visible = n == tabName
 		end
 		paintTabButtons()
-		for _, fn in tabCallbacks do
+		-- A copy: a callback may unhook itself (onTab's disconnect) while this loop runs.
+		for _, fn in table.clone(tabCallbacks) do
 			task.spawn(fn, tabName)
 		end
 	end
@@ -328,8 +331,14 @@ function Panel.create(opts: PanelOpts): PanelObj
 		onOpen = function(fn: () -> ())
 			table.insert(openCallbacks, fn)
 		end,
-		onTab = function(fn: (name: string) -> ())
+		onTab = function(fn: (name: string) -> ()): () -> ()
 			table.insert(tabCallbacks, fn)
+			return function()
+				local at = table.find(tabCallbacks, fn)
+				if at ~= nil then
+					table.remove(tabCallbacks, at)
+				end
+			end
 		end,
 	}
 
@@ -414,6 +423,16 @@ function Panel.sideButton(name: string, text: string, order: number, panel: Pane
 		panel.toggle()
 	end)
 	return button
+end
+
+-- The panel created with opts.Name == name, or nil (Studio dev helpers look panels up by name).
+function Panel.find(name: string): PanelObj?
+	for _, panel in panels do
+		if panel.Gui.Name == name .. GUI_SUFFIX then
+			return panel
+		end
+	end
+	return nil
 end
 
 function Panel.closeAll()
