@@ -58,3 +58,4 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - 2026-11-15  High tide: water deeper than the character's head (per avatar, Swim.HeadAbove + EnterMargin) floats players at the surface at 0.6 speed instead of Terrain swimming; seabed no longer walkable at high tide (T89/T90).
 - 2026-11-15  Floating now starts when the head would be under water (per avatar: HipHeight + root half height + Swim.HeadAbove + EnterMargin, exit below stand height + FloatDepth); Shell Flats and Glass Flats float at high tide (T91).
 - 2026-11-15  Distant islands are client-only decor in Workspace.Horizon, built from Parts/meshes, outside the walls, Detail only at graphics >= 4 (T92).
+- 2026-11-15  Sailboat and gulls are client decor in Workspace.Horizon: boat position synced by WorldClock (Detail tier, graphics >= 4), gulls only at graphics >= 7 and hidden at night (T93).

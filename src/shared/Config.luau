@@ -762,7 +762,11 @@ local Config = {
 		ClearMargin = 80, -- studs every footprint stays outside the SeaFloor rect expanded by WallThickness
 		SeaMargin = 40, -- studs every footprint stays inside the client Sea edge (Water.Size / 2)
 		FarDistance = 780, -- piece centre farther than this from the world origin (XZ) uses Colors.Far for Grass
-		MaxParts = 90, -- warn when Base + Detail exceed this many BaseParts
+		-- T93: raised from 90 for the sailboat (~7 parts) and the gulls (22 parts): Base ~27 + Detail ~45 + 29 at full graphics.
+		MaxParts = 110, -- warn when Base + Detail + Ship + Gulls exceed this many BaseParts
+		LifeInterval = 0.1, -- T93: seconds between boat / gull moves (one throttled Heartbeat accumulator)
+		ShipName = "Ship", -- T93: boat Model under Workspace.Horizon (Detail tier)
+		GullFolder = "Gulls", -- T93: gull folder under Workspace.Horizon (Gulls.MinQuality, day only)
 		Colors = {
 			Sand = hex("#F4D9A0"), -- dry beach (GDD 10)
 			Wet = hex("#D9B77E"), -- tidal wet-sand ring (GDD 10)
@@ -800,6 +804,67 @@ local Config = {
 			HeightFrac = 0.45, -- dome Top = ShoreY + HeightFrac * s
 			CrownScale = Vector3.new(0.6, 0.5, 0.5), -- beach_rock target box = CrownScale * s
 			CrownSink = 0.3, -- fraction of the crown height sunk into the dome top
+		},
+		-- T93 sailboat (Detail tier). Circles the origin counter-clockwise (seen from above); angle =
+		-- (WorldClock.now() / LapSeconds) * 2pi + Phase so every client agrees. Local frame: forward -Z, pivot at the
+		-- hull bottom centre. Path sampled every SampleDeg at build against the walls + ClearMargin rectangle and every
+		-- Data/Horizon footprint (warn when closer than Clearance).
+		Ship = {
+			Radius = 620, -- studs from the world origin (XZ)
+			LapSeconds = 900, -- seconds per lap
+			Phase = 0, -- radians added to the lap angle
+			Draft = -1.2, -- hull bottom Y relative to WorldClock.tide().Level (negative = sunk below the surface)
+			BobAmp = 0.35, -- studs of vertical bob
+			BobHz = 0.12, -- bob cycles per second
+			RollDeg = 4, -- max roll in degrees
+			RollHz = 0.08, -- roll cycles per second
+			Clearance = 15, -- min studs between the path and any island / stack footprint or the walls rectangle
+			SampleDeg = 2, -- degrees between path samples of the build-time clearance check
+			Hull = Vector3.new(7, 3, 20), -- hull block (width, height, length); deck at Hull.Y
+			BowLength = 6, -- Wedge bow length in front of the hull (same width / height as the hull)
+			Cabin = Vector3.new(5, 2.5, 6), -- cabin block on the deck
+			CabinZ = 5, -- cabin centre Z (aft = +Z)
+			MastZ = -2, -- mast Z (forward = -Z)
+			MastHeight = 20, -- mast Cylinder length above the deck
+			MastDiameter = 0.7, -- mast Cylinder diameter
+			SailLift = 3, -- studs between the deck and the sail feet (clears the cabin)
+			MainSail = Vector3.new(0.2, 16, 10), -- main sail Wedge (thickness, height, length aft of the mast)
+			Jib = Vector3.new(0.2, 13, 9), -- jib Wedge (thickness, height, length forward of the mast)
+			LanternSize = 1.6, -- lantern Ball diameter on the mast top
+			WoodColor = hex("#B9814F"), -- hull and bow (GDD 10 wood)
+			CabinColor = hex("#FFF6E5"), -- cabin block
+			MastColor = hex("#8A5E36"), -- mast
+			SailColor = hex("#FFFFFF"), -- main sail and jib
+			LanternColor = hex("#FFD86B"), -- Neon colour at night
+			LanternDimColor = hex("#E8DDB8"), -- SmoothPlastic colour by day
+		},
+		-- T93 gulls: 2 WedgePart wings each (V silhouette), moved with one workspace:BulkMoveTo per LifeInterval.
+		-- Shown only at Quality.level() >= MinQuality and by day. Flock direction alternates (odd flocks CCW).
+		Gulls = {
+			MinQuality = 7, -- graphics level (1..10) from which the gulls exist
+			Span = 6, -- wingspan in studs (each wing Span / 2)
+			WingChord = 1.6, -- wing root chord (Wedge tapers to a swept-back tip)
+			WingThickness = 0.15, -- wing plate thickness
+			Color = hex("#FFFFFF"), -- wing colour
+			DihedralDeg = 12, -- wing angle above level while gliding (V silhouette)
+			FlapHz = 1.2, -- flap cycles per second
+			FlapDeg = 25, -- flap amplitude in degrees
+			GlideFrac = 0.4, -- fraction of each flap cycle with level wings (0..<1)
+			FlapPhaseStep = 0.37, -- flap / bob cycle offset per bird (deterministic from the index)
+			BobAmp = 2, -- studs of height bob
+			BobHz = 0.2, -- bob cycles per second
+			SpacingDeg = 40, -- degrees between birds of a flock along its circle
+			RadiusJitter = 12, -- max per-bird radius offset (studs, sin of index * JitterStep)
+			HeightJitter = 6, -- max per-bird height offset (studs, cos of index * JitterStep)
+			JitterStep = 2.4, -- radians per bird index for the deterministic offsets
+			CullDistance = 500, -- skip a flock whose centre is farther than this from the camera
+			-- Over Shell Flats, Coral and Kelp; all above the lighthouse top (~58) and clear of it in XZ.
+			Flocks = {
+				-- Dir: 1 = counter-clockwise seen from above, -1 = clockwise (alternates per flock).
+				{ Centre = Vector3.new(0, 70, 240), Radius = 90, Count = 4, Speed = 14, Dir = 1 },
+				{ Centre = Vector3.new(260, 60, -30), Radius = 70, Count = 3, Speed = 12, Dir = -1 },
+				{ Centre = Vector3.new(-280, 80, 160), Radius = 110, Count = 4, Speed = 15, Dir = 1 },
+			} :: { { Centre: Vector3, Radius: number, Count: number, Speed: number, Dir: number } },
 		},
 	},
 	-- Deep water float (T89, shared/SwimUtil + client/Controllers/SwimController; T90 server speed). The sea stays the

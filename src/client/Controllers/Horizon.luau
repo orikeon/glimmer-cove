@@ -6,7 +6,12 @@
 -- Config.Horizon. Base folder always shown; Detail folder (built lazily) only at Quality.level() >= DetailQuality,
 -- toggled on SavedQualityLevel changes (event driven, no per-frame loop). Night: village windows glow and the far
 -- lamp blinks through one task.delay chain guarded by a generation counter.
+-- T93 living horizon: a primitive sailboat (Detail tier) circling the origin, position derived from WorldClock.now()
+-- so every client sees it in the same place, riding the tide level; gull flocks (graphics >= Gulls.MinQuality, day
+-- only) over the cove, all wings moved with one workspace:BulkMoveTo. One throttled Heartbeat (LifeInterval) drives
+-- both and does nothing while they are hidden.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -49,6 +54,21 @@ local MESH_OPTS: MeshFactory.Opts = {
 	RenderFidelity = Enum.RenderFidelity.Performance,
 }
 
+local S = H.Ship
+local G = H.Gulls
+local TAU = 2 * math.pi
+local HALF_SPAN = G.Span / 2
+local DIHEDRAL = math.rad(G.DihedralDeg)
+local FLAP = math.rad(G.FlapDeg)
+local FLAP_SPAN = 1 - G.GlideFrac
+-- Wing Wedge local Y (span) turned outward; the triangle tip sits at local +Z (swept back, bird forward is -Z).
+-- Each wing is HALF_SPAN long, so its centre sits HALF_SPAN / 2 out from the bird's centre line.
+local RIGHT_WING = CFrame.new(HALF_SPAN / 2, 0, 0) * CFrame.Angles(0, 0, -math.pi / 2)
+local LEFT_WING = CFrame.new(-HALF_SPAN / 2, 0, 0) * CFrame.Angles(0, 0, math.pi / 2)
+
+type Gull = { Left: BasePart, Right: BasePart, Radius: number, Height: number, Offset: number, Phase: number }
+type Flock = { Centre: Vector3, Radius: number, Speed: number, Dir: number, Birds: { Gull } }
+
 local Horizon = {}
 
 local started = false
@@ -61,6 +81,18 @@ local night = false
 local windows: { BasePart } = {}
 local lamp: BasePart? = nil
 local blinkGen = 0
+
+-- T93 life state.
+local shipModel: Model? = nil
+local lantern: BasePart? = nil
+local shipShown = false
+local gullFolder: Folder? = nil
+local flocks: { Flock } = {}
+local gullsShown = false
+local lifeElapsed = 0
+-- Reused BulkMoveTo buffers (cleared every tick).
+local moveParts: { BasePart } = {}
+local moveFrames: { CFrame } = {}
 
 -- Dome geometry per piece, validated once (warn + clamp).
 local domeCache: { [Piece]: DomeGeom } = {}
@@ -318,7 +350,7 @@ local function buildTier(folder: Folder, detail: boolean)
 	end
 end
 
-local function countParts(folder: Folder?): number
+local function countParts(folder: Instance?): number
 	if folder == nil then
 		return 0
 	end
@@ -332,7 +364,7 @@ local function countParts(folder: Folder?): number
 end
 
 local function checkBudget()
-	local total = countParts(baseFolder) + countParts(detailFolder)
+	local total = countParts(baseFolder) + countParts(detailFolder) + countParts(shipModel) + countParts(gullFolder)
 	if total > H.MaxParts then
 		warn(`[Horizon] {total} parts exceed Config.Horizon.MaxParts ({H.MaxParts})`)
 	end
@@ -348,7 +380,8 @@ local function checkFootprint(label: string, x: number, z: number, r: number)
 	end
 end
 
-local function checkBounds()
+-- Calls fn with the label, world centre and horizontal radius of every island piece and stack.
+local function forEachFootprint(fn: (label: string, x: number, z: number, r: number) -> ())
 	local towerRadius = math.max(H.Tower.MeshWidth, H.Tower.Diameters[1] or H.Tower.MeshWidth) / 2
 	for _, island in HorizonData.Islands do
 		for index, piece in island.Pieces do
@@ -365,11 +398,266 @@ local function checkBounds()
 			else
 				r = towerRadius
 			end
-			checkFootprint(`{island.Id} {piece.Kind} #{index}`, island.X + piece.X, island.Z + piece.Z, r)
+			fn(`{island.Id} {piece.Kind} #{index}`, island.X + piece.X, island.Z + piece.Z, r)
 		end
 	end
 	for index, st in HorizonData.Stacks do
-		checkFootprint(`Stack #{index}`, st.X, st.Z, stackGeom(index, st).R)
+		fn(`Stack #{index}`, st.X, st.Z, stackGeom(index, st).R)
+	end
+end
+
+local function checkBounds()
+	forEachFootprint(checkFootprint)
+end
+
+-- Boat path point (XZ) at a lap angle; counter-clockwise seen from above (+X towards -Z).
+local function shipPoint(angle: number): (number, number)
+	return S.Radius * math.cos(angle), -S.Radius * math.sin(angle)
+end
+
+-- T93: sample the boat circle every SampleDeg against the walls + ClearMargin rectangle and every footprint.
+local function checkShipPath()
+	local step = math.rad(S.SampleDeg)
+	if step <= 0 then
+		warn("[Horizon] Ship.SampleDeg must be positive, path not checked")
+		return
+	end
+	local clear = S.Clearance
+	local xs: { number } = {}
+	local zs: { number } = {}
+	for i = 0, math.ceil(TAU / step) - 1 do
+		local x, z = shipPoint(i * step)
+		table.insert(xs, x)
+		table.insert(zs, z)
+	end
+	for i, x in xs do
+		local z = zs[i]
+		if x > PLAY_MIN_X - clear and x < PLAY_MAX_X + clear and z > PLAY_MIN_Z - clear and z < PLAY_MAX_Z + clear then
+			warn(`[Horizon] Ship path at ({x}, {z}) is within {clear} studs of the walls + ClearMargin rectangle`)
+			break
+		end
+	end
+	forEachFootprint(function(label: string, fx: number, fz: number, r: number)
+		local nearest = math.huge
+		for i, x in xs do
+			nearest = math.min(nearest, Vector2.new(x - fx, zs[i] - fz).Magnitude - r)
+		end
+		if nearest < clear then
+			warn(`[Horizon] Ship path passes {nearest} studs from {label} (Ship.Clearance {clear})`)
+		end
+	end)
+end
+
+local function newWedge(name: string, size: Vector3): WedgePart
+	local part = Instance.new("WedgePart")
+	part.Name = name
+	part.Size = size
+	return part
+end
+
+local function applyLantern()
+	local part = lantern
+	if part == nil then
+		return
+	end
+	part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Color = if night then S.LanternColor else S.LanternDimColor
+end
+
+-- Seven primitives in the boat's local frame (forward -Z, pivot at the hull bottom centre).
+local function buildShip(): Model
+	local model = Instance.new("Model")
+	model.Name = H.ShipName
+	local hullSize: Vector3 = S.Hull
+	local deck = hullSize.Y
+	local function put(part: BasePart, cf: CFrame, color: Color3)
+		part.CFrame = cf
+		finish(part, color, model)
+	end
+
+	local hull = newPart("Hull", Enum.PartType.Block)
+	hull.Size = hullSize
+	put(hull, CFrame.new(0, deck / 2, 0), S.WoodColor)
+
+	-- Default Wedge: full face at +Z (against the hull front), slope down to the -Z edge: a raked bow.
+	local bow = newWedge("Bow", Vector3.new(hullSize.X, deck, S.BowLength))
+	put(bow, CFrame.new(0, deck / 2, -hullSize.Z / 2 - S.BowLength / 2), S.WoodColor)
+
+	local cabinSize: Vector3 = S.Cabin
+	local cabin = newPart("Cabin", Enum.PartType.Block)
+	cabin.Size = cabinSize
+	put(cabin, CFrame.new(0, deck + cabinSize.Y / 2, S.CabinZ), S.CabinColor)
+
+	local mast = newPart("Mast", Enum.PartType.Cylinder)
+	mast.Size = Vector3.new(S.MastHeight, S.MastDiameter, S.MastDiameter)
+	put(mast, CFrame.new(0, deck + S.MastHeight / 2, S.MastZ) * UPRIGHT, S.MastColor)
+
+	local footY = deck + S.SailLift
+	local mainSize: Vector3 = S.MainSail
+	-- Turned half a lap: the vertical edge runs up the mast, the foot runs aft.
+	local main = newWedge("MainSail", mainSize)
+	put(main, CFrame.new(0, footY + mainSize.Y / 2, S.MastZ + mainSize.Z / 2) * CFrame.Angles(0, math.pi, 0), S.SailColor)
+
+	local jibSize: Vector3 = S.Jib
+	-- Default orientation: the vertical edge at +Z sits against the mast, the foot runs forward.
+	local jib = newWedge("Jib", jibSize)
+	put(jib, CFrame.new(0, footY + jibSize.Y / 2, S.MastZ - jibSize.Z / 2), S.SailColor)
+
+	local ball = newPart("Lantern", Enum.PartType.Ball)
+	ball.Size = Vector3.one * S.LanternSize
+	put(ball, CFrame.new(0, deck + S.MastHeight + S.LanternSize / 2, S.MastZ), S.LanternDimColor)
+	lantern = ball
+	applyLantern()
+
+	model.WorldPivot = CFrame.identity
+	return model
+end
+
+local function updateShip(t: number)
+	local model = shipModel
+	if model == nil then
+		return
+	end
+	local angle = (t / S.LapSeconds) * TAU + S.Phase
+	local x, z = shipPoint(angle)
+	local y = WorldClock.tide(t).Level + S.Draft + S.BobAmp * math.sin(t * S.BobHz * TAU)
+	local pos = Vector3.new(x, y, z)
+	-- Path tangent (derivative of shipPoint).
+	local heading = Vector3.new(-math.sin(angle), 0, -math.cos(angle))
+	local roll = math.rad(S.RollDeg) * math.sin(t * S.RollHz * TAU)
+	model:PivotTo(CFrame.lookAt(pos, pos + heading) * CFrame.Angles(0, 0, roll))
+end
+
+local function newWing(name: string, parent: Instance): BasePart
+	local wing = newWedge(name, Vector3.new(G.WingThickness, HALF_SPAN, G.WingChord))
+	finish(wing, G.Color, parent)
+	return wing
+end
+
+local function buildGulls(): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = H.GullFolder
+	local n = 0
+	table.clear(flocks)
+	for flockIndex, spec in G.Flocks do
+		local birds: { Gull } = {}
+		for i = 1, spec.Count do
+			n += 1
+			table.insert(birds, {
+				Left = newWing(`Gull_{flockIndex}_{i}_L`, folder),
+				Right = newWing(`Gull_{flockIndex}_{i}_R`, folder),
+				Radius = G.RadiusJitter * math.sin(n * G.JitterStep),
+				Height = G.HeightJitter * math.cos(n * G.JitterStep),
+				Offset = (i - 1) * math.rad(G.SpacingDeg),
+				Phase = n * G.FlapPhaseStep,
+			})
+		end
+		table.insert(flocks, {
+			Centre = spec.Centre,
+			Radius = spec.Radius,
+			Speed = spec.Speed,
+			Dir = spec.Dir,
+			Birds = birds,
+		})
+	end
+	return folder
+end
+
+-- One BulkMoveTo for every visible wing. all = true ignores the camera cull (first placement after build / show).
+local function updateGulls(t: number, all: boolean)
+	table.clear(moveParts)
+	table.clear(moveFrames)
+	local camera = Workspace.CurrentCamera
+	local camPos = if camera then camera.CFrame.Position else nil
+	for _, flock in flocks do
+		if not all and camPos and (flock.Centre - camPos).Magnitude > G.CullDistance then
+			continue
+		end
+		local base = if flock.Radius > 0 then flock.Dir * (flock.Speed / flock.Radius) * t else 0
+		for _, bird in flock.Birds do
+			local angle = base + flock.Dir * bird.Offset
+			local r = flock.Radius + bird.Radius
+			local s, c = math.sin(angle), math.cos(angle)
+			local bob = G.BobAmp * math.sin((t * G.BobHz + bird.Phase) * TAU)
+			local pos = flock.Centre + Vector3.new(r * c, bird.Height + bob, -r * s)
+			local heading = Vector3.new(-s, 0, -c) * flock.Dir
+			local frame = CFrame.lookAt(pos, pos + heading)
+			local cycle = (t * G.FlapHz + bird.Phase) % 1
+			local flap = if cycle < G.GlideFrac or FLAP_SPAN <= 0
+				then 0
+				else math.sin((cycle - G.GlideFrac) / FLAP_SPAN * TAU) * FLAP
+			local up = DIHEDRAL + flap
+			table.insert(moveParts, bird.Right)
+			table.insert(moveFrames, frame * CFrame.Angles(0, 0, up) * RIGHT_WING)
+			table.insert(moveParts, bird.Left)
+			table.insert(moveFrames, frame * CFrame.Angles(0, 0, -up) * LEFT_WING)
+		end
+	end
+	if #moveParts > 0 then
+		Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+-- Boat at the Detail tier; gulls at Gulls.MinQuality by day. Built lazily, positioned before being shown.
+local function refreshLife()
+	local folder = root
+	if folder == nil then
+		return
+	end
+	local level = Quality.level()
+	local built = false
+	local now = WorldClock.now()
+
+	local wantShip = level >= H.DetailQuality
+	if wantShip and shipModel == nil then
+		shipModel = buildShip()
+		built = true
+	end
+	local ship = shipModel
+	if ship then
+		if wantShip and not shipShown then
+			updateShip(now)
+		end
+		ship.Parent = if wantShip then folder else nil
+	end
+	shipShown = wantShip and ship ~= nil
+
+	local wantGulls = level >= G.MinQuality and not night
+	if wantGulls and gullFolder == nil then
+		gullFolder = buildGulls()
+		built = true
+	end
+	local gulls = gullFolder
+	if gulls then
+		-- Parent first so the first BulkMoveTo acts on parts that are in the DataModel.
+		gulls.Parent = if wantGulls then folder else nil
+		if wantGulls and not gullsShown then
+			updateGulls(now, true)
+		end
+	end
+	gullsShown = wantGulls and gulls ~= nil
+
+	if built then
+		checkBudget()
+	end
+end
+
+local function lifeStep(step: number)
+	if not shipShown and not gullsShown then
+		lifeElapsed = 0
+		return
+	end
+	lifeElapsed += step
+	if lifeElapsed < H.LifeInterval then
+		return
+	end
+	lifeElapsed = 0
+	local t = WorldClock.now()
+	if shipShown then
+		updateShip(t)
+	end
+	if gullsShown then
+		updateGulls(t, false)
 	end
 end
 
@@ -399,6 +687,9 @@ local function setNight(isNight: boolean)
 	else
 		setLamp(false)
 	end
+	-- T93: lantern glows at night; gulls hide from nightChanged true until false.
+	applyLantern()
+	refreshLife()
 end
 
 local function refreshDetail()
@@ -427,6 +718,12 @@ local function refreshDetail()
 	end
 end
 
+-- SavedQualityLevel handler: island Detail tier plus the T93 boat / gulls.
+local function refresh()
+	refreshDetail()
+	refreshLife()
+end
+
 function Horizon.start()
 	if started then
 		return
@@ -439,6 +736,7 @@ function Horizon.start()
 	root = folder
 
 	checkBounds()
+	checkShipPath()
 
 	night = WorldClock.isNight()
 	TideController.nightChanged:Connect(setNight)
@@ -453,12 +751,14 @@ function Horizon.start()
 
 	local ok, err = pcall(function()
 		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshDetail)
+		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refresh)
 	end)
 	if not ok then
 		warn(`[Horizon] graphics level changes not watched: {tostring(err)}`)
 	end
-	refreshDetail()
+	refresh()
+	-- The single life Heartbeat (T93): an accumulator that returns at once while boat and gulls are hidden.
+	RunService.Heartbeat:Connect(lifeStep)
 end
 
 return Horizon
