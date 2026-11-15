@@ -77,13 +77,13 @@ local IDS: {[string]: string} = {
 	["glass_sand_normal"] = "rbxassetid://77208806271642",
 	["glass_sand_roughness"] = "rbxassetid://134211253635407",
 	["glass_sand_metalness"] = "rbxassetid://76370028496891",
-	["horizon_island_green__body_geom_mesh"] = "rbxassetid://120529987849773",
+	["horizon_island_green__body_geom_mesh"] = "rbxassetid://133837865712565",
 	["horizon_island_green__body_geom_texture"] = "rbxassetid://86591247029921",
-	["horizon_island_peaks__body_geom_mesh"] = "rbxassetid://89392401046743",
+	["horizon_island_peaks__body_geom_mesh"] = "rbxassetid://82775601013521",
 	["horizon_island_peaks__body_geom_texture"] = "rbxassetid://115687973229711",
-	["horizon_atoll__body_geom_mesh"] = "rbxassetid://108358270987977",
+	["horizon_atoll__body_geom_mesh"] = "rbxassetid://139916220869189",
 	["horizon_atoll__body_geom_texture"] = "rbxassetid://80201465244245",
-	["horizon_islet__body_geom_mesh"] = "rbxassetid://116267949422186",
+	["horizon_islet__body_geom_mesh"] = "rbxassetid://74306267424922",
 	["horizon_islet__body_geom_texture"] = "rbxassetid://121620630685687",
 	-- IDS-END
 }

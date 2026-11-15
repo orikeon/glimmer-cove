@@ -47,27 +47,27 @@ local Meshes: {[string]: MeshInfo} = {
 		},
 	},
 	["horizon_atoll"] = {
-		BoundingBox = Vector3.new(25.7, 14, 52),
+		BoundingBox = Vector3.new(20.68, 14.01, 48.96),
 		Parts = {
-			{ Name = "body_geom", Key = "horizon_atoll__body_geom", Size = Vector3.new(11.872, 14, 50.688), CFrame = CFrame.new(0.03968, -0.022287, 0.05146, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
+			{ Name = "body_geom", Key = "horizon_atoll__body_geom", Size = Vector3.new(20.68, 14.01, 48.96), CFrame = CFrame.new(0.03968, -0.022287, 0.05146, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
 		},
 	},
 	["horizon_island_green"] = {
-		BoundingBox = Vector3.new(148.46, 45, 102.27),
+		BoundingBox = Vector3.new(143.4, 69.14, 103.17),
 		Parts = {
-			{ Name = "body_geom", Key = "horizon_island_green__body_geom", Size = Vector3.new(102.27, 45, 148.46), CFrame = CFrame.new(0.28664, -0.12882, -0.16743, 1.3061e-14, 0, 1, 0, 1, 0, -1, 0, 1.3061e-14) },
+			{ Name = "body_geom", Key = "horizon_island_green__body_geom", Size = Vector3.new(143.4, 69.14, 103.17), CFrame = CFrame.new(0.28664, -0.12882, -0.16743, 1.3061e-14, 0, 1, 0, 1, 0, -1, 0, 1.3061e-14) },
 		},
 	},
 	["horizon_island_peaks"] = {
-		BoundingBox = Vector3.new(199.67, 76.73, 216.48),
+		BoundingBox = Vector3.new(164.33, 76.86, 179.5),
 		Parts = {
-			{ Name = "body_geom", Key = "horizon_island_peaks__body_geom", Size = Vector3.new(155.16, 76.728, 180), CFrame = CFrame.new(-0.014648, 0.099522, 0.48734, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
+			{ Name = "body_geom", Key = "horizon_island_peaks__body_geom", Size = Vector3.new(164.33, 76.86, 179.5), CFrame = CFrame.new(-0.014648, 0.099522, 0.48734, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
 		},
 	},
 	["horizon_islet"] = {
-		BoundingBox = Vector3.new(52.95, 30, 52.88),
+		BoundingBox = Vector3.new(42.42, 30.06, 42.5),
 		Parts = {
-			{ Name = "body_geom", Key = "horizon_islet__body_geom", Size = Vector3.new(42.666, 30, 42.564), CFrame = CFrame.new(0.020676, -0.033088, 0.063911, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
+			{ Name = "body_geom", Key = "horizon_islet__body_geom", Size = Vector3.new(42.42, 30.06, 42.5), CFrame = CFrame.new(0.020676, -0.033088, 0.063911, 0.95932, 0, -0.28233, 0, 1, 0, 0.28233, 0, 0.95932) },
 		},
 	},
 	["kelp_stalk"] = {
