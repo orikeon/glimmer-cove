@@ -54,3 +54,4 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - Extends GDD 3.7 (Chime charms nodes so they do not flee). Task T84.
 - 2026-11-15  Terraces: mesa tops without coral are spawn surfaces (SpawnSurface tag); bubbles keep >= MinRise (10) studs of rise below TopY (T86).
 - 2026-11-15  Gentle Coral spawn: most bubbles appear 9-26 studs around players in the zone, max 4 per player, random spawn otherwise (T87).
+- 2026-11-15  Zone Respawn applies only after a catch; an unclaimed Bubble pop waits Bubble.ExpireRespawn (1 s) before the area may spawn again (T88).

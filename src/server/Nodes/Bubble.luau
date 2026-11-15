@@ -18,6 +18,7 @@ type Node = {
 	Area: any,
 	Zone: any,
 	Consume: () -> (),
+	Expire: () -> (),
 	[string]: any,
 }
 
@@ -49,7 +50,7 @@ function Bubble.step(node: Node, dt: number)
 	local position = part.Position + Vector3.new(0, B.RiseSpeed * dt, 0)
 	part.Position = position
 	if position.Y >= B.TopY then
-		node.Consume()
+		node.Expire()
 		return
 	end
 

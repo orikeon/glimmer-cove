@@ -833,6 +833,9 @@ local Config = {
 	-- MinRise (T86): studs a bubble must have between its spawn height (rest + StartLift) and TopY; candidates
 	-- above TopY - MinRise (e.g. level-4 Terraces mesa tops) are rejected.
 	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1, MinRise = 10,
+		-- Seconds after an unclaimed pop at TopY (node.Expire) before the area may spawn again (T88).
+		-- Catches (node.Consume) still wait the zone Respawn.
+		ExpireRespawn = 1,
 		-- Gentle spawn (T87, Bubble-kind areas only): most new bubbles appear around players inside the area rect.
 		NearPlayer = {
 			Enabled = true, -- false = every Bubble spawn uses SpawnService.randomPoint as before T87

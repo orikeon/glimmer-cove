@@ -30,7 +30,8 @@ export type Node = {
 	SpawnedAt: number,
 	State: string,
 	Alive: boolean,
-	Consume: () -> (),
+	Consume: () -> (), -- caught: area waits zone.Respawn before its next spawn
+	Expire: () -> (), -- left unclaimed (Bubble pop at TopY, T88): area waits only Config.Bubble.ExpireRespawn
 }
 
 export type Behaviour = {
@@ -748,6 +749,15 @@ local function spawnNode(state: AreaState)
 			end
 			removeNode(node)
 			state.NextSpawnAt = os.clock() + zone.Respawn
+		end,
+		Expire = function()
+			if not node.Alive then
+				return
+			end
+			removeNode(node)
+			-- An unclaimed pop must not delay the area by the full zone Respawn (T88), but it never shortens a
+			-- longer wait already set by a catch.
+			state.NextSpawnAt = math.max(state.NextSpawnAt, os.clock() + Config.Bubble.ExpireRespawn)
 		end,
 	}
 
