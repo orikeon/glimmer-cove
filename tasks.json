@@ -1789,7 +1789,7 @@
         "Bubble.luau, TopY, RiseSpeed, PopRadius, MinSpacing, Zones.luau Nodes and Respawn are unchanged; files keep --!strict.",
         "Human checks in Studio (must not block review): in Coral Terraces and Sunset Reef bubbles appear on mesa tops across the whole zone, not only on the edge strips; none sits on a mesa edge, inside a coral cluster or on a level-4 mesa; Kelp / Shell zones spawn as before."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T87",
