@@ -1767,7 +1767,7 @@
         "DECISIONS.md 'Kelp Glims need Chime' entry gets the T85 line.",
         "Human checks in Studio (must not block review): with Chime active a kelp Glim is caught after a normal full hold, in both Kelp Shallows and Mangrove Maze, with Quick Hands 0 and 10; without Chime it still flees before the hold completes; no '[Lure] ignored hold' warning during normal play."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
