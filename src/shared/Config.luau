@@ -746,6 +746,25 @@ local Config = {
 	-- EffectWait: seconds the client waits for the replicated Lighting.Bloom / Lighting.Grade effects.
 	Water = { Size = Vector3.new(2048, 60, 2048), Color = hex("#3EC6D8"), NightColor = hex("#2B5C9E"), Transparency = 0.45,
 		UpdateInterval = 0.05, BlendSpeed = 4, EffectWait = 10 },
+	-- Deep water float (T89, shared/SwimUtil + client/Controllers/SwimController; T90 server speed). The sea stays the
+	-- client-local Part: no Terrain water, no Humanoid Swimming state. Depth = tide level minus the ground Y under the root.
+	Swim = {
+		Enabled = true, -- false = never float (players walk on the seabed as before T89)
+		EnterDepth = 8.5, -- water depth (studs) above which floating starts; > 6.5 so Shell / Glass Flats (Y -2) never float
+		ExitDepth = 7.5, -- water depth (studs) below which floating stops (hysteresis with EnterDepth); also > 6.5
+		FloatDepth = 1.6, -- studs the HumanoidRootPart rests below the water surface (head stays above water)
+		RayLength = 40, -- studs of the downward ray from the root that finds the ground (no hit = deep)
+		Gain = 6, -- vertical controller: vy = clamp((targetY - rootY) * Gain, -MaxRise, MaxRise)
+		MaxRise = 14, -- studs/s cap of the controller's vertical velocity (up and down)
+		MaxForce = 60000, -- LinearVelocity MaxForce (Line mode along world Y): limited so falling in stops softly instead of instantly
+		SurfaceBand = 0.6, -- studs: above targetY + SurfaceBand the controller is off (gravity, jumps and Updraft work)
+		JumpVelocity = 34, -- studs/s upward velocity of a jump out of the water
+		JumpGrace = 0.5, -- seconds the controller stays off after a water jump (lets players climb onto a ledge)
+		SpeedMult = 0.6, -- walk speed multiplier while floating (applied by the server in T90)
+		CheckInterval = 0.1, -- seconds between depth checks (Heartbeat accumulator)
+		IdleSpeed = 1, -- horizontal studs/s below which the swim idle animation plays instead of the swim stroke
+		Debug = false, -- Studio-only print on every float start / stop with depth, level and position
+	},
 
 	Weekdays = Schedule.Weekdays,
 	Seasons = Schedule.Seasons,

@@ -6,6 +6,7 @@ local ORDER: { string } = {
 	"State",
 	"Toasts",
 	"TideController",
+	"SwimController",
 	"Hud",
 	"NodeVisuals",
 	"KelpDetail",

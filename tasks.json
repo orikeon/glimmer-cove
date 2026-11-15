@@ -1850,7 +1850,7 @@
         "All connections and instances are cleaned up on death, respawn and character removal; files keep --!strict; task.* only.",
         "Human checks in Studio (must not block review): at high tide walking off the Shell Flats ramp onto the seabed makes the player float with the head above water, swim animation playing; WASD, gamepad stick and touch joystick move the player; jump at the edge of a zone plate climbs out; wading on zone plates, Shell Flats and Glass Flats is unchanged; at low tide the seabed is walkable as before; when the tide falls a floating player settles onto the ground and walks normally."
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T90",
