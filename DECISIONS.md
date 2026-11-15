@@ -60,3 +60,4 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - 2026-11-15  Distant islands are client-only decor in Workspace.Horizon, built from Parts/meshes, outside the walls, Detail only at graphics >= 4 (T92).
 - 2026-11-15  Sailboat and gulls are client decor in Workspace.Horizon: boat position synced by WorldClock (Detail tier, graphics >= 4), gulls only at graphics >= 7 and hidden at night (T93).
 - 2026-11-15  Terrain Clouds layer added for the horizon (Cover 0.45, Density 0.4, white), created once by LightingService from Config.Lighting.Clouds (T94).
+- 2026-11-15  Horizon islands are meshes (MeshFactory, Far pieces untextured haze colour) that follow the tide level: every static piece's bottom sits Config.Horizon.Sink below WorldClock.tide().Level, so no geometry is ever under the waterline; Ball domes, Discs, wet rings and Cylinder plinths removed (T95).

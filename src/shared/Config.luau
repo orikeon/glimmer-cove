@@ -769,9 +769,12 @@ local Config = {
 		DetailQuality = 4, -- graphics level (1..10) from which the Detail folder is shown
 		ClearMargin = 80, -- studs every footprint stays outside the SeaFloor rect expanded by WallThickness
 		SeaMargin = 40, -- studs every footprint stays inside the client Sea edge (Water.Size / 2)
-		-- T95 counts with meshes: Base 10 (8 island meshes + lighthouse + lamp) + Detail 27 (8 stacks, 7 palms x 2,
-		-- 5 windows) + Ship 7 + Gulls 22 = 66 at full graphics; zero mesh ids: Base 28 + Detail 35 + 29 = 92.
-		MaxParts = 110, -- warn when Base + Detail + Ship + Gulls exceed this many BaseParts
+		-- T95 part counts (mesh layout). With meshes: Base 10 (8 island MeshParts + lighthouse + lamp), Detail 27
+		-- (8 beach_rock stacks + 7 palms x 2 MeshParts + 5 windows), Ship 7, Gulls 22 -> full graphics 66 (Base only 10,
+		-- Base + Detail + Ship 44). Zero mesh ids: Base 28 (8 islands x (Block + 2 ridge Wedges) = 24, lighthouse 3
+		-- Cylinders, lamp Ball), Detail 42 (8 stacks x 2 Wedges = 16, 7 palms x (trunk Cylinder + 2 crown Wedges) = 21,
+		-- 5 windows), Ship 7, Gulls 22 -> full graphics 99 (Base only 28, Base + Detail + Ship 77).
+		MaxParts = 110, -- T95: budget for the mesh horizon (66 full / 99 zero ids); warn when the built total exceeds it
 		LifeInterval = 0.1, -- T93: seconds between boat / gull moves (one throttled Heartbeat accumulator)
 		ShipName = "Ship", -- T93: boat Model under Workspace.Horizon (Detail tier)
 		GullFolder = "Gulls", -- T93: gull folder under Workspace.Horizon (Gulls.MinQuality, day only)
@@ -792,10 +795,11 @@ local Config = {
 		Palm = {
 			Size = Vector3.new(16, 20, 16), -- target box for MeshFactory.build("palm_tree")
 			FootSink = 0.5, -- T95: studs the palm foot sits below the snapped island surface (no floating on slopes)
-			TrunkHeight = 16, -- primitive fallback: trunk Cylinder length (crown centre sits on its top)
+			TrunkHeight = 16, -- primitive fallback: trunk Cylinder length (crown sits on its top)
 			TrunkDiameter = 2.5, -- primitive fallback: trunk Cylinder diameter
 			TrunkColor = hex("#B9814F"), -- wood (GDD 10)
-			CrownSize = 10, -- primitive fallback: crown Ball diameter
+			CrownSize = 10, -- primitive fallback: crown two-Wedge ridge width / depth (no Ball)
+			CrownHeight = 4, -- primitive fallback: crown two-Wedge ridge height
 			CrownColor = hex("#3FA66B"), -- kelp light green (GDD 10)
 		},
 		Window = {

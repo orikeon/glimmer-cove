@@ -398,10 +398,11 @@ local function palm(name: string, x: number, footY: number, z: number, parent: I
 	trunk.Size = Vector3.new(P.TrunkHeight, P.TrunkDiameter, P.TrunkDiameter)
 	trunk.CFrame = CFrame.new(x, foot + P.TrunkHeight / 2, z) * UPRIGHT
 	finish(trunk, P.TrunkColor, parent)
-	local crown = newPart(name .. "_Crown", Enum.PartType.Ball)
-	crown.Size = Vector3.one * P.CrownSize
-	crown.CFrame = CFrame.new(x, foot + P.TrunkHeight, z)
-	finish(crown, P.CrownColor, parent)
+	-- Crown: the same two-Wedge ridge as the island fallback (no Ball), sitting on the trunk top.
+	local crownSize = Vector3.new(P.CrownSize, P.CrownHeight, P.CrownSize)
+	local crown = ridgeModel(name .. "_Crown", crownSize, false, P.CrownColor, P.CrownColor)
+	crown:PivotTo(CFrame.new(x, foot + P.TrunkHeight + P.CrownHeight / 2, z))
+	crown.Parent = parent
 end
 
 local function applyWindow(part: BasePart)
@@ -453,6 +454,8 @@ local function tower(name: string, rec: Built, parent: Instance)
 		end
 		topY = footY + T.Height
 	end
+	-- NOTE: the lamp stays a small Neon Ball by spec (T95 item 3: "Lamp Neon Ball on the tower top"); it is a light,
+	-- not island / ridge geometry, and it sits on the tower top far above the waterline.
 	local ball = newPart(name .. "_Lamp", Enum.PartType.Ball)
 	ball.Size = Vector3.one * H.Lamp.Size
 	ball.CFrame = CFrame.new(x, topY + H.Lamp.Size / 2, z)
