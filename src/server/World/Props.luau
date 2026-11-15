@@ -3,6 +3,7 @@
 -- primitive fallback from assets.json. All functions may yield: call them from task.spawn.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -44,32 +45,47 @@ local function newModel(name: string, position: Vector3): Model
 end
 
 -- Tries the mesh; on success the model's bottom rests on `position`. Not parented yet. Also returns the built
--- height (0 when the mesh is missing).
-local function tryMesh(mesh: string, size: Vector3, scale: number, collide: boolean, position: Vector3): (Model?, number)
+-- height (0 when the mesh is missing) and the fitted scale k = built height / native bounding-box height (T101;
+-- 1 when the mesh or its bounding box is missing).
+local function tryMesh(mesh: string, size: Vector3, scale: number, collide: boolean, position: Vector3): (Model?, number, number)
 	local model, builtSize = MeshFactory.build(mesh, size * scale, { Anchored = true, CanCollide = collide })
 	if not model then
-		return nil, 0
+		return nil, 0, 1
 	end
 	local height = if builtSize then builtSize.Y else size.Y * scale
 	model:PivotTo(CFrame.new(position + Vector3.new(0, height / 2, 0)))
 	Perf.decor(model, collide)
-	return model, height
+	local box = MeshFactory.boundingBox(mesh)
+	local k = if box and box.Y > 0 then height / box.Y else 1
+	return model, height, k
 end
 
 local COLLIDER_NAME = "Collider"
 
--- One invisible vertical cylinder (T100) from ColliderSink below `position` up to `height` above it. Added after
--- Perf.decor and never passed through it (that would reset CanCollide). Round, so players slide around the post.
-local function addCollider(model: Model, position: Vector3, height: number, scale: number)
-	local t = TUNE.Lantern
-	local sink = t.ColliderSink * scale
-	local d = t.ColliderDiameter * scale
+export type ColliderSpec = { Offset: Vector2, Diameter: number, Height: number, Sink: number }
+
+-- Collider base for `model`: its pivot with only position + yaw (no pitch / roll), lowered to the ground Y.
+local function colliderBase(model: Model, groundY: number): CFrame
+	local upright = MeshFactory.upright(model:GetPivot())
+	local p = upright.Position
+	return upright.Rotation + Vector3.new(p.X, groundY, p.Z)
+end
+
+-- One invisible vertical cylinder (T100, T101). `spec` Offset / Diameter / Height are in native mesh units (studs =
+-- value * k), Offset relative to the model's bounding-box centre (MeshFactory pivots there, not on the post);
+-- Sink is studs below `base` (not scaled). Added after Perf.decor and never passed through it (that would reset
+-- CanCollide). Round, so players slide around the post / trunk.
+local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: number)
+	local sink = spec.Sink
+	local height = spec.Height * k
+	local d = spec.Diameter * k
+	local centre = base * CFrame.new(spec.Offset.X * k, (height - sink) / 2, spec.Offset.Y * k)
 	local part = Instance.new("Part")
 	part.Name = COLLIDER_NAME
 	part.Shape = Enum.PartType.Cylinder
 	part.Size = Vector3.new(height + sink, d, d)
 	-- Cylinder axis is X: rotate it to Y.
-	part.CFrame = CFrame.new(position + Vector3.new(0, (height - sink) / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	part.CFrame = centre * CFrame.Angles(0, 0, math.pi / 2)
 	part.Anchored = true
 	part.CanCollide = true
 	part.CanTouch = false
@@ -79,7 +95,22 @@ local function addCollider(model: Model, position: Vector3, height: number, scal
 	part.CastShadow = false
 	part.Massless = true
 	part.Material = Enum.Material.SmoothPlastic
+	-- Placement check by eye (T101): only in Studio, and only when Config.World.Props.DebugColliders is on.
+	if TUNE.DebugColliders and RunService:IsStudio() then
+		part.Transparency = TUNE.DebugTransparency
+		part.Color = TUNE.DebugColor
+	end
 	part.Parent = model
+end
+
+-- Fallback (primitive) collider spec in studs (use with k = 1): centred on the primitive, PrimitivePad wider.
+local function primitiveSpec(diameter: number, height: number, sink: number): ColliderSpec
+	return {
+		Offset = Vector2.zero,
+		Diameter = diameter + TUNE.PrimitivePad,
+		Height = height,
+		Sink = sink,
+	}
 end
 
 local function finish(model: Model, parent: Instance): Model
@@ -102,21 +133,28 @@ end
 
 function Props.palm(position: Vector3, scale: number, parent: Instance): Model
 	local s, t = SPEC.Palm, TUNE.Palm
-	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	-- Leaves and trunk visuals never collide (s.Collide false); one invisible trunk collider does (T101). It stops
+	-- under the crown on purpose, so players walk freely under the leaves.
+	local meshModel, _, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	if meshModel then
+		addCollider(meshModel, colliderBase(meshModel, position.Y), t.Collider, k)
 		return finish(meshModel, parent)
 	end
+	-- Fallback: the same Palm.Collider spec with k = scale (native units = studs at scale 1). The primitive trunk
+	-- and crown are centred on the collider offset (not on `position`), so the 1.9 wide collider fully covers the
+	-- 1.6 wide trunk, like the mesh trunk which also stands at that offset from the box centre.
 	local model = newModel("Palm", position)
 	local trunkHeight = t.TrunkHeight * scale
+	local trunkBase = position + Vector3.new(t.Collider.Offset.X * scale, 0, t.Collider.Offset.Y * scale)
 	Geometry.cylinder(
-		position + Vector3.new(0, trunkHeight / 2, 0),
+		trunkBase + Vector3.new(0, trunkHeight / 2, 0),
 		trunkHeight,
 		t.TrunkDiameter * scale,
 		Geometry.style("Wood", WOOD),
 		model,
 		s.Collide
 	)
-	local top = position + Vector3.new(0, trunkHeight, 0)
+	local top = trunkBase + Vector3.new(0, trunkHeight, 0)
 	local leafStyle = Geometry.style("SmoothPlastic", s.LeafColor)
 	for i = 0, t.LeafCount - 1 do
 		local yaw = CFrame.Angles(0, i * math.rad(90), 0)
@@ -125,6 +163,8 @@ function Props.palm(position: Vector3, scale: number, parent: Instance): Model
 		local rotation = yaw * CFrame.Angles(0, 0, math.rad(-t.LeafDroop))
 		Geometry.ball(top + offset, t.Leaf * scale, leafStyle, model, s.Collide, rotation)
 	end
+	-- Height 5 * scale stops well below the leaf balls at the trunk top, so walking under the crown stays free.
+	addCollider(model, colliderBase(model, position.Y), t.Collider, scale)
 	return finish(model, parent)
 end
 
@@ -146,11 +186,14 @@ end
 
 function Props.lanternPost(position: Vector3, scale: number, parent: Instance): Model
 	local s, t = SPEC.Lantern, TUNE.Lantern
-	local model, builtHeight = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	local model, _, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	local spec: ColliderSpec = t.Collider
 	if not model then
 		local fallback = newModel("LanternPost", position)
 		local postHeight = t.PostHeight * scale
-		builtHeight = postHeight + t.LampDiameter * scale
+		-- Primitive post sits exactly on `position`: offset 0, up to the post top below the lamp (studs, k = 1).
+		spec = primitiveSpec(t.PostDiameter * scale, postHeight, t.Collider.Sink)
+		k = 1
 		Geometry.cylinder(
 			position + Vector3.new(0, postHeight / 2, 0),
 			postHeight,
@@ -178,10 +221,9 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 		light.Color = LAMP
 		light.Parent = top
 	end
-	-- Capped at the post top, below the lamp (T100 review): a collider up to the lamp top would leave an invisible
-	-- disc beside / above the lamp that players could stand on in mid-air. Never taller than the built model.
-	local colliderHeight = math.min((t.ColliderHeight or t.PostHeight) * scale, builtHeight)
-	addCollider(built, position, colliderHeight, scale)
+	-- On the post only, up to just below the arm / lamp (T100 review, T101): a taller collider would leave an
+	-- invisible disc beside the lamp to stand on, and one at the box centre would sit under the lamp, not the post.
+	addCollider(built, colliderBase(built, position.Y), spec, k)
 	return finish(built, parent)
 end
 

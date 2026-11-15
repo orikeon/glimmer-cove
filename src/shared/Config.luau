@@ -510,10 +510,26 @@ local Config = {
 		} :: { Vector3 },
 		Props = {
 			Rock = { Size = Vector3.new(7, 4, 6) },
+			-- Invisible cylinder colliders (T100, T101). Collider specs below: Offset (X, Z), Diameter and Height are in
+			-- NATIVE mesh units (studs = native * fitted scale k), relative to the mesh bounding-box centre, because
+			-- MeshFactory pivots a mesh model on its bounding-box centre, not on the post / trunk. Height is above
+			-- the base; Sink is studs below the base (not scaled by k) so no gap shows on uneven ground.
+			-- DebugColliders: when true AND in Studio, colliders render semi-transparent (DebugTransparency) in
+			-- DebugColor so their placement can be checked by eye. Keep false in commits.
+			DebugColliders = false,
+			DebugTransparency = 0.5,
+			DebugColor = Color3.fromRGB(255, 0, 0),
+			-- Fallback (primitive) colliders: centred on the post / trunk, PrimitivePad studs wider.
+			PrimitivePad = 0.2,
 			Palm = {
 				Size = Vector3.new(9, 14, 9),
 				TrunkHeight = 10, TrunkDiameter = 1.6, Leaf = Vector3.new(6, 1.2, 3),
 				LeafReach = 2.6, LeafDroop = 15, LeafCount = 4,
+				-- Trunk only (k = 1): base ~2.0 wide, ~1.7 mid, bends ~0.4 to +Z; leaves start ~5.9 above the base, so
+				-- 5.0 stops under the crown on purpose and players walk freely under the leaves.
+				-- The primitive fallback (zero asset IDs) uses this same spec with k = scale; its trunk + crown are
+				-- centred on Offset so Diameter 1.9 fully covers TrunkDiameter 1.6 (keep Diameter > TrunkDiameter).
+				Collider = { Offset = Vector2.new(0.02, 0.3), Diameter = 1.9, Height = 5.0, Sink = 0.5 },
 			},
 			Lantern = {
 				-- The mesh is fitted by its tightest axis: its lantern arm sticks out 2.4 studs, so a 2.4 wide target
@@ -521,14 +537,10 @@ local Config = {
 				Size = Vector3.new(8, 14, 8),
 				PostHeight = 6, PostDiameter = 0.6, LampDiameter = 1.4,
 				LightRange = 24, LightBrightness = 1,
-				-- Invisible cylinder collider (T100); the visual mesh / fallback stays non-colliding.
-				-- ColliderDiameter: studs, a bit wider than the visible post so hands do not clip into it.
-				ColliderDiameter = 1.2,
-				-- ColliderSink: studs the collider reaches below the base, so no gap shows on slightly uneven ground.
-				ColliderSink = 0.5,
-				-- ColliderHeight: studs above the base (times scale); nil = PostHeight, i.e. the post top below the lamp,
-				-- so there is no invisible disc at lamp height to stand on. Always capped at the built model height.
-				ColliderHeight = nil :: number?,
+				-- Post collider (T101), native units: the post stands at the +Z end of the asymmetric box (arm + lamp
+				-- stretch it), centre (0, +0.59), ~0.58 wide; at k 2.69 that is ~1.67 studs wide and ~6.7 tall, just
+				-- below the arm (straight post = lower 50% of the height), so there is no invisible disc to stand on.
+				Collider = { Offset = Vector2.new(0, 0.59), Diameter = 0.62, Height = 2.5, Sink = 0.5 },
 			},
 			Kelp = { Size = Vector3.new(4, 13, 4), Segment = Vector3.new(1.2, 4, 1.2), Offsets = { 0, 0.5, -0.3 } },
 			Coral = { Size = Vector3.new(8, 6, 8), Heights = { 5, 3.5, 2.5 }, Diameter = 1.6, Spacing = 2 },
@@ -1090,10 +1102,13 @@ local Config = {
 		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
 		WorldWaitTimeout = 30, RestAttribute = "RestY", SpawnTimeAttribute = "SpawnT",
-		-- PropClearance (T100): min X/Z distance (studs) from a node point to any World.Lanterns post. The 1.2-wide
-		-- lantern collider is thinner than the footprint ring, so rays can miss it: FootprintRadius 2.5 + collider
-		-- radius 0.6 + margin.
-		PropClearance = 3.5,
+		-- PropClearance (T100, T101): min X/Z distance (studs) from a node point to the configured World.Lanterns /
+		-- World.Palms position (the mesh bounding-box centre, not the post). Thin colliders can slip between the
+		-- footprint rays, so this is explicit. Formula = collider offset from the position (|Offset| * k) + collider
+		-- radius (Diameter * k / 2) + FootprintRadius + margin; UPDATE when World.Props.*.Size / Collider or
+		-- FootprintRadius change:
+		--   Lantern = 1.6 + 0.85 + 2.5 + 0.25 (k 2.69);  Palm = 0.3 + 0.95 + 2.5 + 0.45 (k 1).
+		PropClearance = { Lantern = 5.2, Palm = 4.2 },
 	},
 	-- Studio dev tools (T71). NodeAudit (server/Dev/NodeAudit): off by default; runs when NodeAudit is true or the
 	-- workspace attribute NodeAuditAttribute is set true (also mid-session). NodeAuditDelay: seconds after the world

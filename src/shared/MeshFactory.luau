@@ -172,6 +172,19 @@ function MeshFactory.has(name: string): boolean
 	return true
 end
 
+-- Position + yaw of a CFrame (no pitch / roll), for callers placing extras relative to a model pivot (T101).
+MeshFactory.upright = uprightBase
+
+-- Native (unscaled) bounding box of a mesh from Meshes.luau, or nil when the mesh is unknown (T101). build()
+-- returns BoundingBox * fitted scale, so callers can recover the scale as builtSize.Y / boundingBox.Y.
+function MeshFactory.boundingBox(name: string): Vector3?
+	local info = defs[name]
+	if type(info) ~= "table" or typeof(info.BoundingBox) ~= "Vector3" then
+		return nil
+	end
+	return info.BoundingBox
+end
+
 function MeshFactory.buildPart(name: string, target: Vector3, opts: Opts?): MeshPart?
 	if not MeshFactory.has(name) then
 		return nil
