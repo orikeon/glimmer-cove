@@ -2039,6 +2039,24 @@
         "Human check in Studio (must not block review): by day and at night the islands, rocks and far lighthouse look matte, with no shine or sky reflection; textures are still visible; night windows and the lamp still glow."
       ],
       "status": "done"
+    },
+    {
+      "id": "T99",
+      "title": "Horizon: replace Fabric with Plastic (Fabric smears the mesh textures)",
+      "description": "User feedback 2026-11-15 (screenshot after T98): the island textures look smeared, with bands and blotches. The meshes were already the same before T98; the only change in T98 (a2da68c) was finish() switching every horizon part from SmoothPlastic to Config.Horizon.Material = Enum.Material.Fabric. In Roblox the part material still applies its own colour variation and normal map on a MeshPart that has a TextureID, so Fabric's large weave / blotch pattern is laid over the mesh texture. That is the smear.\n\nFix (Config + one comment in Horizon.luau, no other logic change):\n1) Config.Horizon.Material = Enum.Material.Plastic. Comment: Plastic is rougher than SmoothPlastic (less highlight and sky reflection) and its surface detail is a very fine, nearly uniform noise that does not distort mesh textures; Fabric was dropped because its pattern overlays the textures (T99). If Plastic still shows a pattern in playtests, set it back to SmoothPlastic (clean textures, slight gloss). Never use Fabric, Sand, Concrete, Slate, Grass or any other patterned material on textured horizon meshes.\n2) Keep Reflectance = 0 and the Neon-while-lit rule from T98 unchanged.\n3) Update the T98 comment in Horizon.luau finish() and the DECISIONS / GDD 8 wording: horizon material is Plastic (T99), Fabric removed because it smeared textures.\nLighting stays untouched.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/client/Controllers/Horizon.luau",
+        "GDD.md",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Config.Horizon.Material = Enum.Material.Plastic with the comment from the task; Fabric appears nowhere in Horizon code or Config.",
+        "Reflectance 0 and the Neon-only-while-lit behaviour are unchanged; no other logic changes; Lighting untouched.",
+        "GDD 8 and DECISIONS.md say Plastic (T99) and why Fabric was dropped.",
+        "Human check in Studio (must not block review): island textures look as clean as before T98 and are less shiny than with SmoothPlastic; if a pattern still shows, switch Config.Horizon.Material to SmoothPlastic."
+      ],
+      "status": "pending"
     }
   ]
 }

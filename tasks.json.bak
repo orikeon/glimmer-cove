@@ -2020,6 +2020,25 @@
         "Human check in Studio (must not block review): west and north islands now show the same textures as the near ones, only softened by the haze."
       ],
       "status": "done"
+    },
+    {
+      "id": "T98",
+      "title": "Horizon: matte surfaces, no gloss on island, rock and lighthouse meshes",
+      "description": "User feedback 2026-11-15 (night screenshot): the horizon islands, the sea stack rocks and the far lighthouse look glossy, with a plastic shine.\n\nCause: Horizon.luau finish() sets every part to Enum.Material.SmoothPlastic. In Roblox, SmoothPlastic has a fairly strong specular highlight and also picks up the sky / moon environment reflection (Lighting.EnvironmentSpecularScale 0.4). A TextureID does not change that: the material decides the gloss. Reflectance is already 0 (the default) but is not set explicitly.\n\nRead src/client/Controllers/Horizon.luau (finish, applyWindow, setLamp, boat lantern, gull wings), Config.Horizon, Config.Lighting.\n\n1) New Config.Horizon.Material = Enum.Material.Fabric, with the comment: the least specular built-in material; its weave pattern is invisible at 400-950 studs. finish() uses H.Material instead of SmoothPlastic and sets part.Reflectance = 0 explicitly. This applies to every non-light horizon part: island meshes, the zero-id Block / Wedge fallbacks, sea stacks (beach_rock), palms, the lighthouse tower (mesh or Cylinders), windows by day, the lamp between blinks, and the boat and gull parts.\n2) Lights keep Neon only while lit: the night windows, the lamp blink and the boat lantern. When they switch off they go back to H.Material, not SmoothPlastic: replace the three `else Enum.Material.SmoothPlastic` branches with H.Material.\n3) Never use Metal, Glass, ForceField, Foil, Ice or SmoothPlastic on horizon parts. No SurfaceAppearance: scripts cannot set its maps at runtime.\n4) Do NOT change Lighting (EnvironmentSpecularScale, Brightness, Technology): it affects the whole scene. Only the horizon material changes.\n5) DECISIONS.md (2026-11-15): horizon parts use the matte Config.Horizon.Material (Fabric), Reflectance 0, Neon only for lit lights (T98). GDD 8 Horizon row: SmoothPlastic -> matte Fabric.",
+      "files": [
+        "src/client/Controllers/Horizon.luau",
+        "src/shared/Config.luau",
+        "GDD.md",
+        "DECISIONS.md"
+      ],
+      "acceptance": [
+        "Config.Horizon.Material = Enum.Material.Fabric with a comment; finish() applies it and sets Reflectance = 0.",
+        "No SmoothPlastic, Metal, Glass, ForceField, Foil or Ice remains in Horizon.luau; lights switch between Neon (lit) and H.Material (off).",
+        "Lighting values and every non-horizon file are unchanged apart from Config, GDD and DECISIONS.",
+        "Files --!strict; no literals outside Config.",
+        "Human check in Studio (must not block review): by day and at night the islands, rocks and far lighthouse look matte, with no shine or sky reflection; textures are still visible; night windows and the lamp still glow."
+      ],
+      "status": "done"
     }
   ]
 }
