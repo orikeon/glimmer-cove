@@ -237,9 +237,13 @@ function CoveService.deliver(player: Player)
 end
 
 -- Stores key in slot (gaps before it become ""), with accrual before and after the rate change.
-local function place(player: Player, profile: Profile, slot: number, key: string)
+-- vacate: a slot emptied in the same change (the key moves from there), so both slots update in one sync.
+local function place(player: Player, profile: Profile, slot: number, key: string, vacate: number?)
 	CoveService.accrue(player)
 	local residents = residentsOf(profile)
+	if vacate ~= nil and vacate ~= slot then
+		residents[vacate] = EMPTY
+	end
 	for i = 1, slot - 1 do
 		if type(residents[i]) ~= "string" then
 			residents[i] = EMPTY
@@ -270,6 +274,7 @@ local function onSetResident(player: Player, slot: any, key: any)
 		return
 	end
 	local residents = residentsOf(profile)
+	local from: number? = nil
 	if key ~= EMPTY then
 		if not GlimInfo.valid(key) then
 			return
@@ -278,16 +283,18 @@ local function onSetResident(player: Player, slot: any, key: any)
 		if num(glims[key], 0) < 1 then
 			return
 		end
+		-- A key that sits in another slot moves here: that slot is emptied in the same change.
 		for other = 1, slots do
 			if other ~= slot and residentAt(residents, other) == key then
-				return
+				from = other
+				break
 			end
 		end
 	end
 	if residentAt(residents, slot) == key then
 		return
 	end
-	place(player, profile, slot, key)
+	place(player, profile, slot, key, from)
 end
 
 local function onDiscover(player: Player, ctx: { [string]: any }?)

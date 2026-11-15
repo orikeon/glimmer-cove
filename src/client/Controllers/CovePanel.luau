@@ -14,6 +14,9 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local ItemIcon = require(Lib:WaitForChild("ItemIcon"))
+local SlotGrid = require(Lib:WaitForChild("SlotGrid"))
+local Inventory = require(Lib:WaitForChild("Inventory"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -118,12 +121,24 @@ local function buildRow(list: ScrollingFrame, index: number, data: { [string]: a
 	local buyArea = buyWidth + P.RowInset * 2
 	local rightArea = buyArea + P.UpgradeLevelWidth
 
+	-- Icon tile on the left: a square of the row height minus the inset on both sides.
+	local iconSide = math.max(0, height - P.RowInset * 2)
+	local icon = Instance.new("Frame")
+	icon.Name = "Icon"
+	icon.BackgroundTransparency = 1
+	icon.BorderSizePixel = 0
+	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
+	icon.Size = UDim2.fromOffset(iconSide, iconSide)
+	icon.Parent = frame
+	ItemIcon.glyph(icon, ItemIcon.upgradeSpec(data.Id))
+	local infoLeft = P.RowInset + iconSide + P.RowTextPad
+
 	local info = Instance.new("Frame")
 	info.Name = "Info"
 	info.BackgroundTransparency = 1
 	info.BorderSizePixel = 0
-	info.Position = UDim2.fromOffset(P.RowTextPad, 0)
-	info.Size = UDim2.new(1, -(P.RowTextPad + rightArea), 1, 0)
+	info.Position = UDim2.fromOffset(infoLeft, 0)
+	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
 	info.ClipsDescendants = true
 	info.Parent = frame
 
@@ -175,17 +190,24 @@ local function buildRow(list: ScrollingFrame, index: number, data: { [string]: a
 end
 
 -- Pool tab (GDD 3.6) ----------------------------------------------------------------------------
+-- Header (rate / clam / hint) over a SlotGrid of MAX_POOL_SLOTS resident slots, updated in place. Pressing an
+-- unlocked slot opens the glim Inventory for that slot (T107); every action fires SetResident and closes it.
 
 type PendingPlace = { slot: number, key: string }
+type GlimEntry = { key: string, count: number, rate: number }
 
-local poolContent: Frame? = nil
+local KIND_GOOD = "good"
+local KIND_BAD = "bad"
+local GHOST_ICON = Config.Icons.EmptyPlus.Key -- IconKey of the ghost EmptyPlus icon (empty and locked slots); glim keys never equal it
+local SORT_RATE = "rate"
+
 local poolRateLabel: TextLabel? = nil
 local poolClamLabel: TextLabel? = nil
-local pickerSlot: number? = nil
+local poolGrid: SlotGrid.Grid? = nil
+local poolInv: Inventory.Handle? = nil
+local invSlot: number? = nil
 local pendingPlace: PendingPlace? = nil
-local rebuildQueued = false
-local lastView: string? = nil
-local lastCanvas = Vector2.zero
+local refreshQueued = false
 
 local function stateTable(key: string): { [any]: any }
 	local v = State.get(key)
@@ -236,8 +258,12 @@ local function traitLine(key: string): string
 	return if trait then trait.Line else EMPTY
 end
 
+local function rateNumber(rate: number): string
+	return string.format(`%.{P.PoolRateDecimals}f`, rate)
+end
+
 local function rateText(key: string, count: number): string
-	return string.format(`%.{P.PoolRateDecimals}f/min`, GlimInfo.poolRate(key, count))
+	return string.format(P.PoolRateBadgeText, rateNumber(GlimInfo.poolRate(key, count)))
 end
 
 local function updatePoolHeader()
@@ -250,81 +276,40 @@ local function updatePoolHeader()
 	end
 end
 
--- Right-aligned columns: [stats][inset][button][inset]; the name/trait column fills the rest.
-local function rightArea(): number
-	return P.PoolStatsWidth + P.RowInset * 2 + math.max(P.PoolButtonWidth, P.ButtonMin.X)
+local function drawGhost(holder: Frame)
+	ItemIcon.glyph(holder, Config.Icons.EmptyPlus, { Ghost = true })
 end
 
-local function glimInfoColumn(frame: Frame, key: string)
-	local info = Instance.new("Frame")
-	info.Name = "Info"
-	info.BackgroundTransparency = 1
-	info.BorderSizePixel = 0
-	info.Position = UDim2.fromOffset(P.RowTextPad, 0)
-	info.Size = UDim2.new(1, -(P.RowTextPad + rightArea()), 1, 0)
-	info.ClipsDescendants = true
-	info.Parent = frame
+-- Inventory sort modes: one comparator per mode, so more modes can be added later (T107: pool rate only).
+local SORTS: { [string]: (a: GlimEntry, b: GlimEntry) -> boolean } = {
+	[SORT_RATE] = function(a: GlimEntry, b: GlimEntry): boolean
+		if a.rate ~= b.rate then
+			return a.rate > b.rate
+		end
+		return a.key < b.key
+	end,
+}
 
-	Ui.label({
-		Name = "Name",
-		Text = GlimInfo.displayName(key),
-		TextColor3 = rarityColor(key),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
-		Parent = info,
-	})
-	Ui.label({
-		Name = "Trait",
-		Text = traitLine(key),
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
-		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
-		Parent = info,
-	})
-end
-
--- Stats column left of the button. One line fills the height, two lines split it.
-local function statsColumn(frame: Frame, lines: { string })
-	local buttonArea = math.max(P.PoolButtonWidth, P.ButtonMin.X) + P.RowInset * 2
-	local column = Instance.new("Frame")
-	column.Name = "Stats"
-	column.BackgroundTransparency = 1
-	column.BorderSizePixel = 0
-	column.AnchorPoint = Vector2.new(1, 0)
-	column.Position = UDim2.new(1, -buttonArea, 0, 0)
-	column.Size = UDim2.new(0, P.PoolStatsWidth, 1, 0)
-	column.Parent = frame
-	local share = 1 / math.max(#lines, 1)
-	for i, text in lines do
-		Ui.label({
-			Name = `Line{i}`,
-			Text = text,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.fromScale(0, share * (i - 1)),
-			Size = UDim2.fromScale(1, share),
-			Parent = column,
-		})
+-- Every owned, valid glim key, sorted by `mode`.
+local function ownedGlims(mode: string): { GlimEntry }
+	local entries: { GlimEntry } = {}
+	for key, raw in stateTable("glims") do
+		if type(key) == "string" and key ~= EMPTY then
+			local count = num(raw)
+			if count >= 1 and GlimInfo.valid(key) then
+				table.insert(entries, { key = key, count = count, rate = GlimInfo.poolRate(key, count) })
+			end
+		end
 	end
+	table.sort(entries, SORTS[mode] or SORTS[SORT_RATE])
+	return entries
 end
 
-local function rowButton(frame: Frame, text: string, height: number): TextButton
-	local button = Panel.button(frame, text, Vector2.new(P.PoolButtonWidth, height - P.RowInset * 2))
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
-	return button
-end
-
-local rebuildPool: () -> ()
-
-local function openPicker(slot: number)
-	pickerSlot = slot
-	rebuildPool()
-end
-
-local function closePicker()
-	pickerSlot = nil
-	rebuildPool()
+local function closeInventory()
+	local inv = poolInv
+	if inv then
+		inv.close()
+	end
 end
 
 local function placeResident(slot: number, key: string)
@@ -332,187 +317,195 @@ local function placeResident(slot: number, key: string)
 		pendingPlace = { slot = slot, key = key }
 		Remotes.event("SetResident"):FireServer(slot, key)
 	end
-	closePicker()
+	closeInventory()
 end
 
-local function buildSlotList(content: Frame, slots: number): ScrollingFrame
-	local list = Panel.list(content)
-	local residents = stateTable("residents")
-	local glims = stateTable("glims")
-	local height = Panel.rowHeight()
-	for slot = 1, slots do
-		local frame = Panel.row(list, height)
-		frame.Name = `Slot{slot}`
-		frame.LayoutOrder = slot
-		local key = residentAt(residents, slot)
-		local button: TextButton
-		if key ~= EMPTY then
-			local count = countOf(glims, key)
-			glimInfoColumn(frame, key)
-			statsColumn(frame, {
-				rateText(key, count),
-				`Bond {GlimInfo.stars(count)}/{#Config.Glims.Bond.Thresholds}`,
-			})
-			button = rowButton(frame, "Change", height)
-		else
-			Ui.label({
-				Name = "Empty",
-				Text = "Empty slot",
-				TextColor3 = P.SubText,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Position = UDim2.fromOffset(P.RowTextPad, 0),
-				Size = UDim2.new(1, -(P.RowTextPad + rightArea()), 1, 0),
-				Parent = frame,
-			})
-			button = rowButton(frame, "Choose", height)
+-- Side-panel lines: rarity, variant (when not the default), caught count, bond, pearls/min, trait.
+local function glimLines(entry: GlimEntry): { Inventory.Line }
+	local key = entry.key
+	local speciesId, variantId = GlimInfo.split(key)
+	local species = GlimInfo.species(speciesId)
+	local lines: { Inventory.Line } = {}
+	if species then
+		table.insert(lines, { Text = species.Rarity, Color = rarityColor(key) })
+		-- displayName only differs from the species name for a named, non-default variant.
+		local variant = GlimInfo.variant(variantId)
+		if variant and GlimInfo.displayName(key) ~= species.Name then
+			table.insert(lines, { Text = variant.Name, Color = Ui.colors.Text })
 		end
-		button.Name = "Pick"
-		button.Activated:Connect(function()
-			openPicker(slot)
-		end)
 	end
-	if slots < MAX_POOL_SLOTS then
-		local more = Ui.label({
-			Name = "MoreSlots",
-			Text = `More slots: {poolUpgradeName} upgrade`,
-			TextColor3 = P.Disabled,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Size = UDim2.new(1, 0, 0, height),
-			LayoutOrder = slots + 1,
-			Parent = list,
-		})
-		Ui.hintText(more)
-	end
-	return list
-end
-
-local function buildPicker(content: Frame, slot: number, slots: number): ScrollingFrame
-	local bar = Instance.new("Frame")
-	bar.Name = "PickerBar"
-	bar.BackgroundTransparency = 1
-	bar.BorderSizePixel = 0
-	bar.Size = UDim2.new(1, 0, 0, P.PoolPickerBarHeight)
-	bar.Parent = content
-
-	local back = Panel.button(bar, "Back", Vector2.new(P.PoolBackWidth, P.PoolPickerBarHeight))
-	back.Name = "Back"
-	back.Activated:Connect(closePicker)
-	local backWidth = math.max(P.PoolBackWidth, P.ButtonMin.X)
-	Ui.label({
-		Name = "Title",
-		Text = `Slot {slot}: choose a resident`,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(backWidth + P.RowTextPad, 0),
-		Size = UDim2.new(1, -(backWidth + P.RowTextPad), 1, 0),
-		Parent = bar,
+	table.insert(lines, { Text = string.format(P.PoolCaughtText, Format.number(entry.count)) })
+	table.insert(lines, {
+		Text = string.format(P.PoolBondText, tostring(GlimInfo.stars(entry.count)), tostring(#Config.Glims.Bond.Thresholds)),
 	})
-
-	local barHeight = math.max(P.PoolPickerBarHeight, P.ButtonMin.Y)
-	local holder = Instance.new("Frame")
-	holder.Name = "PickerList"
-	holder.BackgroundTransparency = 1
-	holder.BorderSizePixel = 0
-	holder.Position = UDim2.fromOffset(0, barHeight + P.ListPadding)
-	holder.Size = UDim2.new(1, 0, 1, -(barHeight + P.ListPadding))
-	holder.Parent = content
-	local list = Panel.list(holder)
-
-	local height = Panel.rowHeight()
-	local clear = Panel.button(list, "Leave empty", Vector2.new(P.ButtonMin.X, height))
-	clear.Name = "LeaveEmpty"
-	clear.Size = UDim2.new(1, 0, 0, height)
-	clear.BackgroundColor3 = P.Disabled
-	clear.LayoutOrder = 0
-	clear.Activated:Connect(function()
-		placeResident(slot, EMPTY)
-	end)
-
-	-- Owned keys that sit in no slot, best production first.
-	local residents = stateTable("residents")
-	local glims = stateTable("glims")
-	local placed: { [string]: boolean } = {}
-	for s = 1, slots do
-		placed[residentAt(residents, s)] = true
+	table.insert(lines, { Text = string.format(P.PoolInvRateText, rateNumber(entry.rate)) })
+	local trait = traitLine(key)
+	if trait ~= EMPTY then
+		table.insert(lines, { Text = trait, Color = P.SubText })
 	end
-	type Candidate = { key: string, count: number, rate: number }
-	local candidates: { Candidate } = {}
-	for key, raw in glims do
-		if type(key) == "string" and key ~= EMPTY and not placed[key] then
-			local count = num(raw)
-			if count >= 1 and GlimInfo.valid(key) then
-				table.insert(candidates, { key = key, count = count, rate = GlimInfo.poolRate(key, count) })
-			end
-		end
-	end
-	table.sort(candidates, function(a: Candidate, b: Candidate): boolean
-		if a.rate ~= b.rate then
-			return a.rate > b.rate
-		end
-		return a.key < b.key
-	end)
-
-	for i, c in candidates do
-		local frame = Panel.row(list, height)
-		frame.Name = c.key
-		frame.LayoutOrder = i
-		glimInfoColumn(frame, c.key)
-		statsColumn(frame, { rateText(c.key, c.count) })
-		local place = rowButton(frame, "Place", height)
-		place.Name = "Place"
-		place.BackgroundColor3 = Ui.colors.Good
-		place.TextColor3 = P.DarkText
-		place.Activated:Connect(function()
-			placeResident(slot, c.key)
-		end)
-	end
-	if #candidates == 0 then
-		local none = Ui.label({
-			Name = "None",
-			Text = "No other Glims to place yet",
-			TextColor3 = P.Disabled,
-			Size = UDim2.new(1, 0, 0, height),
-			LayoutOrder = 1,
-			Parent = list,
-		})
-		Ui.hintText(none)
-	end
-	return list
+	return lines
 end
 
--- Rebuilds the slot list or picker; old rows (and their button connections) are destroyed with them.
-rebuildPool = function()
-	local content = poolContent
-	if content == nil then
+local function inventoryItems(slot: number): { Inventory.Item }
+	local residents = stateTable("residents")
+	local slots = math.min(poolSlotCount(), MAX_POOL_SLOTS)
+	local placedAt: { [string]: number } = {}
+	for s = 1, slots do
+		local key = residentAt(residents, s)
+		if key ~= EMPTY then
+			placedAt[key] = s
+		end
+	end
+
+	local items: { Inventory.Item } = {}
+	for _, entry in ownedGlims(SORT_RATE) do
+		local key = entry.key
+		local where = placedAt[key]
+		local badge: string
+		local badgeColor: Color3? = nil
+		local action: Inventory.Action
+		if where == slot then
+			badge = P.PoolHereText
+			badgeColor = Ui.colors.Good
+			action = {
+				Text = P.PoolRemoveText,
+				Kind = KIND_BAD,
+				OnPress = function()
+					placeResident(slot, EMPTY)
+				end,
+			}
+		elseif where ~= nil then
+			badge = string.format(P.PoolOtherSlotText, where)
+			action = {
+				Text = P.PoolMoveText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					placeResident(slot, key)
+				end,
+			}
+		else
+			badge = rateText(key, entry.count)
+			action = {
+				Text = string.format(P.PoolAssignText, slot),
+				Kind = KIND_GOOD,
+				OnPress = function()
+					placeResident(slot, key)
+				end,
+			}
+		end
+		table.insert(items, {
+			Id = key,
+			Name = GlimInfo.displayName(key),
+			NameColor = rarityColor(key),
+			IconKey = key,
+			DrawIcon = function(holder: Frame)
+				ItemIcon.glim(holder, key)
+			end,
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Lines = glimLines(entry),
+			Actions = { action },
+		})
+	end
+	return items
+end
+
+local refreshPool: () -> ()
+
+local function openInventory(slot: number)
+	local resident = residentAt(stateTable("residents"), slot)
+	local handle = Inventory.open(CovePanel.panel, {
+		Title = string.format(P.PoolInvTitle, slot),
+		SortText = P.PoolInvSort,
+		EmptyText = P.PoolInvEmpty,
+		SelectedId = if resident ~= EMPTY then resident else nil,
+	})
+	poolInv = handle
+	invSlot = slot
+	-- Back, panel close, tab change or our own close: forget the handle and drop the slot highlight.
+	handle.Frame.Destroying:Once(function()
+		if poolInv == handle then
+			poolInv = nil
+			invSlot = nil
+			refreshPool()
+		end
+	end)
+	handle.setItems(inventoryItems(slot))
+	refreshPool()
+end
+
+-- Updates every slot cell in place (SlotGrid redraws an icon only when its IconKey changes), then the open
+-- inventory (setItems diffs by key) or closes it when its slot became locked.
+refreshPool = function()
+	local grid = poolGrid
+	if grid == nil then
 		return
 	end
 	local slots = poolSlotCount()
-	local current = pickerSlot
-	if current ~= nil and current > slots then
-		pickerSlot = nil
-		current = nil
+	local residents = stateTable("residents")
+	local glims = stateTable("glims")
+	for n = 1, MAX_POOL_SLOTS do
+		local caption = string.format(P.PoolSlotCaption, n)
+		if n > slots then
+			grid.set(n, {
+				Caption = caption,
+				IconKey = GHOST_ICON,
+				DrawIcon = drawGhost,
+				Locked = poolUpgradeName,
+			})
+			continue
+		end
+		local key = residentAt(residents, n)
+		local open = function()
+			openInventory(n)
+		end
+		if key ~= EMPTY then
+			grid.set(n, {
+				Caption = caption,
+				Label = GlimInfo.displayName(key),
+				LabelColor = rarityColor(key),
+				Badge = rateText(key, countOf(glims, key)),
+				IconKey = key,
+				DrawIcon = function(holder: Frame)
+					ItemIcon.glim(holder, key)
+				end,
+				Action = P.PoolChangeText,
+				OnPress = open,
+				Highlight = invSlot == n,
+			})
+		else
+			grid.set(n, {
+				Caption = caption,
+				Label = P.PoolEmptyLabel,
+				LabelColor = P.SubText,
+				IconKey = GHOST_ICON,
+				DrawIcon = drawGhost,
+				OnPress = open,
+				Highlight = invSlot == n,
+			})
+		end
 	end
-	local view = if current then `picker{current}` else "slots"
-	local old = content:FindFirstChild("List", true)
-	if old and old:IsA("ScrollingFrame") and view == lastView then
-		lastCanvas = old.CanvasPosition
-	else
-		lastCanvas = Vector2.zero
+
+	local inv = poolInv
+	local current = invSlot
+	if inv and current then
+		if current > slots then
+			inv.close()
+		else
+			inv.setItems(inventoryItems(current))
+		end
 	end
-	content:ClearAllChildren()
-	local list = if current then buildPicker(content, current, slots) else buildSlotList(content, slots)
-	list.CanvasPosition = lastCanvas
-	lastView = view
 end
 
--- Several state keys often change in one patch: coalesce them into one rebuild.
-local function queuePoolRebuild()
-	if rebuildQueued then
+-- Several state keys often change in one patch: coalesce them into one refresh.
+local function queuePoolRefresh()
+	if refreshQueued then
 		return
 	end
-	rebuildQueued = true
+	refreshQueued = true
 	task.defer(function()
-		rebuildQueued = false
-		rebuildPool()
+		refreshQueued = false
+		refreshPool()
 	end)
 end
 
@@ -522,7 +515,7 @@ local function onResidentsChanged(residents: any)
 		pendingPlace = nil
 		Sound.play("ui_confirm")
 	end
-	queuePoolRebuild()
+	queuePoolRefresh()
 end
 
 local function buildPoolTab(body: Frame)
@@ -566,7 +559,9 @@ local function buildPoolTab(body: Frame)
 	content.Position = UDim2.fromOffset(0, P.PoolHeaderHeight + P.Pad)
 	content.Size = UDim2.new(1, 0, 1, -(P.PoolHeaderHeight + P.Pad))
 	content.Parent = body
-	poolContent = content
+	-- Built once and updated in place, so the list keeps its scroll position across state changes.
+	local list = Panel.list(content)
+	poolGrid = SlotGrid.new(list, { Count = MAX_POOL_SLOTS, LayoutOrder = 1 })
 end
 
 -- Decor tab (GDD 5.7) ---------------------------------------------------------------------------
@@ -946,18 +941,17 @@ function CovePanel.init()
 	buildPoolTab(panel.addTab(POOL_TAB))
 	buildDecorTab(panel.addTab(DECOR_TAB))
 	panel.setTab(POOL_TAB)
-	-- Every open starts on the Pool tab's slot list (and the Decor tab's slot grid).
+	-- Every open starts on the Pool tab's slot grid (and the Decor tab's slot grid); the glim inventory closes
+	-- itself on panel close / tab change.
 	panel.onOpen(function()
 		panel.setTab(POOL_TAB)
-		if pickerSlot ~= nil then
-			closePicker()
-		end
+		closeInventory()
 		if decorPicker ~= nil then
 			setDecorPicker(nil)
 		end
 	end)
 	updatePoolHeader()
-	rebuildPool()
+	refreshPool()
 	rebuildDecor()
 end
 
@@ -974,10 +968,10 @@ function CovePanel.start()
 	end)
 	refresh()
 
-	-- Registered once; rebuilds only replace rows, never these listeners.
+	-- Registered once; refreshes only update cells in place, never these listeners.
 	State.onChanged("residents", onResidentsChanged)
-	State.onChanged("stats", queuePoolRebuild)
-	State.onChanged("glims", queuePoolRebuild)
+	State.onChanged("stats", queuePoolRefresh)
+	State.onChanged("glims", queuePoolRefresh)
 	State.onChanged("pool", updatePoolHeader)
 
 	State.onChanged("decor", onDecorChanged)

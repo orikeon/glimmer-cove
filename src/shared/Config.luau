@@ -104,10 +104,18 @@ local Config = {
 		-- Cove panel, Upgrades tab: Buy button and level column are fixed widths on the right of each row;
 		-- the name/line column takes the rest. UpgradeNameFrac = height share of the name inside that column.
 		UpgradeNameFrac = 0.55, UpgradeLevelWidth = 96, BuyButtonWidth = 120,
-		-- Cove panel, Pool tab (GDD 3.6): header (rate + clam line, hint line), slot rows with a fixed stats column
-		-- (rate over bond) and button on the right; picker title bar with a Back button.
-		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,PoolStatsWidth = 96, PoolButtonWidth = 110,
+		-- Cove panel, Pool tab (GDD 3.6): header (rate + clam line, hint line) over a SlotGrid of resident slots;
+		-- pressing a slot opens the glim Inventory (T107). PoolPickerBarHeight / PoolBackWidth: Decor picker title bar.
+		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,
 		PoolPickerBarHeight = 48, PoolBackWidth = 96, PoolRateDecimals = 1,
+		-- Pool slot / inventory texts (%d = slot number).
+		PoolSlotCaption = "Slot %d", PoolEmptyLabel = "Empty", PoolChangeText = "Change",
+		PoolInvTitle = "Slot %d: choose a resident", PoolInvSort = "Sort: pearls/min", PoolInvEmpty = "No Glims caught yet",
+		PoolHereText = "Here", PoolOtherSlotText = "Slot %d", PoolAssignText = "Assign to slot %d",
+		PoolMoveText = "Move here", PoolRemoveText = "Remove from slot",
+		-- Pool rate badge and inventory side-panel lines (%s = formatted number).
+		PoolRateBadgeText = "%s/min", PoolCaughtText = "Caught x%s", PoolBondText = "Bond %s/%s",
+		PoolInvRateText = "%s pearls/min",
 		-- Journal panel, Glims tab (GDD 9): header line, zone section titles, grid cells (UI units), detail strip
 		-- (two lines) at the bottom. Cell: icon area on top (JournalIconFrac of the height), then name and count lines.
 		-- Viewport camera looks at the model from the front-right: yaw/pitch in degrees, distance in studs.
