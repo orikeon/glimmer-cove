@@ -1917,7 +1917,7 @@
         "GDD 8 row and DECISIONS.md line added; every file --!strict; task.* only; no literals outside Config / Data.",
         "Human checks in Studio (must not block review): from the beach, the water and the plots islands are visible in several directions through the haze and read as land (adjust Config.Horizon colours if they vanish in the Atmosphere); islands are unreachable (walls); at spring low tide no island piece floats; at night the village windows glow and the far lighthouse blinks; with graphics 1-3 only the large silhouettes remain; no FPS drop on a phone."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T93",
