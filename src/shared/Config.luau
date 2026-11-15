@@ -746,6 +746,62 @@ local Config = {
 	-- EffectWait: seconds the client waits for the replicated Lighting.Bloom / Lighting.Grade effects.
 	Water = { Size = Vector3.new(2048, 60, 2048), Color = hex("#3EC6D8"), NightColor = hex("#2B5C9E"), Transparency = 0.45,
 		UpdateInterval = 0.05, BlendSpeed = 4, EffectWait = 10 },
+	-- Horizon islands (T92, client/Controllers/Horizon, layout in shared/Data/Horizon). Client-only decor in
+	-- Workspace.Horizon: no collisions, no queries, outside the boundary walls. Heights are world Y.
+	Horizon = {
+		FolderName = "Horizon", -- client-local Workspace folder (never created on the server)
+		BaseFolder = "Base", -- child folder always shown
+		DetailFolder = "Detail", -- child folder shown only at Quality.level() >= DetailQuality
+		ShoreY = 5, -- Y where a Dome's circle has radius r (just above LevelHigh 4.5)
+		BaseY = -30, -- bottom of every Disc / plinth (well below LevelSpring -12)
+		WetRing = 14, -- extra radius of the wet-sand ring under a Wet Disc
+		WetTop = -2, -- top Y of the wet-sand ring (dry between LevelLow -6 and LevelHigh)
+		DomeMinH = 0.5, -- smallest Dome height h = Top - ShoreY as a fraction of r (warn + clamp below)
+		DomeMaxH = 1, -- largest Dome height as a fraction of r (h = r is a half sphere; warn + clamp above)
+		DetailQuality = 4, -- graphics level (1..10) from which the Detail folder is shown
+		ClearMargin = 80, -- studs every footprint stays outside the SeaFloor rect expanded by WallThickness
+		SeaMargin = 40, -- studs every footprint stays inside the client Sea edge (Water.Size / 2)
+		FarDistance = 780, -- piece centre farther than this from the world origin (XZ) uses Colors.Far for Grass
+		MaxParts = 90, -- warn when Base + Detail exceed this many BaseParts
+		Colors = {
+			Sand = hex("#F4D9A0"), -- dry beach (GDD 10)
+			Wet = hex("#D9B77E"), -- tidal wet-sand ring (GDD 10)
+			Grass = hex("#7ED36F"), -- island hills (GDD 10)
+			Rock = hex("#8D8478"), -- rock domes, plinths, sea stacks (GDD 10)
+			Far = hex("#8FB3C9"), -- bluish hills beyond FarDistance (layered depth through the Atmosphere)
+		},
+		Palm = {
+			Size = Vector3.new(16, 20, 16), -- target box for MeshFactory.build("palm_tree")
+			TrunkHeight = 16, -- primitive fallback: trunk Cylinder length (crown centre sits on its top)
+			TrunkDiameter = 2.5, -- primitive fallback: trunk Cylinder diameter
+			TrunkColor = hex("#B9814F"), -- wood (GDD 10)
+			CrownSize = 10, -- primitive fallback: crown Ball diameter
+			CrownColor = hex("#3FA66B"), -- kelp light green (GDD 10)
+		},
+		Window = {
+			Size = Vector3.new(6, 5, 1.5), -- village window block (width, height, depth), faces the cove
+			DayColor = hex("#FFF6E5"), -- SmoothPlastic by day
+			NightColor = hex("#FFD86B"), -- Neon at night
+		},
+		Tower = {
+			Height = 42, -- lighthouse tower height (mesh target and primitive stack)
+			MeshWidth = 12, -- X / Z of the MeshFactory.buildPart("lighthouse") target box
+			Diameters = { 12, 10.5, 9 } :: { number }, -- primitive fallback: bottom / stripe / top Cylinders
+			Colors = { hex("#FFF6E5"), hex("#FF6B5E"), hex("#FFF6E5") } :: { Color3 }, -- white / red stripe / white
+		},
+		Lamp = {
+			Size = 8, -- Ball diameter on the tower top
+			Color = hex("#FFD86B"), -- Neon colour while lit
+			DimColor = hex("#E8DDB8"), -- SmoothPlastic colour by day and between night blinks
+			OnTime = 1.2, -- seconds lit in each blink
+			BlinkPeriod = 4, -- seconds between blink starts
+		},
+		Stack = {
+			HeightFrac = 0.45, -- dome Top = ShoreY + HeightFrac * s
+			CrownScale = Vector3.new(0.6, 0.5, 0.5), -- beach_rock target box = CrownScale * s
+			CrownSink = 0.3, -- fraction of the crown height sunk into the dome top
+		},
+	},
 	-- Deep water float (T89, shared/SwimUtil + client/Controllers/SwimController; T90 server speed). The sea stays the
 	-- client-local Part: no Terrain water, no Humanoid Swimming state. Depth = tide level minus the ground Y under the root.
 	Swim = {

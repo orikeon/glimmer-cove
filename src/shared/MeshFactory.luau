@@ -7,7 +7,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Assets = require(Shared:WaitForChild("Assets"))
 
 -- PreciseCollision: Default collision fidelity (only for things the player must collide with precisely); otherwise Box.
-export type Opts = { Anchored: boolean?, CanCollide: boolean?, UseTexture: boolean?, PreciseCollision: boolean? }
+-- RenderFidelity: write-protected after creation, so it is part of the template (cached per value); default Automatic.
+export type Opts = {
+	Anchored: boolean?,
+	CanCollide: boolean?,
+	UseTexture: boolean?,
+	PreciseCollision: boolean?,
+	RenderFidelity: Enum.RenderFidelity?,
+}
 
 type PartDef = { Name: string, Key: string, Size: Vector3, CFrame: CFrame }
 type MeshDef = { BoundingBox: Vector3, Parts: {PartDef} }
@@ -32,8 +39,11 @@ end
 
 local defs = loadDefs()
 
-local function getTemplate(key: string, precise: boolean): MeshPart?
+local function getTemplate(key: string, precise: boolean, fidelity: Enum.RenderFidelity): MeshPart?
 	local cacheKey = if precise then key .. "|precise" else key
+	if fidelity ~= Enum.RenderFidelity.Automatic then
+		cacheKey ..= "|" .. fidelity.Name
+	end
 	local cached = templates[cacheKey]
 	if cached ~= nil then
 		if cached == false then
@@ -62,7 +72,7 @@ local function getTemplate(key: string, precise: boolean): MeshPart?
 		-- Fidelity is write-protected after creation: it must be passed in the options table.
 		return AssetService:CreateMeshPartAsync(Content.fromUri(id), {
 			CollisionFidelity = if precise then Enum.CollisionFidelity.Default else Enum.CollisionFidelity.Box,
-			RenderFidelity = Enum.RenderFidelity.Automatic,
+			RenderFidelity = fidelity,
 		})
 	end)
 	local template: MeshPart? = nil
@@ -101,7 +111,7 @@ end
 
 local function makePart(p: PartDef, scale: number, opts: Opts, rawBase: CFrame): MeshPart?
 	local base = uprightBase(rawBase)
-	local template = getTemplate(p.Key, opts.PreciseCollision == true)
+	local template = getTemplate(p.Key, opts.PreciseCollision == true, opts.RenderFidelity or Enum.RenderFidelity.Automatic)
 	if not template then
 		return nil
 	end
