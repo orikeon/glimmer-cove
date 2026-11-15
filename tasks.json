@@ -2146,7 +2146,7 @@
         "Server files are unchanged in the diff (SpawnService, Scoop, CatchService, Config.Catch).",
         "Studio check (manual, report in the PR): on a laptop at the shore at Low, no shell is visible beyond ~90 studs; fresh shells nearby drill up; walking towards the flats, shells fade in smoothly at ~90 studs and fade out when walking away, with no flicker at the edge; with Studio graphics level 1 (or the device emulator set to a phone) shells only fade in; the Scoop prompt never shows on an invisible shell; at High the near shells sink or fade, never pop."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
