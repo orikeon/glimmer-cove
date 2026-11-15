@@ -3,7 +3,7 @@
 -- far lighthouse. Pure decor built ONCE locally into Workspace.Horizon (like the Sea Part): never streamed, never on
 -- the server, never counted by Perf.MaxWorldParts / MapAudit / MapProbe. Every part is anchored, non-collidable,
 -- non-touchable and non-queryable (ignored by ground, mouse and camera rays), Transparency 0, matte H.Material
--- (Fabric, Reflectance 0, T98); lights are Neon only while lit.
+-- (Plastic, Reflectance 0, T98/T99); lights are Neon only while lit.
 -- Layout in shared/Data/Horizon, tuning in Config.Horizon. Base folder always shown; Detail folder (built lazily)
 -- only at Quality.level() >= DetailQuality, toggled on SavedQualityLevel changes. Night: village windows glow and the
 -- far lamp blinks through one task.delay chain guarded by a generation counter.
@@ -141,7 +141,9 @@ local function finish(part: BasePart, color: Color3, parent: Instance)
 	part.CastShadow = false
 	part.Locked = true
 	part.Transparency = 0
-	part.Material = H.Material -- T98: matte, no specular / sky reflection
+	-- T98/T99: Plastic (rougher than SmoothPlastic, near-uniform fine noise) so mesh textures stay clean with little
+	-- specular / sky reflection; the previous patterned material smeared the textures and was removed (T99).
+	part.Material = H.Material
 	part.Reflectance = 0
 	part.Color = color
 	part.TopSurface = Enum.SurfaceType.Smooth
