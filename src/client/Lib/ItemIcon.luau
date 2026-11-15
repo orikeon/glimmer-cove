@@ -86,6 +86,8 @@ local function makeTile(holder: Frame, color: Color3): Frame
 	})
 	local aspect = Instance.new("UIAspectRatioConstraint")
 	aspect.AspectRatio = 1
+	-- Fit inside the holder (cells give a wider-than-tall icon area): never overflow onto caption/label.
+	aspect.AspectType = Enum.AspectType.FitWithinMaxSize
 	aspect.Parent = tile
 	tile.Parent = holder
 	return tile

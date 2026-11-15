@@ -470,6 +470,8 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 		local top = button.ZIndex + P.SlotZIndexBoost
 		local shade = Ui.frame({
 			Name = "Shade",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = P.InvDim,
 			BackgroundTransparency = P.InvDimCellAlpha,
@@ -478,6 +480,11 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 			Parent = iconArea,
 		})
 		Ui.corner(shade)
+		-- Same square as the ItemIcon tile (ItemIcon makeTile), so the dim covers exactly the icon.
+		local shadeAspect = Instance.new("UIAspectRatioConstraint")
+		shadeAspect.AspectRatio = 1
+		shadeAspect.AspectType = Enum.AspectType.FitWithinMaxSize
+		shadeAspect.Parent = shade
 		local name = Ui.label({
 			Name = "Name",
 			Text = "",
