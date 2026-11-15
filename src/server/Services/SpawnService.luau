@@ -55,6 +55,7 @@ local TIER_GLOW = "Glow"
 local TIER_PLAIN = "Plain"
 local STATE_IDLE = "Idle"
 local KELP_ARCHETYPE = "Kelp"
+local KIND_BUBBLE = "Bubble"
 
 local SpawnService = {}
 
@@ -174,14 +175,17 @@ function SpawnService.surfaceAt(x: number, z: number): (number?, RaycastResult?)
 	return nil, nil
 end
 
--- True when the ray at X/Z lands on non-map decor (a rock, a Terraces mesa, a prop) standing more than
--- DecorTolerance above the designed ground. A node there would perch on top (rock collision boxes are
+-- True when the ray at X/Z lands on non-map decor (a rock, a coral-topped Terraces mesa, a prop) standing more
+-- than DecorTolerance above the designed ground. A node there would perch on top (rock collision boxes are
 -- larger than the visible ellipsoid, so it floats) or, before T71, sit inside it.
+-- T86: parts tagged Config.World.SpawnSurfaceTag (Terraces mesas without coral) are real ground like MapPiece
+-- parts; a ring straddling a mesa edge still fails the slope rule in checkPoint.
 local function onDecor(x: number, z: number, surface: number?, hit: RaycastResult?): boolean
 	if surface == nil or hit == nil then
 		return false
 	end
-	if CollectionService:HasTag(hit.Instance, Config.World.PieceTag) then
+	local W = Config.World
+	if CollectionService:HasTag(hit.Instance, W.PieceTag) or CollectionService:HasTag(hit.Instance, W.SpawnSurfaceTag) then
 		return false
 	end
 	return surface - ZoneUtil.groundY(x, z) > Config.Spawn.DecorTolerance
@@ -358,14 +362,16 @@ local function allNodes(): { Node }
 	return out
 end
 
--- Anchor centre at a random point of the area (T72): the footprint ring (footprintRays at the kind's foot
--- radius) must hit no decor, every ring ray must hit the map, and the ring slope must stay within
--- Config.Spawn.MaxSlopeDeg; the node then rests on the highest ring hit (footprintRest). On the <= 1.5 deg slabs
--- where node areas lie that floats at most R*tan(1.5 deg) ~0.05 studs, and the steep ramps that made the T70
--- footprint maximum float 0.6 - 1.2 studs are now rejected outright. halfHeight defaults to the area's node kind;
--- kind (addition, T72) defaults to the area's node kind and picks the foot radius.
+-- Minimum rise (T86): true when a Bubble resting at restY still has at least Config.Bubble.MinRise studs to rise
+-- from its spawn height (restY + StartLift) to TopY. The ONE rule every Bubble candidate goes through.
+function SpawnService.bubbleRiseOk(restY: number): boolean
+	local B = Config.Bubble
+	return restY + B.StartLift <= B.TopY - B.MinRise
+end
+
 -- Every per-point rule of randomPoint (T72) for one candidate X/Z: seabed / owner rule, footprint ring on no decor,
--- no hit/miss straddle, ring slope within MaxSlopeDeg, MinSpacing to `others`, minDistanceFromPlayers to `roots`.
+-- no hit/miss straddle, ring slope within MaxSlopeDeg, MinSpacing to `others`, minDistanceFromPlayers to `roots`;
+-- for kind Bubble also the minimum rise below TopY (T86, SpawnService.bubbleRiseOk).
 -- Returns the resting anchor centre (footprintRest) or nil when the candidate fails any rule.
 local function checkPoint(
 	area: AreaRow,
@@ -376,7 +382,8 @@ local function checkPoint(
 	half: number,
 	others: { Node },
 	roots: { Vector3 },
-	minDistanceFromPlayers: number?
+	minDistanceFromPlayers: number?,
+	kind: string?
 ): Vector3?
 	local S = Config.Spawn
 	local seabed = area.Seabed == true
@@ -405,6 +412,10 @@ local function checkPoint(
 		return nil
 	end
 	local point = Vector3.new(x, footprintRest(area, zoneId, x, z, fp, half), z)
+	-- Too high for a bubble (level-4 mesa tops): it would pop within seconds of spawning.
+	if kind == KIND_BUBBLE and not SpawnService.bubbleRiseOk(point.Y) then
+		return nil
+	end
 	for _, other in others do
 		if other.Alive and (other.Part.Position - point).Magnitude < S.MinSpacing then
 			return nil
@@ -482,7 +493,8 @@ function SpawnService.randomPoint(
 				local z = stalk.Z + math.sin(angle) * distance
 				-- A spot beside a stalk near the area edge may fall outside the area: skip it, nodes stay in their area.
 				if x >= area.MinX and x <= area.MaxX and z >= area.MinZ and z <= area.MaxZ then
-					local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers)
+					local point =
+						checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers, nodeKind)
 					if point then
 						return point
 					end
@@ -493,7 +505,7 @@ function SpawnService.randomPoint(
 	for _ = 1, S.Attempts do
 		local x = rng:NextNumber(area.MinX, area.MaxX)
 		local z = rng:NextNumber(area.MinZ, area.MaxZ)
-		local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers)
+		local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers, nodeKind)
 		if point then
 			return point
 		end
@@ -530,7 +542,8 @@ function SpawnService.restPointFor(node: Node, x: number, z: number): Vector3?
 		ZoneUtil.nodeHalfHeight(node.Kind),
 		others,
 		{},
-		nil
+		nil,
+		node.Kind
 	)
 end
 

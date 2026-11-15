@@ -391,6 +391,9 @@ local Config = {
 		Skirt = { Thickness = 1, TopInset = 1 },
 		-- CollectionService tag of every walkable world part (sea floor, island, skirts, zone pieces; T62, T67).
 		PieceTag = "MapPiece",
+		-- CollectionService tag of collidable decor whose flat top is a valid node surface (Terraces mesas without
+		-- coral, T86); SpawnService onDecor ignores it like PieceTag.
+		SpawnSurfaceTag = "SpawnSurface",
 		-- Attribute ZoneBuilder sets true on Workspace.World once every zone's pieces AND decorators are built (T71).
 		BuiltAttribute = "ZonesBuilt",
 		-- The ONLY rectangles where the bare sea floor may show and where a platform edge may drop to it
@@ -827,7 +830,9 @@ local Config = {
 		Approach = { Enabled = true, MaxStep = 4, StopDistance = 6, MinStep = 1 } },
 	-- Rising Bubble nodes (GDD 3.4, Coral Terraces). RiseSpeed: studs/s; TopY: world Y where the bubble pops;
 	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
-	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1 },
+	-- MinRise (T86): studs a bubble must have between its spawn height (rest + StartLift) and TopY; candidates
+	-- above TopY - MinRise (e.g. level-4 Terraces mesa tops) are rejected.
+	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1, MinRise = 10 },
 	-- Abilities per tool family (GDD 3.7), scaled by CatchService.toolMods. Seconds, studs, studs/s, walk speed.
 	Abilities = {
 		Net = { Id = "Dash", Name = "Dash", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 },

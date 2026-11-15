@@ -10,6 +10,9 @@
 --   sink   = highest hit of the footprint ring (SpawnService.footprint at ZoneUtil.nodeFootRadius, T72) - visual
 --            bottom (positive = buried; by design -LiftMargin), printed with the instance that ring hit was on
 -- SINK flags sink > Config.Dev.NodeAuditTolerance; the summary reports the worst sink overall and per zone.
+-- NOTE (T86): the audit has no separate on-decor flag; the ring comes from SpawnService.footprint, whose decor rule
+-- (onDecor) already treats Config.World.SpawnSurfaceTag parts (Terraces mesa tops without coral) as ground, so a
+-- node resting on such a top is judged like one on a map piece. No duplicate decor logic lives here.
 -- A node is FLAGGED when |bottom - rest surface - LiftMargin| > Config.Dev.NodeAuditTolerance (DELTA, rest surface =
 -- the ring maximum), on SINK, when the ray hits nothing (MISS), or when a
 -- non-rising node's anchor is off its RestY (MOVED: a writer bypassed SpawnService). Runs once after the world

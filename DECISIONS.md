@@ -52,3 +52,4 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - Every Lure Glim charmed by a Chime turns to face the player who rang (client visual, CharmTurnSpeed 8 rad/s, towards the ringer's root, else where the Chime rang) and steps up to 4 studs (Config.Lure.Approach.MaxStep) towards the ringer once per Chime, never ending closer than 6 studs (StopDistance) horizontally; no step under 1 stud (MinStep). The server tries the full step, then half of it, through the same spawn checks as a dart (own area, MinSpacing 8, footprint / slope / decor rules, T71/T72 rest height); if neither passes the Glim stays put. The step only ever shortens the distance to the ringer.
 - The flee rule after the charm is unchanged.
 - Extends GDD 3.7 (Chime charms nodes so they do not flee). Task T84.
+- 2026-11-15  Terraces: mesa tops without coral are spawn surfaces (SpawnSurface tag); bubbles keep >= MinRise (10) studs of rise below TopY (T86).

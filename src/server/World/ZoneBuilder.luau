@@ -560,9 +560,14 @@ ZoneBuilder.register("Terraces", function(zone: ZoneRow, folder: Folder)
 				floorAt(x + half, z + half)
 			)
 			local height = math.max(top - low, h)
-			Geometry.block(Vector3.new(mesa, height, mesa), CFrame.new(x, top - height / 2, z), style, folder, true)
+			local block =
+				Geometry.block(Vector3.new(mesa, height, mesa), CFrame.new(x, top - height / 2, z), style, folder, true)
 			if (ix + W.TerracesCoralRowStride * iz) % W.TerracesCoralEvery == 0 then
 				Props.coral(Vector3.new(x, top, z), W.TerracesCoralScale, folder)
+			else
+				-- T86: a mesa without coral is a node surface (SpawnService onDecor ignores the tag); mesas with a
+				-- coral cluster stay plain decor so no node spawns inside the cluster.
+				CollectionService:AddTag(block, W.SpawnSurfaceTag)
 			end
 		end
 	end
