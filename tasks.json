@@ -1891,7 +1891,7 @@
         "GDD 8 and DECISIONS.md updated; files keep --!strict; task.* only; no new literals outside Config.",
         "Human checks in Studio (must not block review): at high tide on Shell Flats and Glass Flats the character floats with the head above water and the swim animation plays; on zone plates (Y 2) the character still wades; walking down a ramp, floating starts once the head would go under; Glass Flats high-tide Glims can be caught while floating above them; when the tide falls the character settles and walks without a swim animation while standing."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
