@@ -832,7 +832,20 @@ local Config = {
 	-- PopRadius: 3D studs from a character root that catches it; StartLift: studs above the area floor at spawn.
 	-- MinRise (T86): studs a bubble must have between its spawn height (rest + StartLift) and TopY; candidates
 	-- above TopY - MinRise (e.g. level-4 Terraces mesa tops) are rejected.
-	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1, MinRise = 10 },
+	Bubble = { RiseSpeed = 2.2, TopY = 34, PopRadius = 5.5, StartLift = 1, MinRise = 10,
+		-- Gentle spawn (T87, Bubble-kind areas only): most new bubbles appear around players inside the area rect.
+		NearPlayer = {
+			Enabled = true, -- false = every Bubble spawn uses SpawnService.randomPoint as before T87
+			Chance = 0.8, -- probability a spawn tries the near-player path first
+			MinRadius = 9, -- horizontal (X/Z) studs from the chosen root, and 3D studs from every root (> PopRadius: no free catch)
+			MaxRadius = 26, -- horizontal (X/Z) studs: outer edge of the spawn ring around the chosen root
+			MaxPerPlayer = 4, -- alive bubbles of this area within MaxRadius (X/Z) of a player before they get no more near spawns
+			Attempts = 12, -- candidate tries in the ring before falling back to randomPoint
+			EdgeInset = 6, -- studs a near-player candidate must stay inside the area rect (no edge spawns)
+			MaxAbove = 6, -- max studs a candidate's rest Y may be above the chosen root Y (below is fine: it rises toward them)
+			MaxWaterDepth = 3, -- reject a candidate whose surface (rest - half height - LiftMargin) is more than this below the tide level
+		},
+	},
 	-- Abilities per tool family (GDD 3.7), scaled by CatchService.toolMods. Seconds, studs, studs/s, walk speed.
 	Abilities = {
 		Net = { Id = "Dash", Name = "Dash", Cooldown = 12, SpeedAdd = 9, Duration = 2.5 },

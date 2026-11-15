@@ -547,9 +547,147 @@ function SpawnService.restPointFor(node: Node, x: number, z: number): Vector3?
 	)
 end
 
+-- Gentle spawn diagnostics (T87): per area ("zoneId/areaId") count of near-player and fallback Bubble spawns.
+export type NearStats = { Near: number, Fallback: number }
+local nearStats: { [string]: NearStats } = {}
+
+local function inRect(area: AreaRow, x: number, z: number, inset: number): boolean
+	return x >= area.MinX + inset and x <= area.MaxX - inset and z >= area.MinZ + inset and z <= area.MaxZ - inset
+end
+
+local function flatDistance(a: Vector3, b: Vector3): number
+	local dx, dz = a.X - b.X, a.Z - b.Z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- Gentle spawn (T87): a resting anchor centre in the MinRadius..MaxRadius ring (X/Z, uniform over the ring area)
+-- around `root`, EdgeInset inside the area rect, through the same checkPoint as randomPoint (seabed / owner,
+-- footprint ring, decor / SpawnSurface, slope, MinSpacing to this area's nodes, MinRadius from EVERY player root,
+-- and for Bubble kind the T86 MinRise rule via SpawnService.bubbleRiseOk), then at most MaxAbove above the root
+-- and a surface at most MaxWaterDepth below the current tide level. Nil when no candidate passes.
+function SpawnService.nearPlayerPoint(area: AreaRow, root: Vector3): Vector3?
+	local N = Config.Bubble.NearPlayer
+	local state = stateByArea[area]
+	local zoneId = if state then state.Zone.Id else area.Id
+	local others: { Node } = if area.Seabed == true then allNodes() elseif state then state.Nodes else {}
+	local nodeKind = if state then state.Behaviour.Kind else KIND_BUBBLE
+	local half = areaHalfHeight(area)
+	local radius = ZoneUtil.nodeFootRadius(nodeKind)
+	local roots = rootPositions()
+	local tideLevel = WorldClock.tide(WorldClock.now()).Level
+	local minSq, maxSq = N.MinRadius * N.MinRadius, N.MaxRadius * N.MaxRadius
+	for _ = 1, N.Attempts do
+		local angle = rng:NextNumber(0, 2 * math.pi)
+		local distance = math.sqrt(rng:NextNumber(minSq, maxSq))
+		local x = root.X + math.cos(angle) * distance
+		local z = root.Z + math.sin(angle) * distance
+		if not inRect(area, x, z, N.EdgeInset) then
+			continue
+		end
+		local point = checkPoint(area, zoneId, x, z, radius, half, others, roots, N.MinRadius, nodeKind)
+		if not point then
+			continue
+		end
+		-- checkPoint already applied bubbleRiseOk for Bubble kind; repeated here so the rule holds for any kind.
+		if not SpawnService.bubbleRiseOk(point.Y) then
+			continue
+		end
+		if point.Y - root.Y > N.MaxAbove then
+			continue
+		end
+		local surface = point.Y - half - Config.Spawn.LiftMargin
+		if tideLevel - surface > N.MaxWaterDepth then
+			continue
+		end
+		return point
+	end
+	return nil
+end
+
+-- Root of the living player inside the area rect with the fewest alive nodes of this area within MaxRadius (X/Z),
+-- random among ties; nil when nobody is inside or everyone already has MaxPerPlayer nearby (T87).
+local function pickNearRoot(state: AreaState): Vector3?
+	local N = Config.Bubble.NearPlayer
+	local area = state.Area
+	local best: { Vector3 } = {}
+	local bestCount = math.huge
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if not character then
+			continue
+		end
+		local root = character:FindFirstChild(ROOT_NAME)
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not (root and root:IsA("BasePart")) or not humanoid or humanoid.Health <= 0 then
+			continue
+		end
+		local position = (root :: BasePart).Position
+		if not inRect(area, position.X, position.Z, 0) then
+			continue
+		end
+		local count = 0
+		for _, node in state.Nodes do
+			if node.Alive and flatDistance(node.Part.Position, position) <= N.MaxRadius then
+				count += 1
+			end
+		end
+		if count >= N.MaxPerPlayer then
+			continue
+		end
+		if count < bestCount then
+			bestCount = count
+			best = { position }
+		elseif count == bestCount then
+			table.insert(best, position)
+		end
+	end
+	if #best == 0 then
+		return nil
+	end
+	return best[rng:NextInteger(1, #best)]
+end
+
+-- Spawn point for an area: Bubble-kind areas first try the near-player path (T87), everything else and every
+-- fallback uses randomPoint unchanged.
+local function spawnPoint(state: AreaState): Vector3?
+	local area = state.Area
+	if state.Behaviour.Kind ~= KIND_BUBBLE then
+		return SpawnService.randomPoint(area)
+	end
+	local N = Config.Bubble.NearPlayer
+	local key = `{state.Zone.Id}/{area.Id}`
+	local stats = nearStats[key]
+	if not stats then
+		stats = { Near = 0, Fallback = 0 }
+		nearStats[key] = stats
+	end
+	if N.Enabled and rng:NextNumber() < N.Chance then
+		local root = pickNearRoot(state)
+		local point = if root then SpawnService.nearPlayerPoint(area, root) else nil
+		if point then
+			stats.Near += 1
+			return point
+		end
+	end
+	local point = SpawnService.randomPoint(area)
+	if point then
+		stats.Fallback += 1
+	end
+	return point
+end
+
+-- Read-only copy of the gentle spawn counters (NodeAudit prints them).
+function SpawnService.nearSpawnStats(): { [string]: NearStats }
+	local out: { [string]: NearStats } = {}
+	for key, stats in nearStats do
+		out[key] = { Near = stats.Near, Fallback = stats.Fallback }
+	end
+	return out
+end
+
 local function spawnNode(state: AreaState)
 	local zone, area, behaviour = state.Zone, state.Area, state.Behaviour
-	local point = SpawnService.randomPoint(area)
+	local point = spawnPoint(state)
 	if not point then
 		return
 	end

@@ -202,6 +202,17 @@ local function audit(reason: string)
 				.. `worst sink {sinkLabel(zs.WorstSink)} at {zs.WorstSinkAt}`
 		)
 	end
+	-- Gentle spawn counters (T87): near-player vs fallback (randomPoint) spawns per Bubble area since server start.
+	local near = SpawnService.nearSpawnStats()
+	local keys: { string } = {}
+	for key in near do
+		table.insert(keys, key)
+	end
+	table.sort(keys)
+	for _, key in keys do
+		local ns = near[key]
+		print(`{LOG_PREFIX}   gentle spawn {key}: {ns.Near} near player, {ns.Fallback} fallback`)
+	end
 	for _, line in lines do
 		if line.Flagged then
 			warn(`{LOG_PREFIX} {line.Text}`)
