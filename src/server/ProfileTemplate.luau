@@ -33,6 +33,7 @@ function ProfileTemplate.new(): Profile
 		masteryRank = { Net = 0, Bell = 0, Wand = 0, Care = 0 },
 		sets = {}, -- [setId] = true when claimed
 		cosmetics = { Owned = {}, Equipped = { Title = "", Trail = "", Bubble = "" } },
+		-- Owned: [decorId] = pieces owned (T108; DecorService.decorOf migrates the old [decorId] = true shape).
 		decor = { Owned = {}, Slots = { "", "", "", "", "", "", "", "" } },
 		quests = { day = 0, daily = {}, trio = false, week = 0, weekly = { id = "", p = 0, c = false } }, -- daily: { id, p, c }
 		streak = { count = 0, lastDay = 0, weeks = 0 },

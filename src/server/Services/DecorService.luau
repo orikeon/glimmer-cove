@@ -1,6 +1,8 @@
 --!strict
 -- Cove decor (GDD 5.7, 4.4, 12.9): ownership, the DecorSlots stat, BuyDecor / SetDecor remotes and the decor
 -- Models on the owner's plot anchors. Fixed prices in pearls or Star Shells; reward-only rows come from grants.
+-- Decor is owned per piece (T108): each purchase adds one piece (up to DecorRules.MaxPieces), a reward grant gives
+-- exactly one, and a slot needs a piece not placed in any other slot.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -37,6 +39,23 @@ end
 local loaded: { [Player]: boolean } = {}
 local plotOf: { [Player]: PlotService.Plot } = {}
 
+local MAX_PIECES = RULES.MaxPieces
+
+-- Number of slots 1..SLOT_COUNT holding `id`, ignoring slot `except` (0 = ignore none).
+local function placedCount(slots: { any }, id: string, except: number): number
+	local n = 0
+	for i = 1, SLOT_COUNT do
+		if i ~= except and slots[i] == id then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- profile.decor = { Owned = { [id]: pieces }, Slots = { SLOT_COUNT x id or "" } } (T108: decor is owned per piece).
+-- Normalises in place; this is also the migration from the old { [id] = true } shape: a legacy `true` becomes
+-- max(1, slots holding the id), so every placed decor stays in the cove. Bad values are dropped, counts floored
+-- and capped at MAX_PIECES.
 local function decorOf(profile: Profile): { [string]: any }
 	local d = profile.decor
 	if type(d) ~= "table" then
@@ -54,7 +73,36 @@ local function decorOf(profile: Profile): { [string]: any }
 			d.Slots[i] = ""
 		end
 	end
+	local owned = d.Owned
+	local changes: { [any]: number | false } = {}
+	for id, value in owned do
+		if type(id) ~= "string" then
+			changes[id] = false
+		elseif value == true then
+			changes[id] = math.min(math.max(1, placedCount(d.Slots, id, 0)), MAX_PIECES)
+		elseif type(value) ~= "number" or value ~= value or value < 1 then
+			changes[id] = false
+		else
+			local pieces = math.min(math.floor(value), MAX_PIECES)
+			if pieces ~= value then
+				changes[id] = pieces
+			end
+		end
+	end
+	for id, value in changes do
+		owned[id] = if value == false then nil else value
+	end
 	return d
+end
+
+local function piecesOf(decor: { [string]: any }, id: string): number
+	local value = decor.Owned[id]
+	return if type(value) == "number" then value else 0
+end
+
+-- Pieces of `id` not placed in any slot other than `except` (0 = count every slot).
+local function freePieces(decor: { [string]: any }, id: string, except: number): number
+	return piecesOf(decor, id) - placedCount(decor.Slots, id, except)
 end
 
 local function slotsForLevel(level: number): number
@@ -89,12 +137,26 @@ end
 
 -- Ownership -----------------------------------------------------------------------------------------
 
+-- Reward grant ('Decor' EconomyService kind: Sets, Season, Store passes): exactly one piece. Repeated grants (a
+-- pass is re-applied on every join) never stack: the count only rises to 1, never above what the player had.
 function DecorService.own(player: Player, id: string)
 	local profile = DataService.get(player)
 	if not profile or type(id) ~= "string" or rowById[id] == nil then
 		return
 	end
-	decorOf(profile).Owned[id] = true
+	local decor = decorOf(profile)
+	local before = piecesOf(decor, id)
+	if before >= 1 then
+		return
+	end
+	decor.Owned[id] = 1
+	StateService.sync(player, STATE_KEY)
+end
+
+-- Purchase: one more piece (caller checked the cap and took the price).
+local function addPiece(player: Player, profile: Profile, id: string)
+	local decor = decorOf(profile)
+	decor.Owned[id] = math.min(piecesOf(decor, id) + 1, MAX_PIECES)
 	StateService.sync(player, STATE_KEY)
 end
 
@@ -113,7 +175,7 @@ local function rebuildSlot(folder: Instance, plot: PlotService.Plot, decor: { [s
 	local id = decor.Slots[i]
 	local row = if type(id) == "string" then rowById[id] else nil
 	local anchor = plot.Anchors[i]
-	if not row or decor.Owned[id] ~= true or anchor == nil then
+	if not row or piecesOf(decor, id) < 1 or anchor == nil then
 		return
 	end
 	local model = DecorBuilder.build(row, anchor, folder)
@@ -166,11 +228,15 @@ local function onBuy(player: Player, id: any)
 	if not profile or not row then
 		return
 	end
-	if decorOf(profile).Owned[id] == true then
-		return
-	end
 	local pearls = row.Pearls
 	local shells = row.Shells
+	if type(pearls) ~= "number" and type(shells) ~= "number" then
+		return -- reward-only row
+	end
+	if piecesOf(decorOf(profile), id) >= MAX_PIECES then
+		toast(player, RULES.MaxPiecesText, "bad")
+		return
+	end
 	if type(pearls) == "number" then
 		if not EconomyService.spendPearls(player, pearls, Config.Telemetry.Transactions.Decor) then
 			toast(player, RULES.NoPearlsText, "bad")
@@ -182,9 +248,9 @@ local function onBuy(player: Player, id: any)
 			return
 		end
 	else
-		return -- reward-only row
+		return
 	end
-	DecorService.own(player, id)
+	addPiece(player, profile, id)
 end
 
 local function onSet(player: Player, slot: any, id: any)
@@ -206,7 +272,12 @@ local function onSet(player: Player, slot: any, id: any)
 		return
 	end
 	local decor = decorOf(profile)
-	if id ~= "" and (rowById[id] == nil or decor.Owned[id] ~= true) then
+	if decor.Slots[slot] == id then
+		return -- same item (or already empty): nothing to do
+	end
+	-- "" always empties the slot; otherwise a piece must be free in the other slots (the piece now in this slot,
+	-- if any, is freed by the swap).
+	if id ~= "" and (rowById[id] == nil or freePieces(decor, id, slot) < 1) then
 		return
 	end
 	decor.Slots[slot] = id

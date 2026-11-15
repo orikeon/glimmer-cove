@@ -19,6 +19,9 @@ local Decor = require(Data:WaitForChild("Decor"))
 local Store = require(Data:WaitForChild("Store"))
 local Icons = require(Data:WaitForChild("Icons"))
 
+-- Decor anchor i unlocks at player level DECOR_LEVELS[i] (8 anchors per plot); also caps owned pieces per decor.
+local DECOR_LEVELS: { number } = { 5, 5, 5, 5, 6, 8, 10, 12 }
+
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
 
@@ -105,9 +108,9 @@ local Config = {
 		-- the name/line column takes the rest. UpgradeNameFrac = height share of the name inside that column.
 		UpgradeNameFrac = 0.55, UpgradeLevelWidth = 96, BuyButtonWidth = 120,
 		-- Cove panel, Pool tab (GDD 3.6): header (rate + clam line, hint line) over a SlotGrid of resident slots;
-		-- pressing a slot opens the glim Inventory (T107). PoolPickerBarHeight / PoolBackWidth: Decor picker title bar.
+		-- pressing a slot opens the glim Inventory (T107).
 		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,
-		PoolPickerBarHeight = 48, PoolBackWidth = 96, PoolRateDecimals = 1,
+		PoolRateDecimals = 1,
 		-- Pool slot / inventory texts (%d = slot number).
 		PoolSlotCaption = "Slot %d", PoolEmptyLabel = "Empty", PoolChangeText = "Change",
 		PoolInvTitle = "Slot %d: choose a resident", PoolInvSort = "Sort: pearls/min", PoolInvEmpty = "No Glims caught yet",
@@ -160,12 +163,22 @@ local Config = {
 		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
 		GearSwatchSize = 28, GearSwatchStroke = 1, GearHeaderHeight = 34, GearFromColor = hex("#8A97A6"),
 		GearFromButtons = 2, GearStyleNameFrac = 0.55,
-		-- Cove panel, Decor tab (GDD 5.7): slot chip grid (DecorColumns per row, chip height, gap, locked chip
-		-- background), section title height; shop rows show name over archetype (UpgradeNameFrac) with a Buy button
-		-- of DecorBuyWidth or a "From:" label of DecorFromWidth on the right. DecorConfirmWindow: seconds after a
-		-- press during which a decor change plays ui_confirm.
-		DecorColumns = 4, DecorChipHeight = 56, DecorChipGap = 6, DecorSectionHeight = 34,
-		DecorLockedBg = hex("#3A4652"), DecorBuyWidth = 170, DecorFromWidth = 220, DecorConfirmWindow = 3,
+		-- Cove panel, Decor tab (GDD 5.7, T108): a hint line of DecorHintHeight over a SlotGrid of decor spots;
+		-- pressing a spot opens the decor Inventory. DecorLockedBg = locked slot background (SlotGrid).
+		-- DecorConfirmWindow: seconds after a press during which a decor change plays ui_confirm.
+		DecorHintHeight = 34, DecorLockedBg = hex("#3A4652"), DecorConfirmWindow = 3,
+		-- Decor texts (%d = spot number / count / level, %s = formatted text).
+		DecorHintText = "Tap a spot to place decor. Each piece is bought separately.",
+		DecorLockedText = "Reach level %d to decorate your cove",
+		DecorSlotCaption = "Spot %d", DecorEmptyLabel = "Empty", DecorChangeText = "Change", DecorSlotLockText = "Lv %d",
+		DecorInvTitle = "Spot %d: choose decor", DecorInvEmpty = "No decor available yet",
+		DecorFreeBadge = "x%d", DecorHereText = "Here",
+		DecorPearlsBadge = "%s pearls", DecorShellsBadge = "%s shells", DecorFromText = "From: %s",
+		DecorOwnedText = "Owned: %d (free %d)",
+		DecorPricePearlsText = "Price: %s pearls", DecorPriceShellsText = "Price: %s Star Shells",
+		DecorPlaceText = "Place here", DecorRemoveText = "Remove from spot",
+		DecorBuyPearlsText = "Buy 1 for %s pearls", DecorBuyShellsText = "Buy 1 for %s Star Shells",
+		DecorMaxText = "Max %d",
 		-- Friends panel (GDD 3.9, 3.10, 9): header of three FriendsHeaderLine lines (gifts | splashes, bonus, hint);
 		-- player rows show name over "Lv n  Cove n" (UpgradeNameFrac) with Visit and Gift buttons of
 		-- FriendsButtonWidth on the right; FriendsEmptyHeight = height of the "nobody here" message.
@@ -1333,9 +1346,13 @@ local Config = {
 	-- Cove decor rows (GDD 5.7): { Id, Name, Archetype, Color, Color2, Pearls?, Shells?, Source? }.
 	Decor = (Decor :: any) :: { { [string]: any } },
 	-- Decor anchor i unlocks at player level Levels[i] (8 anchors per plot).
-	DecorSlots = { Levels = { 5, 5, 5, 5, 6, 8, 10, 12 } :: { number } },
-	-- BuyDecor/SetDecor: min seconds between calls per player; failure toasts.
-	DecorRules = { RateInterval = 0.25, NoPearlsText = "Not enough pearls", NoShellsText = "Not enough Star Shells" },
+	DecorSlots = { Levels = DECOR_LEVELS },
+	-- BuyDecor/SetDecor: min seconds between calls per player; failure toasts. Decor is owned per piece (T108):
+	-- MaxPieces = most pieces of one decor a player can own (one per anchor; more would be useless).
+	DecorRules = {
+		RateInterval = 0.25, NoPearlsText = "Not enough pearls", NoShellsText = "Not enough Star Shells",
+		MaxPieces = #DECOR_LEVELS, MaxPiecesText = "You have enough of these for every spot",
+	},
 	-- Primitive decor archetypes (server/World/DecorBuilder). All sizes in studs; cylinders are
 	-- { height, diameter }; Y is up from the ground point, -Z is the model's facing direction.
 	-- Footprint stays within MaxFootprint x MaxFootprint studs.
