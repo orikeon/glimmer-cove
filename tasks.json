@@ -2233,7 +2233,7 @@
         "Buying a 'Warm Lantern' 8 times lets the player fill all 8 spots with lanterns; the 9th buy is refused (button disabled, server refuses too).",
         "Studio check (manual): migrate an old profile, buy/place/remove on desktop and phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T109",
