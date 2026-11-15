@@ -565,7 +565,9 @@ Axes: +Z is south (towards the open sea), +X is east. Ground heights are the Y o
 | Hub decoration | 6 palms and 6 lantern posts along the plaza edges, 6 rocks. |
 
 Water is not a server Part: every client owns one local water plane (2048 x 60 x 2048, top at the tide
-level, #3EC6D8, Transparency 0.45, no collisions). Players wade or walk under it; when the camera is
+level, #3EC6D8, Transparency 0.45, no collisions). Players wade in shallow water; where the water is deeper
+than Swim.EnterDepth (8.5) they float at the surface (client buoyancy, swim animation, Swim.SpeedMult speed)
+and cannot walk on the seabed. The sea stays a client-local Part, no Terrain water. When the camera is
 below the surface the screen gets a blue tint and the underwater ambience.
 
 Part budget: hub about 90, flats 40, kelp 200, terraces 60, coves 8 x (12 + up to 64 decor), nodes at
@@ -899,7 +901,7 @@ Each wave is one task that only touches `src/shared/Data/*.luau`. If a wave need
 ## 16. Out of scope (deliberately not built)
 
 Player-to-player trading or item transfer. Stealing from other players. Combat, health, enemies.
-Swimming or boats (players wade and walk under the water plane). Free placement building (decor uses
+Diving, free swimming in 3D or boats (deep water only floats players at the surface, GDD 8). Free placement building (decor uses
 fixed anchors). Custom chat, guilds, global leaderboards (`OrderedDataStore`). Pets that fight or level
 by feeding. Paid currency for pearls. Loot boxes, wheels, eggs or any paid chance. Music tracks.
 Session locking across servers (single `SetAsync` with retries is accepted for v1). Localisation

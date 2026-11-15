@@ -4,6 +4,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local SwimUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SwimUtil"))
+local WorldClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorldClock"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 
@@ -42,6 +44,10 @@ local sources: { Source } = {}
 local stored: { [Player]: Derived } = {}
 local temps: { [Player]: Temp } = {}
 local charConns: { [Player]: RBXScriptConnection } = {}
+local removeConns: { [Player]: RBXScriptConnection } = {}
+-- T90: server-side deep water float flag (same SwimUtil hysteresis as the client SwimController).
+local swimming: { [Player]: boolean } = {}
+local swimLoopStarted = false
 local tempToken = 0
 
 local function charmSlotsFor(level: number): number
@@ -111,6 +117,13 @@ local function tempAdd(player: Player): number
 	return 0
 end
 
+-- Derived WalkSpeed (already clamped in finalize) + Dash temp add, times Swim.SpeedMult while floating.
+-- The swim result is deliberately not clamped to WalkMin..WalkMax (T90).
+local function walkSpeedFor(player: Player): number
+	local speed = StatService.get(player).WalkSpeed + tempAdd(player)
+	return speed * (if swimming[player] then Config.Swim.SpeedMult else 1)
+end
+
 local function applyWalkSpeed(player: Player)
 	local character = player.Character
 	if not character then
@@ -118,15 +131,53 @@ local function applyWalkSpeed(player: Player)
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.WalkSpeed = StatService.get(player).WalkSpeed + tempAdd(player)
+		humanoid.WalkSpeed = walkSpeedFor(player)
 	end
 end
 
 local function onCharacterAdded(player: Player, character: Model)
+	swimming[player] = nil
 	task.spawn(function()
 		local humanoid = character:WaitForChild("Humanoid", Config.Base.HumanoidWait)
 		if humanoid and humanoid:IsA("Humanoid") and player.Character == character then
-			humanoid.WalkSpeed = StatService.get(player).WalkSpeed + tempAdd(player)
+			humanoid.WalkSpeed = walkSpeedFor(player)
+		end
+	end)
+end
+
+-- One pass of the shared swim loop: recompute every living character's float flag, re-apply speed on change.
+local function checkSwimming()
+	local level = WorldClock.tide().Level
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local wasSwimming = swimming[player] == true
+		local nowSwimming = false
+		if character and humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+			local groundY = SwimUtil.groundY(root.Position, { character })
+			nowSwimming = SwimUtil.shouldFloat(wasSwimming, SwimUtil.depth(level, groundY))
+		end
+		if nowSwimming ~= wasSwimming then
+			swimming[player] = if nowSwimming then true else nil
+			applyWalkSpeed(player)
+		end
+	end
+end
+
+-- Single shared loop for all players (not one per player).
+local function startSwimLoop()
+	if swimLoopStarted then
+		return
+	end
+	swimLoopStarted = true
+	task.spawn(function()
+		while true do
+			task.wait(Config.Swim.ServerCheckInterval)
+			local ok, err = pcall(checkSwimming)
+			if not ok then
+				warn(`[StatService] swim check failed: {tostring(err)}`)
+			end
 		end
 	end)
 end
@@ -137,6 +188,9 @@ local function watchPlayer(player: Player)
 	end
 	charConns[player] = player.CharacterAdded:Connect(function(character: Model)
 		onCharacterAdded(player, character)
+	end)
+	removeConns[player] = player.CharacterRemoving:Connect(function()
+		swimming[player] = nil
 	end)
 	local character = player.Character
 	if character then
@@ -150,8 +204,14 @@ local function onPlayerRemoving(player: Player)
 		conn:Disconnect()
 	end
 	charConns[player] = nil
+	local removeConn = removeConns[player]
+	if removeConn then
+		removeConn:Disconnect()
+	end
+	removeConns[player] = nil
 	stored[player] = nil
 	temps[player] = nil
+	swimming[player] = nil
 end
 
 function StatService.addSource(name: string, fn: SourceFn)
@@ -235,6 +295,11 @@ function StatService.setTempSpeed(player: Player, add: number, seconds: number)
 	end)
 end
 
+-- True while the server considers the player floating in deep water (T90; for quests / telemetry).
+function StatService.isSwimming(player: Player): boolean
+	return swimming[player] == true
+end
+
 function StatService.init()
 	StateService.provide("stats", function(player: Player, _profile: Profile): any
 		return StatService.get(player)
@@ -247,6 +312,7 @@ function StatService.start()
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end
+	startSwimLoop()
 
 	DataService.onLoaded(function(player: Player, _profile: Profile)
 		StatService.recompute(player)

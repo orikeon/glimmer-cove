@@ -762,6 +762,7 @@ local Config = {
 		JumpGrace = 0.5, -- seconds the controller stays off after a water jump (lets players climb onto a ledge)
 		SpeedMult = 0.6, -- walk speed multiplier while floating (applied by the server in T90)
 		CheckInterval = 0.1, -- seconds between depth checks (Heartbeat accumulator)
+		ServerCheckInterval = 0.2, -- seconds between the server's shared swim-flag checks of all players (T90, StatService)
 		IdleSpeed = 1, -- horizontal studs/s below which the swim idle animation plays instead of the swim stroke
 		Debug = false, -- Studio-only print on every float start / stop with depth, level and position
 	},
