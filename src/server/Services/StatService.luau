@@ -156,7 +156,8 @@ local function checkSwimming()
 		local nowSwimming = false
 		if character and humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
 			local groundY = SwimUtil.groundY(root.Position, { character })
-			nowSwimming = SwimUtil.shouldFloat(wasSwimming, SwimUtil.depth(level, groundY))
+			local standHeight = SwimUtil.standHeight(humanoid, root)
+			nowSwimming = SwimUtil.shouldFloat(wasSwimming, SwimUtil.depth(level, groundY), standHeight)
 		end
 		if nowSwimming ~= wasSwimming then
 			swimming[player] = if nowSwimming then true else nil

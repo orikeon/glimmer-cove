@@ -750,8 +750,12 @@ local Config = {
 	-- client-local Part: no Terrain water, no Humanoid Swimming state. Depth = tide level minus the ground Y under the root.
 	Swim = {
 		Enabled = true, -- false = never float (players walk on the seabed as before T89)
-		EnterDepth = 8.5, -- water depth (studs) above which floating starts; > 6.5 so Shell / Glass Flats (Y -2) never float
-		ExitDepth = 7.5, -- water depth (studs) below which floating stops (hysteresis with EnterDepth); also > 6.5
+		-- T91: per-avatar thresholds (SwimUtil.shouldFloat). standHeight = HipHeight + root.Size.Y / 2.
+		-- Enter when depth > standHeight + HeadAbove + EnterMargin (at least exit + MinGap); exit when
+		-- depth < standHeight + FloatDepth (feet reach the ground while floating). Typical R15: enter ~5.0 (MinGap applies), exit 4.6.
+		HeadAbove = 1.5, -- studs from the root centre to the top of the head (approx.)
+		EnterMargin = 0.3, -- studs the head must be under water before floating starts
+		MinGap = 0.4, -- min studs between the enter depth and the exit depth (hysteresis, prevents flicker)
 		FloatDepth = 1.6, -- studs the HumanoidRootPart rests below the water surface (head stays above water)
 		RayLength = 40, -- studs of the downward ray from the root that finds the ground (no hit = deep)
 		Gain = 6, -- vertical controller: vy = clamp((targetY - rootY) * Gain, -MaxRise, MaxRise)

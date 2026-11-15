@@ -1,5 +1,6 @@
 --!strict
--- Deep water float (T89, GDD 8): when the water under the local character is deeper than Config.Swim.EnterDepth the
+-- Deep water float (T89/T91, GDD 8): when the water under the local character would cover its head (per avatar,
+-- SwimUtil.shouldFloat with SwimUtil.standHeight; same rule as the server speed flag in StatService) the
 -- root is held FloatDepth below the client sea surface (WorldClock.tide().Level, the same level TideController draws)
 -- by one LinearVelocity in Line mode along the world Y axis (it constrains only velocity along that line, so X/Z stay
 -- free). Horizontal movement stays the normal Humanoid move direction (Freefall keeps air control). The sea stays a Part: no Terrain water, no Humanoid state changes, no PlatformStand.
@@ -164,7 +165,8 @@ local function check(state: CharState)
 	state.level = WorldClock.tide().Level
 	local ground = SwimUtil.groundY(state.root.Position, state.ignore)
 	local depth = SwimUtil.depth(state.level, ground)
-	local should = SwimUtil.shouldFloat(state.floating, depth)
+	local standHeight = SwimUtil.standHeight(state.humanoid, state.root)
+	local should = SwimUtil.shouldFloat(state.floating, depth, standHeight)
 	if should and not state.floating then
 		startFloating(state, depth)
 	elseif not should and state.floating then

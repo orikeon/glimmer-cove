@@ -566,8 +566,10 @@ Axes: +Z is south (towards the open sea), +X is east. Ground heights are the Y o
 
 Water is not a server Part: every client owns one local water plane (2048 x 60 x 2048, top at the tide
 level, #3EC6D8, Transparency 0.45, no collisions). Players wade in shallow water; where the water is deeper
-than Swim.EnterDepth (8.5) they float at the surface (client buoyancy, swim animation, Swim.SpeedMult speed)
-and cannot walk on the seabed. The sea stays a client-local Part, no Terrain water. When the camera is
+than the character's head (per avatar, Swim.HeadAbove + EnterMargin above the standing root) they float at the
+surface (client buoyancy, swim animation, Swim.SpeedMult speed) and cannot walk on the seabed. They stand again
+once the feet of the floating character reach the ground (depth < standing root height + Swim.FloatDepth).
+At high tide this includes Shell Flats and Glass Flats. The sea stays a client-local Part, no Terrain water. When the camera is
 below the surface the screen gets a blue tint and the underwater ambience.
 
 Part budget: hub about 90, flats 40, kelp 200, terraces 60, coves 8 x (12 + up to 64 decor), nodes at

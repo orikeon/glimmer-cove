@@ -55,4 +55,5 @@ The island ramps (beach ramp to Shell Flats shore Z 50..62, and the island -> Ke
 - 2026-11-15  Terraces: mesa tops without coral are spawn surfaces (SpawnSurface tag); bubbles keep >= MinRise (10) studs of rise below TopY (T86).
 - 2026-11-15  Gentle Coral spawn: most bubbles appear 9-26 studs around players in the zone, max 4 per player, random spawn otherwise (T87).
 - 2026-11-15  Zone Respawn applies only after a catch; an unclaimed Bubble pop waits Bubble.ExpireRespawn (1 s) before the area may spawn again (T88).
-- 2026-11-15  High tide: deep water (> 8.5 studs) floats players at the surface at 0.6 speed instead of Terrain swimming; seabed no longer walkable at high tide (T89/T90).
+- 2026-11-15  High tide: water deeper than the character's head (per avatar, Swim.HeadAbove + EnterMargin) floats players at the surface at 0.6 speed instead of Terrain swimming; seabed no longer walkable at high tide (T89/T90).
+- 2026-11-15  Floating now starts when the head would be under water (per avatar: HipHeight + root half height + Swim.HeadAbove + EnterMargin, exit below stand height + FloatDepth); Shell Flats and Glass Flats float at high tide (T91).
