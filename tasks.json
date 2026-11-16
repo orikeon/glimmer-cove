@@ -2438,7 +2438,7 @@
         "Rare colours require the Tide Rank (server checks).",
         "Dyed decor looks the same for every client after rejoin."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T119",
