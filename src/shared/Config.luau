@@ -112,7 +112,7 @@ local Config = {
 		PoolHeaderHeight = 64, PoolHeaderLineFrac = 0.55, PoolHeaderSplit = 0.5,
 		PoolRateDecimals = 1,
 		-- Pool slot / inventory texts (%d = slot number).
-		PoolSlotCaption = "Slot %d", PoolEmptyLabel = "Empty", PoolChangeText = "Change",
+		PoolSlotCaption = "Slot %d", PoolEmptyLabel = "Empty",
 		PoolInvTitle = "Slot %d: choose a resident", PoolInvSort = "Sort: pearls/min", PoolInvEmpty = "No Glims caught yet",
 		PoolHereText = "Here", PoolOtherSlotText = "Slot %d", PoolAssignText = "Assign to slot %d",
 		PoolMoveText = "Move here", PoolRemoveText = "Remove from slot",
@@ -169,14 +169,14 @@ local Config = {
 		GearShellsBadge = "%s", GearShellsPriceText = "Price: %s Star Shells", GearShellsBuyText = "Buy %s Star Shells",
 		-- Tools tab (T109): a SlotGrid of family slots; pressing one opens that family's tool Inventory.
 		-- Texts: %s = family / ability name / formatted price, %d = level.
-		GearToolCaption = "%s (%s)", GearToolChangeText = "Change", GearToolEmptyLabel = "Empty",
+		GearToolCaption = "%s (%s)",GearToolEmptyLabel = "Empty",
 		GearToolLockText = "Lv %d", GearToolLockedText = "Locked",
 		GearToolInvTitle = "%s tools", GearToolInvEmpty = "No tools in this family",
 		GearEquippedText = "Equipped", GearEquipText = "Equip", GearPriceBadge = "%s pearls",
 		GearNeedsLevelText = "Needs level %d", GearPriceText = "Price: %s pearls",
 		GearBuyText = "Buy %s pearls", GearLevelText = "Level %d",
 		-- Charms tab (T110): a SlotGrid of charm slots; pressing an unlocked slot opens the charm Inventory.
-		-- Texts: %d = slot number. Locked / empty / Change texts reuse the GearTool* texts above.
+		-- Texts: %d = slot number. Locked / empty texts reuse the GearTool* texts above.
 		GearCharmCaption = "Slot %d", GearCharmInvTitle = "Slot %d: choose a charm",
 		GearCharmInvEmpty = "No charms yet", GearCharmHereText = "Here", GearCharmSlotBadge = "Slot %d",
 		GearCharmEquipText = "Equip in slot %d", GearCharmMoveText = "Move to slot %d", GearCharmRemoveText = "Remove",
@@ -187,7 +187,7 @@ local Config = {
 		-- Decor texts (%d = spot number / count / level, %s = formatted text).
 		DecorHintText = "Tap a spot to place decor. Each piece is bought separately.",
 		DecorLockedText = "Reach level %d to decorate your cove",
-		DecorSlotCaption = "Spot %d", DecorEmptyLabel = "Empty", DecorChangeText = "Change", DecorSlotLockText = "Lv %d",
+		DecorSlotCaption = "Spot %d", DecorEmptyLabel = "Empty",DecorSlotLockText = "Lv %d",
 		DecorInvTitle = "Spot %d: choose decor", DecorInvEmpty = "No decor available yet",
 		DecorFreeBadge = "x%d", DecorHereText = "Here",
 		DecorPearlsBadge = "%s pearls", DecorShellsBadge = "%s shells", DecorFromText = "From: %s",

@@ -469,7 +469,6 @@ refreshPool = function()
 				DrawIcon = function(holder: Frame)
 					ItemIcon.glim(holder, key)
 				end,
-				Action = P.PoolChangeText,
 				OnPress = open,
 				Highlight = invSlot == n,
 			})
@@ -883,7 +882,6 @@ refreshDecor = function()
 				Label = row.Name,
 				IconKey = row.Id,
 				DrawIcon = drawDecor(row),
-				Action = P.DecorChangeText,
 				OnPress = open,
 				Highlight = decorInvSlot == n,
 			})

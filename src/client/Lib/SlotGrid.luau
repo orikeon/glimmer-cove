@@ -4,7 +4,8 @@
 -- badge, lock, action and highlight are plain property writes; the icon is redrawn only when state.IconKey changes
 -- (glim viewports are expensive). Works inside Panel.list (width = parent, height = rows, AutomaticSize Y).
 -- Cell: caption on top, icon in the middle, label at the bottom, badge chip top-right, optional Action strip over
--- the bottom of the icon area. Cells are Selectable TextButtons (GamepadNav). Pressing the cell or its Action
+-- the bottom of the icon area (an overlay: the icon always fills the whole icon area, so no room is reserved for it;
+-- a state without Action hides any strip left by an earlier state). Cells are Selectable TextButtons (GamepadNav). Pressing the cell or its Action
 -- calls state.OnPress (ui_click + Ui.pop); Locked cells show the Lock glyph + text and ignore presses.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

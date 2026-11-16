@@ -423,7 +423,6 @@ refreshTools = function()
 				Label = row.Name,
 				IconKey = id,
 				DrawIcon = drawTool(id, family),
-				Action = P.GearToolChangeText,
 				OnPress = open,
 				Highlight = invFamily == family,
 			})
@@ -631,7 +630,6 @@ refreshCharms = function()
 				Label = row.Name,
 				IconKey = id,
 				DrawIcon = drawCharm(id),
-				Action = P.GearToolChangeText,
 				OnPress = open,
 				Highlight = invSlot == slot,
 			})
@@ -917,7 +915,6 @@ refreshStyle = function()
 				LabelColor = cosmeticNameColor(row),
 				IconKey = id,
 				DrawIcon = drawCosmetic(row),
-				Action = P.GearToolChangeText,
 				OnPress = open,
 				Highlight = invStyleSlot == slot,
 			})
@@ -928,7 +925,6 @@ refreshStyle = function()
 				LabelColor = P.SubText,
 				IconKey = GHOST_PREFIX .. slot,
 				DrawIcon = drawGhostStyle(slot),
-				Action = P.GearToolChangeText,
 				OnPress = open,
 				Highlight = invStyleSlot == slot,
 			})
