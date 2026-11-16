@@ -1,7 +1,7 @@
 --!strict
 -- Gear panel (GDD 5.2, 5.3, 5.8, 9): Tools tab (family slots + tool Inventory, T109), Charms tab (charm slots + charm Inventory, T110),
--- Presets tab and Style tab (GDD 5.6: titles, trails, bubbles). Display only: the server owns ownership, equips
--- and presets; buttons fire BuyGear, EquipGear, SavePreset, ApplyPreset, BuyCosmetic and EquipCosmetic.
+-- Presets tab and Style tab (GDD 5.6: Title / Trail / Bubble slots + per-type Inventory, T111).
+-- Display only: the server owns ownership, equips and presets; buttons fire BuyGear, EquipGear, SavePreset, ApplyPreset, BuyCosmetic and EquipCosmetic.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -30,7 +30,7 @@ local CHARMS_TAB = "Charms"
 local PRESETS_TAB = "Presets"
 local STYLE_TAB = "Style"
 local STYLE_SLOTS: { string } = Config.CosmeticRules.Slots
-local NONE_TEXT = "None"
+local STYLE_TITLE = "Title" -- the style type whose names are shown in their own colour
 local KIND_TOOL = "Tool"
 local KIND_CHARM = "Charm"
 local KIND_GOOD = "good" -- Inventory action kinds
@@ -217,10 +217,6 @@ local function textLine(list: ScrollingFrame, order: number, text: string, heigh
 	return label
 end
 
-local function singleWidth(): number
-	return math.max(P.GearButtonWidth, P.ButtonMin.X)
-end
-
 local function smallWidth(): number
 	return math.max(P.GearSmallButtonWidth, P.ButtonMin.X)
 end
@@ -268,13 +264,6 @@ local function rightButton(frame: Frame, text: string, width: number, height: nu
 	button.AnchorPoint = Vector2.new(1, 0.5)
 	button.Position = UDim2.new(1, -(P.RowInset + (index - 1) * (width + P.RowInset)), 0.5, 0)
 	return button
-end
-
-local function styleDisabled(button: TextButton)
-	button.Active = false
-	button.AutoButtonColor = false
-	button.BackgroundColor3 = P.Disabled
-	button.TextColor3 = Ui.colors.Text
 end
 
 local function styleGood(button: TextButton)
@@ -731,169 +720,225 @@ local function buildPresets()
 	end
 end
 
--- Style tab (GDD 5.6) -------------------------------------------------------------------------------
+-- Style tab (GDD 5.6, T111) ------------------------------------------------------------------------
+-- Star Shells header over a SlotGrid with one cell per style type (built once in init, updated in place). Pressing a
+-- slot opens the Inventory of only that type: Equip / Unequip fire EquipCosmetic and close, Buy fires BuyCosmetic and
+-- stays open.
 
--- Square colour swatch; split into two halves when the row has Color2.
-local function swatch(frame: Frame, color: Color3?, color2: Color3?)
-	local size = P.GearSwatchSize
-	local box = Instance.new("Frame")
-	box.Name = "Swatch"
-	box.AnchorPoint = Vector2.new(0, 0.5)
-	box.Position = UDim2.new(0, P.RowTextPad, 0.5, 0)
-	box.Size = UDim2.fromOffset(size, size)
-	box.BackgroundColor3 = color or P.Disabled
-	box.BackgroundTransparency = if color then 0 else 1
-	box.BorderSizePixel = 0
-	box.ClipsDescendants = true
-	box.Parent = frame
-	if color2 then
-		local half = Instance.new("Frame")
-		half.Name = "Half"
-		half.BackgroundColor3 = color2
-		half.BorderSizePixel = 0
-		half.Position = UDim2.fromScale(1 / 2, 0)
-		half.Size = UDim2.fromScale(1 / 2, 1)
-		half.Parent = box
-	end
-	Ui.stroke(box, P.SubText, P.GearSwatchStroke)
+local GROUP_OWNED: number = P.GearStyleRankOwned -- inventory sort groups
+local GROUP_BUYABLE: number = P.GearStyleRankBuyable
+local GROUP_REWARD: number = P.GearStyleRankReward
+
+local styleHeader: TextLabel? = nil
+local styleGrid: SlotGrid.Grid? = nil
+local styleInv: Inventory.Handle? = nil
+local invStyleSlot: string? = nil
+
+local cosmeticById: { [string]: CosmeticRow } = {}
+local cosmeticIndex: { [string]: number } = {}
+for i, row in COSMETICS do
+	cosmeticById[row.Id] = row
+	cosmeticIndex[row.Id] = i
 end
 
--- Name label right of the swatch, `reserved` UI units kept free on the right. With a non-empty `source`
--- the name takes the top part and a grey "From: <source>" line sits below it.
-local function styleName(frame: Frame, text: string, reserved: number, source: string?)
-	local left = P.RowTextPad * 2 + P.GearSwatchSize
-	local hasSource = source ~= nil and source ~= ""
-	local nameFrac = if hasSource then P.GearStyleNameFrac else 1
-	Ui.label({
-		Name = "Name",
-		Text = text,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(left, 0),
-		Size = UDim2.new(1, -(left + reserved), nameFrac, 0),
-		Parent = frame,
-	})
-	if hasSource then
-		local from = Ui.label({
-			Name = "From",
-			Text = `From: {source}`,
-			TextColor3 = P.GearFromColor,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Position = UDim2.new(0, left, nameFrac, 0),
-			Size = UDim2.new(1, -(left + reserved), 1 - nameFrac, 0),
-			Parent = frame,
-		})
-		Ui.hintText(from)
+local function drawGhostStyle(slot: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glyph(holder, ItemIcon.styleSlotSpec(slot), { Ghost = true })
 	end
 end
 
-local function equipButton(frame: Frame, slot: string, id: string, isEquipped: boolean, width: number, height: number)
-	if isEquipped then
-		local button = rightButton(frame, "Equipped", width, height, 1)
-		button.Name = "Equipped"
-		styleDisabled(button)
-		return
+local function drawCosmetic(row: CosmeticRow): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.swatch(holder, row.Color, row.Color2, row.Slot)
 	end
-	local button = rightButton(frame, "Equip", width, height, 1)
-	button.Name = "Equip"
-	button.Activated:Connect(function()
-		fire("EquipCosmetic", slot, id)
-	end)
 end
 
--- Rows of one slot, owned first (catalogue order kept within each group).
+-- Titles show their name in their own colour.
+local function cosmeticNameColor(row: CosmeticRow): Color3?
+	return if row.Slot == STYLE_TITLE then row.Color else nil
+end
+
+local function closeStyleInv()
+	local inv = styleInv
+	if inv then
+		inv.close()
+	end
+end
+
+local function styleGroup(row: CosmeticRow, owned: { [any]: any }): number
+	if owned[row.Id] == true then
+		return GROUP_OWNED
+	end
+	return if type(row.Price) == "number" then GROUP_BUYABLE else GROUP_REWARD
+end
+
+-- Rows of one slot: owned first, then buyable by price ascending, then reward-only (catalogue order breaks ties).
 local function rowsOfSlot(slot: string, owned: { [any]: any }): { CosmeticRow }
 	local rows: { CosmeticRow } = {}
-	local index: { [CosmeticRow]: number } = {}
-	for i, row in COSMETICS do
+	for _, row in COSMETICS do
 		if row.Slot == slot then
 			table.insert(rows, row)
-			index[row] = i
 		end
 	end
 	table.sort(rows, function(a: CosmeticRow, b: CosmeticRow): boolean
-		local ao = owned[a.Id] == true
-		local bo = owned[b.Id] == true
-		if ao ~= bo then
-			return ao
+		local ga, gb = styleGroup(a, owned), styleGroup(b, owned)
+		if ga ~= gb then
+			return ga < gb
 		end
-		return index[a] < index[b]
+		if ga == GROUP_BUYABLE then
+			local pa, pb = num(a.Price), num(b.Price)
+			if pa ~= pb then
+				return pa < pb
+			end
+		end
+		return cosmeticIndex[a.Id] < cosmeticIndex[b.Id]
 	end)
 	return rows
 end
 
-local function buildStyle()
-	local list = freshList(STYLE_TAB)
-	if list == nil then
-		return
-	end
+local function styleItems(slot: string): { Inventory.Item }
 	local owned, equipped = cosmeticsState()
 	local balance = shells()
-	local height = Panel.rowHeight()
-	local width = singleWidth()
-	local reserved = rightArea(width, 1)
-	local order = 1
-
-	local header = textLine(list, order, `Star Shells: {Format.number(balance)}`, P.GearHeaderHeight, Ui.colors.Accent)
-	header.Name = "Header"
-
-	for _, slot in STYLE_SLOTS do
-		order += 1
-		textLine(list, order, slot, P.GearSectionHeight, Ui.colors.Accent).Name = slot
-
-		local current = str(equipped[slot])
-		order += 1
-		local none = Panel.row(list, height)
-		none.Name = `{slot}None`
-		none.LayoutOrder = order
-		swatch(none, nil, nil)
-		styleName(none, NONE_TEXT, reserved)
-		equipButton(none, slot, "", current == "", width, height)
-
-		for _, row in rowsOfSlot(slot, owned) do
-			order += 1
-			local frame = Panel.row(list, height)
-			frame.Name = row.Id
-			frame.LayoutOrder = order
-			swatch(frame, row.Color, row.Color2)
-
-			local price = row.Price
-			if owned[row.Id] == true then
-				styleName(frame, row.Name, reserved, row.Source)
-				equipButton(frame, slot, row.Id, current == row.Id, width, height)
-			elseif type(price) == "number" then
-				styleName(frame, row.Name, reserved)
-				local button = rightButton(frame, `Buy {Format.number(price)}`, width, height, 1)
-				button.Name = "Buy"
-				if balance >= price then
-					styleGood(button)
-				else
-					button.BackgroundColor3 = P.Disabled
-				end
-				local id = row.Id
-				button.Activated:Connect(function()
+	local current = str(equipped[slot])
+	local items: { Inventory.Item } = {}
+	for _, row in rowsOfSlot(slot, owned) do
+		local id = row.Id
+		local price = row.Price
+		local lines: { Inventory.Line } = {}
+		local actions: { Inventory.Action } = {}
+		local badge = ""
+		local badgeColor: Color3? = nil
+		local dim = false
+		if owned[id] == true then
+			table.insert(lines, { Text = P.GearOwnedText })
+			if current == id then
+				badge = P.GearEquippedText
+				badgeColor = Ui.colors.Good
+				table.insert(actions, {
+					Text = P.GearUnequipText,
+					Kind = KIND_BAD,
+					OnPress = function()
+						fire("EquipCosmetic", slot, "")
+						closeStyleInv()
+					end,
+				})
+			else
+				table.insert(actions, {
+					Text = P.GearEquipText,
+					Kind = KIND_GOOD,
+					OnPress = function()
+						fire("EquipCosmetic", slot, id)
+						closeStyleInv()
+					end,
+				})
+			end
+		elseif type(price) == "number" then
+			local priceText = Format.number(price)
+			badge = string.format(P.GearShellsBadge, priceText)
+			table.insert(lines, { Text = string.format(P.GearShellsPriceText, priceText) })
+			table.insert(actions, {
+				Text = string.format(P.GearShellsBuyText, priceText),
+				Kind = if balance >= price then KIND_GOOD else KIND_DISABLED,
+				OnPress = function()
 					if shells() >= price then
 						fire("BuyCosmetic", id)
 					else
 						Sound.play("ui_error")
 					end
-				end)
-			else
-				-- Reward-only: the source text takes the button's place, wider so long sources fit.
-				local fromWidth = rightArea(width, P.GearFromButtons)
-				styleName(frame, row.Name, fromWidth)
-				local from = Ui.label({
-					Name = "From",
-					Text = `From: {row.Source}`,
-					TextColor3 = P.GearFromColor,
-					TextXAlignment = Enum.TextXAlignment.Right,
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.new(1, -P.RowInset, 0, 0),
-					Size = UDim2.new(0, fromWidth - P.RowInset, 1, 0),
-					Parent = frame,
-				})
-				Ui.hintText(from)
-			end
+				end,
+			})
+		else
+			-- Reward-only: no action, the From line explains where it comes from.
+			dim = true
+			table.insert(lines, { Text = string.format(P.GearFromText, row.Source) })
 		end
+		table.insert(items, {
+			Id = id,
+			Name = row.Name,
+			NameColor = cosmeticNameColor(row),
+			IconKey = id,
+			DrawIcon = drawCosmetic(row),
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Dim = dim,
+			Lines = lines,
+			Actions = actions,
+		})
+	end
+	return items
+end
+
+local refreshStyle: () -> ()
+
+local function openStyleInventory(slot: string)
+	local _, equipped = cosmeticsState()
+	local current = str(equipped[slot])
+	local currentRow = cosmeticById[current]
+	local handle = Inventory.open(GearPanel.panel, {
+		Title = string.format(P.GearStyleInvTitle, slot),
+		EmptyText = P.GearStyleInvEmpty,
+		SelectedId = if currentRow ~= nil and currentRow.Slot == slot then current else nil,
+	})
+	styleInv = handle
+	invStyleSlot = slot
+	-- Back, panel close, tab change or our own close: forget the handle and drop the slot highlight.
+	handle.Frame.Destroying:Once(function()
+		if styleInv == handle then
+			styleInv = nil
+			invStyleSlot = nil
+			refreshStyle()
+		end
+	end)
+	handle.setItems(styleItems(slot))
+	refreshStyle()
+end
+
+-- Updates the header and every style slot cell in place, then the open inventory.
+refreshStyle = function()
+	local header = styleHeader
+	if header then
+		header.Text = string.format(P.GearShellsHeader, Format.number(shells()))
+	end
+	local grid = styleGrid
+	if grid == nil then
+		return
+	end
+	local _, equipped = cosmeticsState()
+	for n, slot in STYLE_SLOTS do
+		local open = function()
+			openStyleInventory(slot)
+		end
+		local id = str(equipped[slot])
+		local row = cosmeticById[id]
+		if row ~= nil and row.Slot == slot then
+			grid.set(n, {
+				Caption = slot,
+				Label = row.Name,
+				LabelColor = cosmeticNameColor(row),
+				IconKey = id,
+				DrawIcon = drawCosmetic(row),
+				Action = P.GearToolChangeText,
+				OnPress = open,
+				Highlight = invStyleSlot == slot,
+			})
+		else
+			grid.set(n, {
+				Caption = slot,
+				Label = P.GearStyleNoneLabel,
+				LabelColor = P.SubText,
+				IconKey = GHOST_PREFIX .. slot,
+				DrawIcon = drawGhostStyle(slot),
+				Action = P.GearToolChangeText,
+				OnPress = open,
+				Highlight = invStyleSlot == slot,
+			})
+		end
+	end
+
+	local inv = styleInv
+	local current = invStyleSlot
+	if inv and current then
+		inv.setItems(styleItems(current))
 	end
 end
 
@@ -906,7 +951,8 @@ local function rebuildAll()
 	-- Charms: in place as well (T110).
 	refreshCharms()
 	buildPresets()
-	buildStyle()
+	-- Style: in place as well (T111).
+	refreshStyle()
 end
 
 -- Several keys often change in one patch: coalesce them into one rebuild.
@@ -935,7 +981,11 @@ function GearPanel.init()
 	note.Name = "Note"
 	Ui.hintText(note)
 	makeContent(panel.Tabs[PRESETS_TAB], PRESETS_TAB)
-	makeContent(panel.Tabs[STYLE_TAB], STYLE_TAB)
+	local styleList = Panel.list(makeContent(panel.Tabs[STYLE_TAB], STYLE_TAB))
+	local header = textLine(styleList, P.GearStyleHeaderOrder, "", P.GearHeaderHeight, Ui.colors.Accent)
+	header.Name = "Header"
+	styleHeader = header
+	styleGrid = SlotGrid.new(styleList, { Count = #STYLE_SLOTS, LayoutOrder = P.GearStyleGridOrder })
 	rebuildAll()
 end
 

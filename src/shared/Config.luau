@@ -153,16 +153,20 @@ local Config = {
 		SeasonCell = Vector2.new(120, 96), SeasonCellGap = 6, SeasonCellInset = 4, SeasonCellTierFrac = 0.2,
 		SeasonCellTextFrac = 0.3, SeasonTrackTitleHeight = 30, SeasonTrackTitleWidth = 110, SeasonLockedBg = hex("#3A4652"),
 		SeasonNoteHeight = 40,
-		-- Gear panel (GDD 5.2, 5.3, 5.8, 9): Style section titles, Charms footer note; rows have a name over line
-		-- column (UpgradeNameFrac) and right-aligned buttons: one GearButtonWidth button, or up to two
-		-- GearSmallButtonWidth buttons (preset Save/Apply). GearConfirmWindow: seconds after a button
-		-- press during which an equip/ownership change plays ui_confirm.
-		GearSectionHeight = 34, GearNoteHeight = 30,
-		GearButtonWidth = 140, GearSmallButtonWidth = 96, GearConfirmWindow = 3,
-		-- Style tab: colour swatch size and outline thickness, header height, grey "From:" label colour,
-		-- width of the reward-only "From:" label in button widths, name height share when a source line sits below.
-		GearSwatchSize = 28, GearSwatchStroke = 1, GearHeaderHeight = 34, GearFromColor = hex("#8A97A6"),
-		GearFromButtons = 2, GearStyleNameFrac = 0.55,
+		-- Gear panel (GDD 5.2, 5.3, 5.8, 9): Charms footer note; preset rows have a name over line column
+		-- (UpgradeNameFrac) and up to two right-aligned GearSmallButtonWidth buttons (Save/Apply).
+		-- GearConfirmWindow: seconds after a button press during which an equip/ownership change plays ui_confirm.
+		GearNoteHeight = 30, GearSmallButtonWidth = 96, GearConfirmWindow = 3,
+		-- Style tab (T111): Star Shells header line of GearHeaderHeight over a SlotGrid with one slot per style type;
+		-- pressing a slot opens the Inventory of that type. Texts: %s = slot name / formatted number / source.
+		GearHeaderHeight = 34, GearShellsHeader = "Star Shells: %s",
+		-- LayoutOrder of the header and the slot grid inside the Style tab list.
+		GearStyleHeaderOrder = 1, GearStyleGridOrder = 2,
+		-- Inventory sort ranks (lower = earlier): owned, then buyable (by price), then reward-only.
+		GearStyleRankOwned = 1, GearStyleRankBuyable = 2, GearStyleRankReward = 3,
+		GearStyleNoneLabel = "None", GearStyleInvTitle = "Choose a %s", GearStyleInvEmpty = "Nothing of this type yet",
+		GearUnequipText = "Unequip", GearOwnedText = "Owned", GearFromText = "From: %s",
+		GearShellsBadge = "%s", GearShellsPriceText = "Price: %s Star Shells", GearShellsBuyText = "Buy %s Star Shells",
 		-- Tools tab (T109): a SlotGrid of family slots; pressing one opens that family's tool Inventory.
 		-- Texts: %s = family / ability name / formatted price, %d = level.
 		GearToolCaption = "%s (%s)", GearToolChangeText = "Change", GearToolEmptyLabel = "Empty",
