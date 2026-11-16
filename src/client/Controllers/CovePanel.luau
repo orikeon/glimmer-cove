@@ -1092,6 +1092,14 @@ local function statueItems(slot: number): { Inventory.Item }
 			local spot = entry.spot or 0
 			table.insert(lines, { Text = string.format(STATUES.OtherSpotText, spot) })
 			badge = string.format(STATUES.OtherSpotBadge, spot)
+			-- The server moves it: the other spot is emptied.
+			table.insert(actions, {
+				Text = STATUES.MoveText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					placeDecor(slot, id)
+				end,
+			})
 		else
 			local cost = entry.price
 			local affordable = pearls() >= cost

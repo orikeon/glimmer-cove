@@ -358,18 +358,21 @@ local function onSet(player: Player, slot: any, id: any)
 	if decor.Slots[slot] == id then
 		return -- same item (or already empty): nothing to do
 	end
-	-- T116: statue slot value: a known glim key, an owned statue, not standing in any other spot.
+	-- T116: statue slot value: a known glim key and an owned statue. A statue stands in one spot only: placing it
+	-- where it already stands elsewhere moves it (the old spot is emptied).
 	if StatueInfo.isSlotId(id) then
 		local key = StatueInfo.keyOf(id)
 		if key == nil or statuesOf(profile)[key] ~= true then
 			return
 		end
-		if placedCount(decor.Slots, id, slot) > 0 then
-			toast(player, STATUES.TakenText, "bad")
-			return
-		end
 		decor.Slots[slot] = id
 		DecorService.rebuild(player, slot)
+		for i = 1, SLOT_COUNT do
+			if i ~= slot and decor.Slots[i] == id then
+				decor.Slots[i] = ""
+				DecorService.rebuild(player, i)
+			end
+		end
 		StateService.sync(player, STATE_KEY)
 		return
 	end

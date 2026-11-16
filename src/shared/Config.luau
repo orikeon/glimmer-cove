@@ -1595,7 +1595,6 @@ local Config = {
 		NotCaughtText = "Catch this Glim first",
 		OwnedText = "You already have this statue",
 		NoPearlsText = "Not enough pearls",
-		TakenText = "This statue already stands in another spot",
 		CommissionedText = "Statue commissioned: %s",
 		RewardText = "Curator reward: %s",
 		-- Decor Inventory (CovePanel). NameText: %s = glim name; prices %s = formatted pearls; OtherSpotText %d = spot.
