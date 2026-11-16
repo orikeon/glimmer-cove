@@ -460,11 +460,12 @@ refreshPool = function()
 			openInventory(n)
 		end
 		if key ~= EMPTY then
+			-- Filled slot: the income takes the caption line instead of "Slot n" (a corner badge overlapped the
+			-- caption and was cut off); empty slots keep their slot number.
 			grid.set(n, {
-				Caption = caption,
+				Caption = rateText(key, countOf(glims, key)),
 				Label = GlimInfo.displayName(key),
 				LabelColor = rarityColor(key),
-				Badge = rateText(key, countOf(glims, key)),
 				IconKey = key,
 				DrawIcon = function(holder: Frame)
 					ItemIcon.glim(holder, key)
