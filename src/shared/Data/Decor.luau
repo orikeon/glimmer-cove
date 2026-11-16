@@ -3,7 +3,10 @@
 -- main colour, Color2 the accent. Pearls / Shells = buyable price; rows without a price are reward-only and
 -- show Source. Tier ("Starter" | "Fine" | "Grand" | "Wonder", default Config.DecorRules.DefaultTier) and Level
 -- (player level needed to buy, default Config.DecorRules.DefaultLevel) are optional (T113); read them through
--- shared/DecorPrice. Pearls is the price of the first piece; later pieces follow DecorPrice.nextPrice. Pure data.
+-- shared/DecorPrice. Pearls is the price of the first piece; later pieces follow DecorPrice.nextPrice. MaxPieces
+-- (optional, T114) lowers Config.DecorRules.MaxPieces for one row. Pure data.
+-- Grand rows (T114) reuse an archetype, built larger with a glow accent; Wonder rows use their own archetypes
+-- (Lighthouse, Carousel, Gazebo), one piece each, at most one placed per cove.
 
 export type Row = {
 	Id: string,
@@ -16,11 +19,17 @@ export type Row = {
 	Source: string?,
 	Tier: string?,
 	Level: number?,
+	MaxPieces: number?,
 }
 
 -- Fine tier pearl decor (T113): needs this player level.
 local FINE_TIER = "Fine"
 local FINE_LEVEL = 12
+-- Grand tier (T114): level per row. Wonder tier: level and piece cap shared by every Wonder.
+local GRAND_TIER = "Grand"
+local WONDER_TIER = "Wonder"
+local WONDER_LEVEL = 20
+local WONDER_MAX_PIECES = 1
 
 local function hex(s: string): Color3
 	return Color3.fromHex(s)
@@ -34,6 +43,21 @@ local function fine(id: string, name: string, archetype: string, color: string, 
 	local row = pearls(id, name, archetype, color, color2, price)
 	row.Tier = FINE_TIER
 	row.Level = FINE_LEVEL
+	return row
+end
+
+local function grand(id: string, name: string, archetype: string, color: string, color2: string, price: number, level: number): Row
+	local row = pearls(id, name, archetype, color, color2, price)
+	row.Tier = GRAND_TIER
+	row.Level = level
+	return row
+end
+
+local function wonder(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
+	local row = pearls(id, name, archetype, color, color2, price)
+	row.Tier = WONDER_TIER
+	row.Level = WONDER_LEVEL
+	row.MaxPieces = WONDER_MAX_PIECES
 	return row
 end
 
@@ -59,6 +83,17 @@ local Decor: { Row } = {
 	fine("firefly_lantern", "Firefly Lantern", "Lantern", "#5E4A32", "#E8FF6B", 8000),
 	fine("root_arch", "Root Arch", "Arch", "#5E4A32", "#7ED36F", 12000),
 	fine("moss_buoy", "Moss Buoy", "Buoy", "#6FA37A", "#FFF6E5", 5000),
+	-- Grand (T114): Sunset Reef stone / glow and Glass Flats sand / glass palettes (Data/Zones).
+	grand("reef_lamp", "Reef Lantern", "Lantern", "#F2A58C", "#FF9E5E", 20000, 16),
+	grand("tidepool_bench", "Tidepool Bench", "Bench", "#F2A58C", "#CFE8F2", 25000, 16),
+	grand("glass_buoy", "Glass Buoy", "Buoy", "#9FE3F5", "#CFE8F2", 30000, 16),
+	grand("coral_palm", "Coral Palm", "Palm", "#F2A58C", "#FF9E5E", 40000, 16),
+	grand("reef_arch", "Reef Arch", "Arch", "#F2A58C", "#9FE3F5", 50000, 20),
+	grand("grand_fountain", "Grand Fountain", "Fountain", "#CFE8F2", "#9FE3F5", 60000, 20),
+	-- Wonder (T114): one per player, one placed per cove, only on roomy spots.
+	wonder("wonder_lighthouse", "Mini Lighthouse", "Lighthouse", "#FFF6E5", "#FF6B5E", 150000),
+	wonder("wonder_carousel", "Tide Carousel", "Carousel", "#FFF4F8", "#FFD86B", 250000),
+	wonder("wonder_gazebo", "Pearl Gazebo", "Gazebo", "#FFF4F8", "#BFD9FF", 400000),
 
 	shells("arch_coral", "Coral Arch", "Arch", "#FF8FA3", "#FFB067", 60),
 	shells("fountain_pearl", "Pearl Fountain", "Fountain", "#FFF4F8", "#8CCBFF", 80),

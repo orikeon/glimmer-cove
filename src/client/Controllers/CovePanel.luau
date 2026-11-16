@@ -572,7 +572,6 @@ end
 
 local DECOR_LEVELS = Config.DecorSlots.Levels
 local DECOR_SLOT_COUNT = #DECOR_LEVELS
-local DECOR_MAX = Config.DecorRules.MaxPieces
 local KIND_DISABLED = "disabled"
 local DECOR_GROUP_READY = 1 -- free pieces, or the piece placed in this spot
 local DECOR_GROUP_BUY = 2 -- buyable rows, cheapest next piece first (pearl rows before Star Shell rows)
@@ -663,6 +662,28 @@ local function decorPrice(owned: { [any]: any }, row: { [string]: any }): (numbe
 	return DecorPrice.nextPrice(row, piecesOf(owned, row.Id))
 end
 
+-- T114: why a Wonder row cannot go into `slot` (too small, or another spot already holds a Wonder), or nil.
+-- Same rules as the server's SetDecor.
+local function wonderBlock(row: { [string]: any }, slots: { [any]: any }, slot: number): string?
+	if not DecorPrice.isWonder(row) then
+		return nil
+	end
+	if not DecorPrice.isWonderSpot(slot) then
+		local names: { string } = {}
+		for _, spot in Config.DecorRules.WonderSpots do
+			table.insert(names, tostring(spot))
+		end
+		return string.format(P.DecorWonderSpotText, table.concat(names, P.DecorSpotSeparator))
+	end
+	for i = 1, DECOR_SLOT_COUNT do
+		local other = decorById[slotId(slots, i)]
+		if i ~= slot and other ~= nil and DecorPrice.isWonder(other) then
+			return string.format(P.DecorWonderTakenText, i)
+		end
+	end
+	return nil
+end
+
 local function playerLevel(): number
 	return num(State.get("level"))
 end
@@ -712,8 +733,11 @@ local function decorEntries(owned: { [any]: any }, slots: { [any]: any }, slot: 
 		local price, isPearls = decorPrice(owned, row)
 		local needLevel = DecorPrice.levelOf(row)
 		local group: number
-		if id == current or freeOf(owned, slots, id) >= 1 then
+		if id == current then
 			group = DECOR_GROUP_READY
+		elseif freeOf(owned, slots, id) >= 1 then
+			-- T114: a free Wonder that cannot go into this spot sorts with the owned rows that cannot be placed.
+			group = if wonderBlock(row, slots, slot) == nil then DECOR_GROUP_READY else DECOR_GROUP_OWNED
 		elseif price ~= nil and lvl < needLevel then
 			group = DECOR_GROUP_LOCKED
 		elseif price ~= nil then
@@ -766,14 +790,22 @@ local function decorItems(slot: number): { Inventory.Item }
 		local needLevel = entry.level
 		local levelLocked = price ~= nil and playerLevel() < needLevel
 		local tier = DecorPrice.tierOf(row)
+		local maxPieces = DecorPrice.maxPiecesOf(row)
+		local blocked = if here then nil else wonderBlock(row, slots, slot)
 
-		-- Side panel: tier, archetype, owned / free pieces, level gate, next piece's price or where reward-only
-		-- decor comes from.
+		-- Side panel: tier, archetype, owned / free pieces, Wonder rule and spot reason (T114), level gate, next
+		-- piece's price or where reward-only decor comes from.
 		local lines: { Inventory.Line } = {
 			{ Text = P.DecorTierText[tier] or tier, Color = Ui.colors.Text },
 			{ Text = row.Archetype, Color = Ui.colors.Text },
 			{ Text = string.format(P.DecorOwnedText, pieces, free) },
 		}
+		if DecorPrice.isWonder(row) then
+			table.insert(lines, { Text = P.DecorWonderRuleText, Color = Ui.colors.Text })
+		end
+		if blocked ~= nil then
+			table.insert(lines, { Text = blocked, Color = Ui.colors.Bad })
+		end
 		if levelLocked then
 			table.insert(lines, { Text = string.format(P.DecorNeedsLevelText, needLevel), Color = Ui.colors.Bad })
 		end
@@ -794,7 +826,7 @@ local function decorItems(slot: number): { Inventory.Item }
 					placeDecor(slot, EMPTY)
 				end,
 			})
-		elseif free >= 1 then
+		elseif free >= 1 and blocked == nil then
 			table.insert(actions, {
 				Text = P.DecorPlaceText,
 				Kind = KIND_GOOD,
@@ -804,8 +836,8 @@ local function decorItems(slot: number): { Inventory.Item }
 			})
 		end
 		if price ~= nil then
-			if pieces >= DECOR_MAX then
-				table.insert(actions, { Text = string.format(P.DecorMaxText, DECOR_MAX), Kind = KIND_DISABLED })
+			if pieces >= maxPieces then
+				table.insert(actions, { Text = string.format(P.DecorMaxText, maxPieces), Kind = KIND_DISABLED })
 			elseif levelLocked then
 				table.insert(actions, { Text = string.format(P.DecorLevelText, needLevel), Kind = KIND_DISABLED })
 			else
@@ -827,6 +859,9 @@ local function decorItems(slot: number): { Inventory.Item }
 		if here then
 			badge = P.DecorHereText
 			badgeColor = Ui.colors.Good
+		elseif blocked ~= nil then
+			badge = P.DecorWonderBadge
+			badgeColor = Ui.colors.Bad
 		elseif pieces >= 1 then
 			badge = string.format(P.DecorFreeBadge, free)
 		elseif levelLocked then
@@ -842,7 +877,7 @@ local function decorItems(slot: number): { Inventory.Item }
 			DrawIcon = drawDecor(row),
 			Badge = badge,
 			BadgeColor = badgeColor,
-			Dim = entry.group == DECOR_GROUP_REWARD or entry.group == DECOR_GROUP_LOCKED,
+			Dim = entry.group == DECOR_GROUP_REWARD or entry.group == DECOR_GROUP_LOCKED or blocked ~= nil,
 			Lines = lines,
 			Actions = actions,
 		})

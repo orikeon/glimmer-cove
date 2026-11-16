@@ -5,8 +5,11 @@
 --    the owner's own press of that prompt plays pearl_collect when pearls are pending (T54; AutoCollect and
 --    shell nodes on the flats never come through here, so they stay silent);
 --  * the pool SplashPrompt enabled locally only on other players' owned plots (GDD 3.9);
---  * carried Glims following every player in bubbles (from the Player attribute Bucket).
--- One Heartbeat connection animates residents and followers. Every visual lives in Workspace.CoveVisuals.
+--  * carried Glims following every player in bubbles (from the Player attribute Bucket);
+--  * decor motion (T114, client only): Models tagged DecorShapes.Motion.SpinTag (the Wonder carousel top) turn round
+--    their pivot at graphics level >= SpinMinQuality when near the camera; parts tagged BlinkTag (the Wonder
+--    lighthouse lamp) blink. These are local CFrame / light writes on server-built decor; the server never animates.
+-- One Heartbeat connection animates residents, followers and decor. Every visual lives in Workspace.CoveVisuals.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +26,19 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
 local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local Quality = require(Lib:WaitForChild("Quality"))
+
+local MOTION = Config.DecorShapes.Motion
+
+local function material(name: string): Enum.Material
+	local ok, value = pcall(function(): any
+		return (Enum.Material :: any)[name]
+	end)
+	return if ok and typeof(value) == "EnumItem" then value :: any else Enum.Material.SmoothPlastic
+end
+
+local LIT_MATERIAL = material(Config.DecorShapes.GlowMaterial)
+local DARK_MATERIAL = material(MOTION.BlinkOffMaterial)
 
 local V = Config.Visuals
 local L = V.Look
@@ -82,7 +98,22 @@ type PlayerEntry = {
 	alive: boolean,
 }
 
+-- Spinning decor (T114): parts with their offsets from the server pivot (captured as they replicate, unspun).
+type Spinner = {
+	pivot: CFrame,
+	parts: { BasePart },
+	offsets: { CFrame },
+	conn: RBXScriptConnection,
+}
+
 local CoveVisuals = {}
+
+local spinners: { [Instance]: Spinner } = {}
+local blinkers: { [BasePart]: boolean } = {}
+local spinOn = false -- graphics level >= MOTION.SpinMinQuality
+local blinkLit = true
+local spinParts: { BasePart } = {} -- reused BulkMoveTo buffers
+local spinFrames: { CFrame } = {}
 
 local plots: { [Model]: PlotEntry } = {}
 local people: { [Player]: PlayerEntry } = {}
@@ -717,6 +748,141 @@ local function untrackPlayer(player: Player)
 	clearFollowers(pe)
 end
 
+-- Decor motion (T114) ------------------------------------------------------------------------
+
+local function addSpinPart(s: Spinner, d: Instance)
+	if d:IsA("BasePart") and table.find(s.parts, d) == nil then
+		table.insert(s.parts, d)
+		table.insert(s.offsets, s.pivot:ToObjectSpace(d.CFrame))
+	end
+end
+
+-- Puts every part of `s` back at its unspun server CFrame.
+local function restSpinner(s: Spinner)
+	for i, p in s.parts do
+		if p.Parent ~= nil then
+			p.CFrame = s.pivot * s.offsets[i]
+		end
+	end
+end
+
+local function trackSpinner(inst: Instance)
+	if spinners[inst] ~= nil or not inst:IsA("Model") then
+		return
+	end
+	local s: Spinner = {
+		pivot = inst.WorldPivot,
+		parts = {},
+		offsets = {},
+		conn = inst.DescendantAdded:Connect(function(d: Instance)
+			local entry = spinners[inst]
+			if entry then
+				addSpinPart(entry, d)
+			end
+		end),
+	}
+	spinners[inst] = s
+	for _, d in inst:GetDescendants() do
+		addSpinPart(s, d)
+	end
+end
+
+local function untrackSpinner(inst: Instance)
+	local s = spinners[inst]
+	if s then
+		s.conn:Disconnect()
+		spinners[inst] = nil
+	end
+end
+
+local function applyBlink(part: BasePart)
+	part.Material = if blinkLit then LIT_MATERIAL else DARK_MATERIAL
+	local light = part:FindFirstChildOfClass("PointLight")
+	if light then
+		light.Enabled = blinkLit
+	end
+end
+
+local function trackBlinker(inst: Instance)
+	if inst:IsA("BasePart") then
+		blinkers[inst] = true
+		applyBlink(inst)
+	end
+end
+
+local function untrackBlinker(inst: Instance)
+	if inst:IsA("BasePart") then
+		blinkers[inst] = nil
+	end
+end
+
+local function refreshSpinQuality()
+	local on = Quality.level() >= MOTION.SpinMinQuality
+	if on == spinOn then
+		return
+	end
+	spinOn = on
+	if not on then
+		for _, s in spinners do
+			restSpinner(s)
+		end
+	end
+end
+
+local function stepDecor(now: number)
+	local lit = now % (MOTION.BlinkOn + MOTION.BlinkOff) < MOTION.BlinkOn
+	if lit ~= blinkLit then
+		blinkLit = lit
+		for part in blinkers do
+			applyBlink(part)
+		end
+	end
+	if not spinOn or next(spinners) == nil then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else nil
+	local turn = CFrame.Angles(0, math.rad(MOTION.SpinSpeed) * now, 0)
+	table.clear(spinParts)
+	table.clear(spinFrames)
+	for _, s in spinners do
+		if eye ~= nil and (s.pivot.Position - eye).Magnitude > MOTION.SpinMaxDistance then
+			continue
+		end
+		local frame = s.pivot * turn
+		for i, p in s.parts do
+			if p.Parent ~= nil then
+				table.insert(spinParts, p)
+				table.insert(spinFrames, frame * s.offsets[i])
+			end
+		end
+	end
+	if #spinParts > 0 then
+		Workspace:BulkMoveTo(spinParts, spinFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+local function startDecorMotion()
+	CollectionService:GetInstanceAddedSignal(MOTION.SpinTag):Connect(trackSpinner)
+	CollectionService:GetInstanceRemovedSignal(MOTION.SpinTag):Connect(untrackSpinner)
+	for _, inst in CollectionService:GetTagged(MOTION.SpinTag) do
+		trackSpinner(inst)
+	end
+	CollectionService:GetInstanceAddedSignal(MOTION.BlinkTag):Connect(trackBlinker)
+	CollectionService:GetInstanceRemovedSignal(MOTION.BlinkTag):Connect(untrackBlinker)
+	for _, inst in CollectionService:GetTagged(MOTION.BlinkTag) do
+		trackBlinker(inst)
+	end
+	spinOn = Quality.level() >= MOTION.SpinMinQuality
+	local ok, err = pcall(function()
+		local settings = UserSettings():GetService("UserGameSettings")
+		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshSpinQuality)
+	end)
+	if not ok then
+		warn(`[CoveVisuals] graphics level changes not watched: {tostring(err)}`)
+	end
+end
+
 -- Animation (single Heartbeat) ---------------------------------------------------------------
 
 local function stepFollowers(pe: PlayerEntry, now: number, alpha: number, sid: number)
@@ -786,6 +952,7 @@ local function step(dt: number)
 	for _, pe in people do
 		stepFollowers(pe, now, alpha, sid)
 	end
+	stepDecor(now)
 end
 
 function CoveVisuals.start()
@@ -807,6 +974,7 @@ function CoveVisuals.start()
 		trackPlayer(player)
 	end
 
+	startDecorMotion()
 	heartbeat = RunService.Heartbeat:Connect(step)
 
 	task.spawn(function()

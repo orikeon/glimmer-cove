@@ -4,6 +4,8 @@
 -- shared/DecorPrice; rows need the row Level to buy; reward-only rows come from grants.
 -- Decor is owned per piece (T108): each purchase adds one piece (up to DecorRules.MaxPieces), a reward grant gives
 -- exactly one, and a slot needs a piece not placed in any other slot.
+-- Wonder rows (T114): one piece each (row MaxPieces), at most one Wonder placed per cove, only on
+-- Config.DecorRules.WonderSpots.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -85,7 +87,9 @@ local function decorOf(profile: Profile): { [string]: any }
 		elseif type(value) ~= "number" or value ~= value or value < 1 then
 			changes[id] = false
 		else
-			local pieces = math.min(math.floor(value), MAX_PIECES)
+			local row = rowById[id]
+			local cap = if row then DecorPrice.maxPiecesOf(row) else MAX_PIECES
+			local pieces = math.min(math.floor(value), cap)
 			if pieces ~= value then
 				changes[id] = pieces
 			end
@@ -158,8 +162,21 @@ end
 -- Purchase: one more piece (caller checked the cap and took the price).
 local function addPiece(player: Player, profile: Profile, id: string)
 	local decor = decorOf(profile)
-	decor.Owned[id] = math.min(piecesOf(decor, id) + 1, MAX_PIECES)
+	local row = rowById[id]
+	local cap = if row then DecorPrice.maxPiecesOf(row) else MAX_PIECES
+	decor.Owned[id] = math.min(piecesOf(decor, id) + 1, cap)
 	StateService.sync(player, STATE_KEY)
+end
+
+-- Slot (other than `except`) holding a Wonder row, or nil (T114: at most one Wonder per cove).
+local function wonderSlot(decor: { [string]: any }, except: number): number?
+	for i = 1, SLOT_COUNT do
+		local row = rowById[decor.Slots[i]]
+		if i ~= except and row ~= nil and DecorPrice.isWonder(row) then
+			return i
+		end
+	end
+	return nil
 end
 
 -- Plot models ---------------------------------------------------------------------------------------
@@ -179,6 +196,9 @@ local function rebuildSlot(folder: Instance, plot: PlotService.Plot, decor: { [s
 	local anchor = plot.Anchors[i]
 	if not row or piecesOf(decor, id) < 1 or anchor == nil then
 		return
+	end
+	if DecorPrice.isWonder(row) and not DecorPrice.isWonderSpot(i) then
+		return -- T114: never build a Wonder where it does not fit (SetDecor refuses this already)
 	end
 	local model = DecorBuilder.build(row, anchor, folder)
 	model.Name = name
@@ -242,8 +262,8 @@ local function onBuy(player: Player, id: any)
 		toast(player, string.format(RULES.LevelText, needLevel), "bad")
 		return
 	end
-	if owned >= MAX_PIECES then
-		toast(player, RULES.MaxPiecesText, "bad")
+	if owned >= DecorPrice.maxPiecesOf(row) then
+		toast(player, if DecorPrice.isWonder(row) then RULES.WonderOwnedText else RULES.MaxPiecesText, "bad")
 		return
 	end
 	if isPearls then
@@ -282,8 +302,20 @@ local function onSet(player: Player, slot: any, id: any)
 	end
 	-- "" always empties the slot; otherwise a piece must be free in the other slots (the piece now in this slot,
 	-- if any, is freed by the swap).
-	if id ~= "" and (rowById[id] == nil or freePieces(decor, id, slot) < 1) then
+	local row = if id ~= "" then rowById[id] else nil
+	if id ~= "" and (row == nil or freePieces(decor, id, slot) < 1) then
 		return
+	end
+	-- T114: a Wonder only on a roomy spot, and only one per cove (replacing the Wonder in this slot is fine).
+	if row ~= nil and DecorPrice.isWonder(row) then
+		if not DecorPrice.isWonderSpot(slot) then
+			toast(player, RULES.WonderSpotText, "bad")
+			return
+		end
+		if wonderSlot(decor, slot) ~= nil then
+			toast(player, RULES.WonderTakenText, "bad")
+			return
+		end
 	end
 	decor.Slots[slot] = id
 	DecorService.rebuild(player, slot)

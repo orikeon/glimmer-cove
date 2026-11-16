@@ -1,21 +1,36 @@
 --!strict
--- Server-only cove decor builder (GDD 5.7). Every archetype is a handful of primitive Parts (at most 8)
--- recoloured from the row: Color is the main colour, Color2 the accent. No meshes, no asset ids.
+-- Server-only cove decor builder (GDD 5.7). Every archetype is a handful of primitive Parts (at most
+-- DecorShapes.MaxParts) recoloured from the row: Color is the main colour, Color2 the accent.
 -- The model stands on `cframe` (ground point) and faces its look direction (-Z). All parts are anchored
 -- and tuned by Perf.decor (through Geometry); only the parts marked collide below are solid.
+-- T114: Grand rows build their archetype scaled up (capped at MaxFootprint) with a Neon ground ring and a light on
+-- Lantern / Fountain. Wonder rows (Lighthouse, Carousel, Gazebo) have their own builders, at most WonderMaxParts
+-- parts within WonderFootprint; the lighthouse uses the `lighthouse` mesh when its ids exist (primitive tower
+-- otherwise). Motion is client-only: the carousel top is a Model tagged Motion.SpinTag and the lighthouse lamp a
+-- part tagged Motion.BlinkTag (client/Controllers/CoveVisuals); nothing here animates.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
+local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
+local Perf = require(Shared:WaitForChild("Perf"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 
 type Style = Geometry.Style
 type Builder = (model: Model, base: CFrame, main: Color3, accent: Color3) -> ()
 
 local S = Config.DecorShapes
+local RULES = Config.DecorRules
+local MOTION = S.Motion
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- Roblox cylinders run along X; this stands them up
 local SOLID = true
 local GHOST = false
+local GLOW_NAME = "Glow" -- the glowing part a Grand light attaches to
+local TOWER_NAME = "Tower"
+local LAMP_NAME = "Lamp"
+local SPIN_NAME = "Spin"
 
 local function plain(color: Color3): Style
 	return Geometry.style(S.Material, color)
@@ -53,6 +68,7 @@ BUILDERS.Lantern = function(model, base, main, accent)
 	local c = S.Lantern
 	cylinder(model, base, 0, c.PostHeight / 2, 0, c.PostHeight, c.PostDiameter, plain(main), GHOST)
 	local bulb = ball(model, base, CFrame.new(0, c.PostHeight + c.Bulb / 2, 0), uniform(c.Bulb), glow(accent), GHOST)
+	bulb.Name = GLOW_NAME
 	local light = Instance.new("PointLight")
 	light.Range = c.LightRange
 	light.Brightness = c.LightBrightness
@@ -143,7 +159,169 @@ BUILDERS.Fountain = function(model, base, main, accent)
 	water.Transparency = c.WaterTransparency
 	cylinder(model, base, 0, c.BasinHeight + c.PillarHeight / 2, 0, c.PillarHeight, c.PillarDiameter, plain(main), GHOST)
 	local ballY = c.BasinHeight + c.PillarHeight + c.Ball / 2
-	ball(model, base, CFrame.new(0, ballY, 0), uniform(c.Ball), glow(accent), GHOST)
+	ball(model, base, CFrame.new(0, ballY, 0), uniform(c.Ball), glow(accent), GHOST).Name = GLOW_NAME
+end
+
+-- Wonders (T114) ------------------------------------------------------------------------------------
+
+local WONDERS: { [string]: Builder } = {}
+
+local function addLight(part: BasePart, range: number, brightness: number, color: Color3)
+	local light = part:FindFirstChildOfClass("PointLight") or Instance.new("PointLight")
+	light.Range = range
+	light.Brightness = brightness
+	light.Color = color
+	light.Parent = part
+end
+
+-- Swaps the primitive tower for the lighthouse mesh once it loads (MeshFactory may yield), then sets the lamp on
+-- the mesh top. Deferred so the model is parented first; a model rebuilt meanwhile (Parent nil) is left alone.
+local function upgradeLighthouse(model: Model, base: CFrame)
+	local c = S.Lighthouse
+	local mesh, size = MeshFactory.build(c.Mesh, c.MeshSize, { Anchored = true, CanCollide = true })
+	if mesh == nil or size == nil then
+		return
+	end
+	local tower = model:FindFirstChild(TOWER_NAME)
+	local lamp = model:FindFirstChild(LAMP_NAME)
+	if model.Parent == nil or tower == nil or lamp == nil or not lamp:IsA("BasePart") then
+		mesh:Destroy()
+		return
+	end
+	mesh.Name = TOWER_NAME
+	mesh:PivotTo(base * CFrame.new(0, c.PlinthHeight + size.Y / 2, 0))
+	-- Tune each mesh part (shadow by extent, query on solid ones); MeshFactory already set Box collision fidelity.
+	for _, d in mesh:GetDescendants() do
+		if d:IsA("BasePart") then
+			Perf.decor(d, d.CanCollide)
+		end
+	end
+	tower:Destroy()
+	mesh.Parent = model
+	lamp.CFrame = base * CFrame.new(0, c.PlinthHeight + size.Y + c.Lamp / 2, 0)
+end
+
+-- 7 parts (primitive) or 3 (mesh): solid rock plinth, striped tower, gallery, blinking lamp, roof.
+WONDERS.Lighthouse = function(model, base, main, accent)
+	local c = S.Lighthouse
+	cylinder(model, base, 0, c.PlinthHeight / 2, 0, c.PlinthHeight, c.PlinthDiameter, plain(c.PlinthColor), SOLID)
+	local tower = Instance.new("Model")
+	tower.Name = TOWER_NAME
+	local y = c.PlinthHeight
+	for i, diameter in c.Tiers do
+		local color = if i % 2 == 1 then main else accent
+		cylinder(tower, base, 0, y + c.TierHeight / 2, 0, c.TierHeight, diameter, plain(color), SOLID)
+		y += c.TierHeight
+	end
+	cylinder(tower, base, 0, y + c.GalleryHeight / 2, 0, c.GalleryHeight, c.GalleryDiameter, plain(accent), GHOST)
+	y += c.GalleryHeight
+	ball(tower, base, CFrame.new(0, y + c.Lamp + c.Roof.Y / 2, 0), c.Roof, plain(accent), GHOST)
+	tower.Parent = model
+	local lamp = ball(model, base, CFrame.new(0, y + c.Lamp / 2, 0), uniform(c.Lamp), glow(c.LampColor), GHOST)
+	lamp.Name = LAMP_NAME
+	addLight(lamp, c.LightRange, c.LightBrightness, c.LampColor)
+	CollectionService:AddTag(lamp, MOTION.BlinkTag)
+	task.defer(function()
+		local ok, err = pcall(upgradeLighthouse, model, base)
+		if not ok then
+			warn(`[DecorBuilder] lighthouse mesh failed: {tostring(err)}`)
+		end
+	end)
+end
+
+-- 12 parts: solid base disc and pole; the top (roof, cap, rods, seats) is a Model tagged Motion.SpinTag that the
+-- client turns. Spinning parts never collide.
+WONDERS.Carousel = function(model, base, main, accent)
+	local c = S.Carousel
+	cylinder(model, base, 0, c.BaseHeight / 2, 0, c.BaseHeight, c.BaseDiameter, plain(main), SOLID)
+	cylinder(model, base, 0, c.BaseHeight + c.PoleHeight / 2, 0, c.PoleHeight, c.PoleDiameter, plain(accent), SOLID)
+	local spin = Instance.new("Model")
+	spin.Name = SPIN_NAME
+	local roofBottom = c.BaseHeight + c.PoleHeight
+	cylinder(spin, base, 0, roofBottom + c.RoofHeight / 2, 0, c.RoofHeight, c.RoofDiameter, plain(accent), GHOST)
+	ball(spin, base, CFrame.new(0, roofBottom + c.RoofHeight, 0), c.Cap, plain(main), GHOST)
+	local seatBottom = c.BaseHeight + c.SeatLift
+	local seatTop = seatBottom + c.Seat.Y
+	local rodHeight = roofBottom - seatTop
+	for i = 1, c.SeatCount do
+		local yaw = CFrame.Angles(0, 2 * math.pi * (i - 1) / c.SeatCount, 0)
+		local color = c.SeatColors[(i - 1) % #c.SeatColors + 1]
+		block(spin, base, yaw * CFrame.new(0, seatBottom + c.Seat.Y / 2, -c.SeatRadius), c.Seat, plain(color), GHOST)
+		local at = yaw * Vector3.new(0, 0, -c.SeatRadius)
+		cylinder(spin, base, at.X, seatTop + rodHeight / 2, at.Z, rodHeight, c.RodDiameter, plain(main), GHOST)
+	end
+	spin.WorldPivot = base
+	spin.Parent = model
+	CollectionService:AddTag(spin, MOTION.SpinTag)
+end
+
+-- 10 parts: solid floor disc, ring of pillars (no collision), ring disc, flattened dome, glowing pearl finial.
+WONDERS.Gazebo = function(model, base, main, accent)
+	local c = S.Gazebo
+	cylinder(model, base, 0, c.FloorHeight / 2, 0, c.FloorHeight, c.FloorDiameter, plain(main), SOLID)
+	for i = 1, c.PillarCount do
+		local angle = 2 * math.pi * (i - 1) / c.PillarCount
+		local x, z = math.sin(angle) * c.PillarRadius, math.cos(angle) * c.PillarRadius
+		cylinder(model, base, x, c.FloorHeight + c.PillarHeight / 2, z, c.PillarHeight, c.PillarDiameter, plain(main), GHOST)
+	end
+	local ringBottom = c.FloorHeight + c.PillarHeight
+	cylinder(model, base, 0, ringBottom + c.RingHeight / 2, 0, c.RingHeight, c.RingDiameter, plain(accent), GHOST)
+	local ringTop = ringBottom + c.RingHeight
+	ball(model, base, CFrame.new(0, ringTop, 0), c.Dome, plain(main), GHOST)
+	local finialY = ringTop + c.Dome.Y / 2 + c.Finial / 2
+	ball(model, base, CFrame.new(0, finialY, 0), uniform(c.Finial), glow(accent), GHOST)
+end
+
+-- Grand (T114) --------------------------------------------------------------------------------------
+
+-- Scales the built archetype about its ground point (never past MaxFootprint), re-tunes shadows for the new
+-- sizes, then adds the Neon ground ring and, on LightArchetypes, a light on the Glow part.
+local function makeGrand(model: Model, base: CFrame, archetype: string, accent: Color3)
+	local G = S.Grand
+	model.WorldPivot = base
+	local extents = model:GetExtentsSize()
+	local widest = math.max(extents.X, extents.Z)
+	local scale = S.GrandScale
+	if widest > 0 then
+		scale = math.min(scale, S.MaxFootprint / widest)
+	end
+	if scale > 1 then
+		model:ScaleTo(scale)
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				Perf.decor(d, d.CanCollide)
+			end
+		end
+	end
+	local ring = math.min(G.RingDiameter, S.MaxFootprint)
+	cylinder(model, base, 0, G.RingHeight / 2, 0, G.RingHeight, ring, glow(accent), GHOST)
+	local glowPart = model:FindFirstChild(GLOW_NAME)
+	if G.LightArchetypes[archetype] and glowPart and glowPart:IsA("BasePart") then
+		addLight(glowPart, G.LightRange, G.LightBrightness, accent)
+	end
+end
+
+local function partCount(model: Model): number
+	local n = 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Build-time budget check (warn only): part cap and X/Z footprint of the finished model.
+local function audit(model: Model, base: CFrame, maxParts: number, footprint: number)
+	local parts = partCount(model)
+	if parts > maxParts then
+		warn(`[DecorBuilder] {model.Name}: {parts} parts (cap {maxParts})`)
+	end
+	model.WorldPivot = base
+	local extents = model:GetExtentsSize()
+	if math.max(extents.X, extents.Z) > footprint + S.FootprintTolerance then
+		warn(`[DecorBuilder] {model.Name}: footprint {extents.X} x {extents.Z} over {footprint}`)
+	end
 end
 
 local function fallback(model: Model, base: CFrame, main: Color3)
@@ -170,10 +348,25 @@ function DecorBuilder.build(row: { [string]: any }, cframe: CFrame, parent: Inst
 	model.Name = if typeof(row.Id) == "string" then row.Id else "Decor"
 	local main = colorOf(row.Color)
 	local accent = colorOf(row.Color2)
-	local builder = if typeof(row.Archetype) == "string" then BUILDERS[row.Archetype] else nil
+	local archetype = if typeof(row.Archetype) == "string" then row.Archetype else ""
+	local tier = DecorPrice.tierOf(row)
+	local isWonder = tier == RULES.WonderTier
+	local builder = if isWonder then WONDERS[archetype] else BUILDERS[archetype]
 	if builder then
-		local ok, err = pcall(builder, model, cframe, main, accent)
-		if not ok then
+		local build: Builder = builder
+		local ok, err = pcall(function()
+			build(model, cframe, main, accent)
+			if tier == RULES.GrandTier then
+				makeGrand(model, cframe, archetype, accent)
+			end
+		end)
+		if ok then
+			if isWonder then
+				audit(model, cframe, S.WonderMaxParts, S.WonderFootprint)
+			elseif tier == RULES.GrandTier then
+				audit(model, cframe, S.MaxParts, S.MaxFootprint)
+			end
+		else
 			warn("[DecorBuilder] " .. model.Name .. " failed: " .. tostring(err))
 			model:ClearAllChildren()
 			fallback(model, cframe, main)

@@ -22,6 +22,76 @@ local Icons = require(Data:WaitForChild("Icons"))
 -- Decor anchor i unlocks at player level DECOR_LEVELS[i] (8 anchors per plot); also caps owned pieces per decor.
 local DECOR_LEVELS: { number } = { 5, 5, 5, 5, 6, 8, 10, 12 }
 
+-- Cove plot layout (GDD 3.6, 8); used by Config.Cove and by the Wonder spot check below (T114).
+-- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
+local COVE_PAD_SIZE = 44
+local COVE_POOL_RADIUS = 10
+local COVE_RIM_EXTRA = 3
+local COVE_LOCAL = {
+	Pool = Vector3.new(0, 0, -4), Clam = Vector3.new(14, 0, 12),
+	Sign = Vector3.new(-14, 0, 18), Spawn = Vector3.new(0, 0, 16),
+}
+local COVE_ANCHORS: { Vector3 } = {
+	Vector3.new(-17, 0, -17), Vector3.new(0, 0, -19), Vector3.new(17, 0, -17), Vector3.new(-19, 0, -3),
+	Vector3.new(19, 0, -3), Vector3.new(-18, 0, 8), Vector3.new(-4, 0, 19), Vector3.new(6, 0, 19),
+}
+local COVE_CLAM = Vector3.new(5, 4, 5)
+local COVE_SIGN_BOARD = Vector3.new(6, 2.4, 0.3)
+
+-- Decor footprints (studs, square): every non-Wonder decor stays within DECOR_MAX_FOOTPRINT (Grand rows are
+-- scaled up but capped there, T114); a Wonder within WONDER_FOOTPRINT.
+local DECOR_MAX_FOOTPRINT = 6
+local WONDER_FOOTPRINT = 9
+-- Wonder spot check (T114): a spot fits a Wonder when, with the Wonder as a circle of radius WONDER_FOOTPRINT / 2
+-- (+ Margin), it clears the pool rim, the clam / sign (half their diagonal), a SpawnRadius circle round the spawn
+-- point and the decor footprint (half diagonal of DECOR_MAX_FOOTPRINT) on every other anchor, and its square
+-- footprint (+ Margin) stays on the pad: |x| and |z| + WONDER_FOOTPRINT / 2 + Margin <= COVE_PAD_SIZE / 2.
+local WONDER_CLEARANCE = { Margin = 0.5, SpawnRadius = 4 }
+
+local function halfDiagonal(x: number, z: number): number
+	return math.sqrt(x * x + z * z) / 2
+end
+
+local function flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+-- Anchor indexes (ascending) with room for a Wonder; derived from the layout above, never hand-listed.
+local function wonderSpots(): { number }
+	local reach = WONDER_FOOTPRINT / 2 + WONDER_CLEARANCE.Margin
+	local rim = COVE_POOL_RADIUS + COVE_RIM_EXTRA / 2
+	local neighbour = halfDiagonal(DECOR_MAX_FOOTPRINT, DECOR_MAX_FOOTPRINT)
+	local obstacles: { { At: Vector3, Radius: number } } = {
+		{ At = COVE_LOCAL.Pool, Radius = rim },
+		{ At = COVE_LOCAL.Clam, Radius = halfDiagonal(COVE_CLAM.X, COVE_CLAM.Z) },
+		{ At = COVE_LOCAL.Sign, Radius = halfDiagonal(COVE_SIGN_BOARD.X, COVE_SIGN_BOARD.Z) },
+		{ At = COVE_LOCAL.Spawn, Radius = WONDER_CLEARANCE.SpawnRadius },
+	}
+	local padHalf = COVE_PAD_SIZE / 2
+	local spots: { number } = {}
+	for i, anchor in COVE_ANCHORS do
+		local fits = math.abs(anchor.X) + reach <= padHalf and math.abs(anchor.Z) + reach <= padHalf
+		for _, o in obstacles do
+			if not fits then
+				break
+			end
+			if flatDistance(anchor, o.At) < reach + o.Radius then
+				fits = false
+				break
+			end
+		end
+		for j, other in COVE_ANCHORS do
+			if fits and j ~= i and flatDistance(anchor, other) < reach + neighbour then
+				fits = false
+			end
+		end
+		if fits then
+			table.insert(spots, i)
+		end
+	end
+	return spots
+end
+
 local Config = {
 	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
 
@@ -199,6 +269,10 @@ local Config = {
 		-- T113: level-gated rows (locked look as in the Gear tool inventory) and the tier caption per row Tier.
 		DecorNeedsLevelText = "Needs level %d", DecorLevelText = "Level %d",
 		DecorTierText = { Starter = "Starter decor", Fine = "Fine decor", Grand = "Grand decor", Wonder = "Wonder decor" },
+		-- T114: Wonder rows in a spot that cannot take one (dim, reason line; %s = list of roomy spots, %d = spot).
+		DecorWonderRuleText = "One Wonder per cove", DecorWonderSpotText = "Too small for a Wonder (try spot %s)",
+		DecorWonderTakenText = "Your Wonder stands in spot %d", DecorWonderBadge = "No room",
+		DecorSpotSeparator = ", ",
 		-- Friends panel (GDD 3.9, 3.10, 9): header of three FriendsHeaderLine lines (gifts | splashes, bonus, hint);
 		-- player rows show name over "Lv n  Cove n" (UpgradeNameFrac) with Visit and Gift buttons of
 		-- FriendsButtonWidth on the right; FriendsEmptyHeight = height of the "nobody here" message.
@@ -674,23 +748,18 @@ local Config = {
 	-- the pad top is flush with ZoneUtil.groundY there (+ World.SurfaceLift, T68).
 	-- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
 	Cove = {
-		PadSize = 44, PadThickness = 0.4, PoolRadius = 10, ResidentRadius = 6.5,
+		PadSize = COVE_PAD_SIZE, PadThickness = 0.4, PoolRadius = COVE_POOL_RADIUS, ResidentRadius = 6.5,
 		Centers = {
 			Vector3.new(-78, 6, -76), Vector3.new(-26, 6, -76), Vector3.new(26, 6, -76), Vector3.new(78, 6, -76),
 			Vector3.new(-78, 6, -128), Vector3.new(-26, 6, -128), Vector3.new(26, 6, -128), Vector3.new(78, 6, -128),
 		} :: { Vector3 },
-		Local = {
-			Pool = Vector3.new(0, 0, -4), Clam = Vector3.new(14, 0, 12),
-			Sign = Vector3.new(-14, 0, 18), Spawn = Vector3.new(0, 0, 16),
-		},
-		Anchors = {
-			Vector3.new(-17, 0, -17), Vector3.new(0, 0, -19), Vector3.new(17, 0, -17), Vector3.new(-19, 0, -3),
-			Vector3.new(19, 0, -3), Vector3.new(-18, 0, 8), Vector3.new(-4, 0, 19), Vector3.new(6, 0, 19),
-		} :: { Vector3 },
+		-- Local / Anchors / RimExtra / Clam / SignBoard are defined at the top of this file (Wonder spot check, T114).
+		Local = COVE_LOCAL,
+		Anchors = COVE_ANCHORS,
 		-- Piece sizes (studs). RimExtra: rim diameter beyond 2 * PoolRadius. PoolTopAbove: pool top above ground.
-		RimHeight = 0.8, RimExtra = 3, PoolHeight = 0.6, PoolTopAbove = 1, PoolTransparency = 0.25,
-		Clam = Vector3.new(5, 4, 5), ClamShell = Vector3.new(5, 1.4, 5), ClamPearl = 1.6, ClamLidTilt = 35,
-		SignPostHeight = 5, SignPostDiameter = 0.5, SignBoard = Vector3.new(6, 2.4, 0.3),
+		RimHeight = 0.8, RimExtra = COVE_RIM_EXTRA, PoolHeight = 0.6, PoolTopAbove = 1, PoolTransparency = 0.25,
+		Clam = COVE_CLAM, ClamShell = Vector3.new(5, 1.4, 5), ClamPearl = 1.6, ClamLidTilt = 35,
+		SignPostHeight = 5, SignPostDiameter = 0.5, SignBoard = COVE_SIGN_BOARD,
 		FreeText = "Free cove",
 		-- Delivery and clam (GDD 3.5, 3.6). DeliverRadius/ClamPromptDistance in studs; intervals in seconds.
 		-- OfflineRate: share of the pool rate earned while away, for at most OfflineMaxSeconds.
@@ -1379,12 +1448,54 @@ local Config = {
 		CopyGrowth = 1.5, PriceRound = 0.5,
 		DefaultTier = "Starter", DefaultLevel = DECOR_LEVELS[1], LevelText = "Reach level %d",
 		FallbackLevel = 1,
+		-- Grand / Wonder tiers (T114). A row's own MaxPieces (Data/Decor) lowers MaxPieces for that row (Wonders: 1).
+		-- NoCurveTiers: tiers whose pearl price never rises per piece. At most one Wonder is placed per cove, only
+		-- on WonderSpots (anchor indexes with room for DecorShapes.WonderFootprint, derived at the top of this file).
+		GrandTier = "Grand", WonderTier = "Wonder",
+		NoCurveTiers = { Wonder = true } :: { [string]: boolean },
+		WonderSpots = wonderSpots(),
+		WonderSpotText = "This spot is too small for a Wonder",
+		WonderTakenText = "Your cove already has a Wonder",
+		WonderOwnedText = "You already own this Wonder",
 	},
 	-- Primitive decor archetypes (server/World/DecorBuilder). All sizes in studs; cylinders are
 	-- { height, diameter }; Y is up from the ground point, -Z is the model's facing direction.
 	-- Footprint stays within MaxFootprint x MaxFootprint studs.
 	DecorShapes = {
-		Material = "SmoothPlastic", GlowMaterial = "Neon", MaxFootprint = 6, FallbackBall = 2,
+		Material = "SmoothPlastic", GlowMaterial = "Neon", MaxFootprint = DECOR_MAX_FOOTPRINT, FallbackBall = 2,
+		-- Most parts per normal archetype (Grand accent included); builds above it, or wider than their footprint
+		-- + FootprintTolerance studs (bounding boxes of round parts), warn.
+		MaxParts = 8, FootprintTolerance = 0.2,
+		-- Grand tier (T114): the row's archetype scaled by GrandScale about its ground point, but never beyond
+		-- MaxFootprint (the scale is capped per build from the model's X/Z extents), plus a Neon accent ring
+		-- (Ring: { height, diameter }) on the ground. LightArchetypes get a PointLight on their "Glow" part.
+		GrandScale = 1.25,
+		Grand = { RingHeight = 0.15, RingDiameter = 4.5, LightRange = 18, LightBrightness = 1.5,
+			LightArchetypes = { Lantern = true, Fountain = true } :: { [string]: boolean } },
+		-- Wonder tier (T114): at most WonderMaxParts parts within WonderFootprint x WonderFootprint studs.
+		WonderMaxParts = 14, WonderFootprint = WONDER_FOOTPRINT,
+		-- Client-only motion of placed decor (client/Controllers/CoveVisuals): Models tagged SpinTag turn round their
+		-- pivot's Y axis at SpinSpeed degrees/s when the graphics level >= SpinMinQuality and the camera is within
+		-- SpinMaxDistance studs; parts tagged BlinkTag (with a PointLight) are lit BlinkOn s, dark BlinkOff s.
+		Motion = { SpinTag = "DecorSpin", BlinkTag = "DecorBlink", SpinSpeed = 30, SpinMinQuality = 4,
+			SpinMaxDistance = 200, BlinkOn = 1.2, BlinkOff = 0.8, BlinkOffMaterial = "SmoothPlastic" },
+		-- Mini lighthouse: rock Plinth, then the `Mesh` fitted into MeshSize (MeshFactory) or, with no mesh ids, Tiers
+		-- (diameters bottom to top, each TierHeight, alternating Color / Color2), a Gallery disc and a Roof ball.
+		-- A blinking Lamp (LampColor) sits on top.
+		Lighthouse = { Mesh = "lighthouse", PlinthHeight = 0.8, PlinthDiameter = 7, PlinthColor = hex("#8D8478"),
+			MeshSize = Vector3.new(5, 9, 5), Tiers = { 4.2, 3.6, 3 } :: { number }, TierHeight = 3,
+			GalleryHeight = 0.4, GalleryDiameter = 3.8, Roof = Vector3.new(3.2, 2, 3.2), Lamp = 1.4,
+			LampColor = hex("#FFE9A8"), LightRange = 24, LightBrightness = 2 },
+		-- Carousel: solid Base disc and Pole, then the spinning top (Roof disc, Cap ball, SeatCount rods and seats on
+		-- SeatRadius, seat bottoms SeatLift above the base, one colour per seat from SeatColors).
+		Carousel = { BaseHeight = 0.6, BaseDiameter = 8.5, PoleHeight = 7, PoleDiameter = 0.6,
+			RoofHeight = 0.6, RoofDiameter = 8, Cap = Vector3.new(5, 2.2, 5), SeatCount = 4, SeatRadius = 3,
+			Seat = Vector3.new(1.2, 1, 1.6), SeatLift = 1.6, RodDiameter = 0.2,
+			SeatColors = { hex("#FF6B5E"), hex("#2FB8A6"), hex("#FFD86B"), hex("#C77DFF") } :: { Color3 } },
+		-- Pearl gazebo: solid Floor disc, PillarCount pillars on PillarRadius, a Ring disc on top, a flattened Dome
+		-- and a glowing Finial pearl. Pillars do not collide (nobody can get stuck between them).
+		Gazebo = { FloorHeight = 0.5, FloorDiameter = 8.4, PillarCount = 6, PillarRadius = 3.4, PillarHeight = 5,
+			PillarDiameter = 0.6, RingHeight = 0.6, RingDiameter = 8.4, Dome = Vector3.new(7.6, 4, 7.6), Finial = 1 },
 		-- Used only when a row's Color/Color2 is not a Color3 (bad data).
 		FallbackColor = hex("#FFFFFF"),
 		Lantern = { PostHeight = 5, PostDiameter = 0.6, Bulb = 1.6, LightRange = 14, LightBrightness = 1.2 },
