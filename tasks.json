@@ -2543,7 +2543,7 @@
         "Areas whose sample line lies entirely below BandBottom - Blend are not checked for sweep speed; every other area is checked exactly as before (same limits, same stats).",
         "Studio: [MapAudit] reports 0 findings; the shell_flats#3 shelf stat lines still print, marked as below the band."
       ],
-      "status": "blocked"
+      "status": "done"
     }
   ]
 }
