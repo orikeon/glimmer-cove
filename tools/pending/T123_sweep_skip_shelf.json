@@ -1,0 +1,14 @@
+{
+  "id": "T-NEXT",
+  "title": "MapAudit tide sweep: check only plateau-band areas (fixes the 2 Shell Flats shelf findings)",
+  "description": "Studio output 2026-11-16 shows exactly 2 MapAudit findings, both from MapAudit.sweep (T77):\n  [MapAudit] sweep shell_flats#3 edge SpringFalling 0.0..32.5 drop 17.00 -> shelf\n  [MapAudit] sweep shell_flats#3 edge SpringRising 0.0..32.5 drop 17.00 -> shelf\nCause: shell_flats area #3 'shelf' (Data/Zones, X -116..116, Z 224..288, Y -10, SpringOnly, XpMult/PearlMult 2) is a FLAT spring-only floor at seabed depth, but it is not flagged Seabed, so sweepStats measures it like a zone plateau. Its 65-stud sample line (X mid, Z 224..288, Sample 1) is all at Y -10, so the whole line goes dry / wet inside one TideStep (crossing 0.0 s) and the 2 s window sees 65 studs -> peak 32.5 studs/s > TideSpringMaxSpeed 17. Normal phases never reach -10 (LevelLow -6), hence 0.0 there.\nThis is by design, not a map bug: T77's band-weighted curve deliberately rushes the level through heights BELOW Config.Tide.Curve.BandBottom (-5.3, OutsideWeight 0.2), and T77 defined the sweep check for the plateau band only (union of zone slab tops). The shelf is meant to open as a whole at Spring low. A geometry fix is not realistic: at the outside-band speed (~1.8 studs/s vertical in a Spring phase) a waterline under 17 studs/s needs about 6 deg of tilt, i.e. ~7 studs of height across the 64-stud shelf, which would lift it into the plateau band and change the zone. Tide timing / levels must not change (Reign's rule).\nFix (MapAudit only):\n1. In MapAudit.sweepStats / sweep, a zone area is checked against TideMaxSpeed / TideSpringMaxSpeed only when its surface reaches the plateau band: highest ZoneUtil.groundY on its sample line >= Config.Tide.Curve.BandBottom - Config.Tide.Curve.Blend. Areas entirely below that (today: only shell_flats/shelf) produce no 'sweep' finding.\n2. Keep printing their per-phase stat lines, marked as outside the band (e.g. suffix ' (below band, not checked)'), so the numbers stay visible.\n3. Do not add a new tuning number (reuse Tide.Curve.BandBottom / Blend); do not flag the shelf Seabed (Seabed has other meanings: spawn rules, Glims, multipliers).\nOut of scope: Zones.luau, ZoneUtil, Config.Tide, WorldClock, every other MapAudit check.",
+  "files": [
+    "src/server/World/MapAudit.luau"
+  ],
+  "acceptance": [
+    "src/server/World/MapAudit.luau keeps --!strict; task.* only; no new tuning literal (uses Config.Tide.Curve.BandBottom and Blend).",
+    "The diff touches only MapAudit.luau; Config.Tide, Zones.luau, ZoneUtil, WorldClock unchanged.",
+    "Areas whose sample line lies entirely below BandBottom - Blend are not checked for sweep speed; every other area is checked exactly as before (same limits, same stats).",
+    "Studio: [MapAudit] reports 0 findings; the shell_flats#3 shelf stat lines still print, marked as below the band."
+  ]
+}

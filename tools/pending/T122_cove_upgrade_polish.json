@@ -1,0 +1,17 @@
+{
+  "id": "T-NEXT",
+  "title": "Cove upgrades polish: followers ignore invisible colliders, clam styles keep the pearl, boat shed floor",
+  "description": "Follow-up to T120 review (2026-11-16). Three small visual fixes, nothing touches stats, prices, delivery or decor anchors.\n1. CoveVisuals followers (stepFollowers -> groundAt) cast a ground ray from feet + Config RayUp (6) with RespectCanCollide on Workspace.World. The invisible cove upgrade Collider parts (fence runs 5 tall, annex body / wall boxes 4.6-5 tall, Config.CoveUpgrades.ColliderName) are CanCollide, so a follower whose X/Z lands over a fence line or the annex pops up onto the top of the invisible box. Make groundAt skip them: give the colliders their own collision group (registered once on the server, e.g. Config.CoveUpgrades.ColliderGroup = \"CoveCollider\") that does not collide with a ray group used by rayParams.CollisionGroup on the client (players keep colliding with them), or, if simpler, re-cast once below a hit whose Name is ColliderName and Transparency is 1. CanQuery = false is NOT an option (Roblox only allows it on non-colliding parts). Every new name / number in Config.\n2. Clam styles (CoveUpgradeBuilder.applyClam): the clam visual is normally the pearl_clam MeshPart (one part 'body_geom', textured), so restyle() recolours the whole mesh flat and wipes the texture, including the pearl; Config.CoveUpgrades.Clam.KeepName = \"Pearl\" only matches the primitive fallback. Keep the textured look readable: instead of clearing TextureID, tint the mesh (MeshPart.Color with the texture kept, or a SurfaceAppearance / Highlight-free approach that keeps the pearl visible), and keep the primitive fallback behaviour as is. Default look must restore exactly (remember/restore already exist).\n3. Boat shed (BUILDERS.boat_shed): the floor slab is non-colliding and 0.3 thick, so a player walking into the open shed stands on the pad with feet sunk into the floor. Make the floor collide (it is inside the annex footprint, does not block anything) or lower it to PathLift-like 0.02 lift and 0.1 thickness via Config.\nOut of scope: annex layout, part caps, prices.",
+  "files": [
+    "src/shared/Config.luau",
+    "src/server/World/CoveUpgradeBuilder.luau",
+    "src/client/Controllers/CoveVisuals.luau"
+  ],
+  "acceptance": [
+    "Every touched Luau file starts with --!strict; task.* only; every new number / name lives in Config.",
+    "Followers never stand on top of an invisible cove upgrade collider; players still collide with fences and annex walls exactly as before.",
+    "Each clam style changes the clam colour while the pearl stays visible; showing the default look restores the original textured clam.",
+    "Boat shed floor: no sunk feet; part caps and MapAudit unchanged (0 cove upgrade findings).",
+    "Studio check (manual): walk along every fence side and round each annex with 3+ followers; cycle all clam styles back to default."
+  ]
+}

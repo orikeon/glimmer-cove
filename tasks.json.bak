@@ -2314,7 +2314,7 @@
     {
       "id": "T113",
       "title": "Decor prices: Fine tier repriced, level-gated rows, each extra copy of a pearl decor costs x1.5",
-      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Rebalance pearl decor (GDD 5.7) so it is a real sink without touching new players.\n1. Data/Decor.luau: add optional row fields Tier (\"Starter\" | \"Fine\" | \"Grand\" | \"Wonder\", default \"Starter\") and Level (player level needed to buy, default Config DECOR_LEVELS[1] = 5). New prices: shell_arch 1500, fountain_shell 6000 (Starter); Fine tier, Level 12: moss_buoy 5000, mangrove_bench 6000, firefly_lantern 8000, root_arch 12000. Starter rows 150-500 unchanged; Shells and reward-only rows unchanged.\n2. Copy curve: the next piece of a pearl row costs floor(Pearls * CopyGrowth ^ owned + 0.5), owned = pieces already owned (decor.Owned count from T108), Config.DecorRules.CopyGrowth = 1.5 (2nd copy x1.5, 8th x17). Put the formula in one pure shared function (e.g. src/shared/DecorPrice.luau, nextPrice(row, owned)) used by DecorService.onBuy and by the CovePanel decor Inventory (the buy button text DecorBuyPearlsText and the price line show the NEXT piece's price). Shell rows have no curve.\n3. Server refuses BuyDecor below the row's Level (toast Config text, e.g. \"Reach level %d\"); the inventory shows such rows locked with \"Lv n\" (reuse the T106 locked look) and sorts them after buyable ones.\n4. Already owned pieces stay; no refunds, no migration of counts.\n5. Add a tier caption to the decor inventory side panel (Config text per Tier, e.g. \"Fine decor\").\nOut of scope: new rows (T114), dye (T118), extra spots (T119).",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Rebalance pearl decor (GDD 5.7) so it is a real sink without touching new players.\n1. Data/Decor.luau: add optional row fields Tier (\"Starter\" | \"Fine\" | \"Grand\" | \"Wonder\", default \"Starter\") and Level (player level needed to buy, default Config DECOR_LEVELS[1] = 5). New prices: shell_arch 1500, fountain_shell 6000 (Starter); Fine tier, Level 12: moss_buoy 5000, mangrove_bench 6000, firefly_lantern 8000, root_arch 12000. Starter rows 150-500 unchanged; Shells and reward-only rows unchanged.\n2. Copy curve: the next piece of a pearl row costs floor(Pearls * CopyGrowth ^ owned + 0.5), owned = pieces already owned (decor.Owned count from T108), Config.DecorRules.CopyGrowth = 1.5 (2nd copy x1.5, 8th x17). Put the formula in one pure shared function (e.g. src/shared/DecorPrice.luau, nextPrice(row, owned)) used by DecorService.onBuy and by the CovePanel decor Inventory (the buy button text DecorBuyPearlsText and the price line show the NEXT piece's price). Shell rows have no curve.\n3. Server refuses BuyDecor below the row's Level (toast Config text, e.g. \"Reach level %d\"); the inventory shows such rows locked with \"Lv n\" (reuse the T106 locked look) and sorts them after buyable ones.\n4. Already owned pieces stay; no refunds, no migration of counts.\n5. Add a tier caption to the decor inventory side panel (Config text per Tier, e.g. \"Fine decor\").\nOut of scope: new rows (T114), dye (T118), extra spots (T120).",
       "files": [
         "src/shared/Data/Decor.luau",
         "src/shared/DecorPrice.luau",
@@ -2329,7 +2329,7 @@
         "BuyDecor below the row Level is refused server side with a toast; Inventory shows the row locked with its level.",
         "Existing owned counts and placed slots load unchanged."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T114",
@@ -2350,7 +2350,7 @@
         "Carousel spin is client-only and off below graphics level 4; no server loop animates decor.",
         "Studio check (manual): place each Grand and Wonder piece on a plot; nothing overlaps the pool, clam, sign, spawn or a neighbouring spot."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T115",
@@ -2373,7 +2373,7 @@
         "Rank rewards are granted once at 5/10/15/20/25 and never duplicated.",
         "Tide Rank changes no Derived stat (grep StatService)."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T116",
@@ -2397,7 +2397,7 @@
         "Statue price matches the formula for every rarity/variant combination (add a small pure function and use it in server and UI).",
         "Curator titles are granted at 10/25/50 statues, once."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T117",
@@ -2417,7 +2417,7 @@
         "Donor is rewarded like any contributor when the fill lights.",
         "title_lightkeeper granted once at 500 donated points."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T118",
@@ -2438,28 +2438,95 @@
         "Rare colours require the Tide Rank (server checks).",
         "Dyed decor looks the same for every client after rejoin."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T119",
-      "title": "Cove expansion: 4 extra decor spots (50k-400k) and pool / clam / pad themes (50k-300k)",
-      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Extra spots 9-12: bought with pearls in order, Config.CoveExpansion.SpotPrices = { 50000, 100000, 200000, 400000 }, available after all 8 level spots are unlocked (level 12). Plots are 44x44 and only 8 studs apart, so there is no room for a pier: find 4 positions INSIDE the pad (Config.Cove.Anchors 9-12) that keep MaxFootprint clearance from existing anchors, pool rim (radius PoolRadius + RimExtra/2 at Local.Pool), clam, sign, spawn and the pad edge, and add an audit (MapAudit or a small check at server start) that warns if any two footprints overlap. If 4 do not fit, use as many as fit and report it in the task notes.\n2. decor.Slots grows to 12 for everyone (pad old profiles with \"\"); MaxPieces becomes the total spot count; profile.cove = { spots = 0 (bought extra spots), themes = { Pool = \"\", Clam = \"\", Pad = \"\" }, owned = {} }.\n3. Themes (new Data/CoveThemes.luau, pure data): Pool rim+water colours: pool_coral 50000, pool_moon 120000, pool_gold 300000; Clam: clam_pearl 50000, clam_moon 120000, clam_gold 300000; Pad ground: pad_planks 80000, pad_coral 150000, pad_goldsand 300000. Applied by CoveBuilder/CoveVisuals as colour/material changes only, no extra parts beyond what the pad already has (planks may use a texture-free material such as WoodPlanks).\n4. UI: Decor tab shows spots 9-12 as locked cells with their price (press -> buy confirm); a new Cove panel tab \"Themes\" with a 3-slot SlotGrid (Pool, Clam, Pad) and the T106 Inventory.\n5. Telemetry transactions \"Expansion\" and \"Theme\".",
+      "title": "Bigger cove plots: re-lay the 8 plots on the existing island space, pads 44x44 -> 50x56 (+45%)",
+      "description": "Reign 2026-11-16: plots need more room for the T120 cove upgrades (fences, pool shapes, annex buildings). The island itself and every zone stay where they are; the plots use the spare island space instead: today plots cover X +-100 of the island's +-110, and between the plaza (Z -20) and the front row (pad edge Z -54) there are 34 studs holding only 2 rocks, 2 palms and 2 lanterns.\nRun this BEFORE T120.\n1. Config.Cove: PadSize becomes two numbers, PadSizeX = 50, PadSizeZ = 56 (update every reader: CoveBuilder pad block, any audit / footprint code; grep PadSize). The pad is NOT centred on the plot origin: its local extents are X -25..25, Z -34..22 (front edge stays at local +22 where the spawn/path side is; all 12 studs of extra depth go to the BACK, as room for the T120 annex and fence). Store this as Config.Cove.PadMin / PadMax (local Vector2 or Vector3), not as magic numbers.\n2. Config.Cove.Centers (plot origins, used by CoveBuilder, PlotService, CoveService, SocialService): X -81, -27, 27, 81 (4 pads of 50 with 4-stud gaps, outer edges at X +-106, 4 studs inside the island edge +-110 and clear of the island -> zone ramps at X +-110..120); front row Z -62 (pad Z -96..-40), back row Z -124 (pad Z -158..-102; 2 studs before the grass back ramp at Z -160; 6-stud gap between rows). Y stays 6.\n3. Existing local offsets (Pool, Clam, Sign, Spawn, the 8 decor Anchors, resident ring) are unchanged relative to the plot origin, so the cove layout inside the pad looks the same, with new empty margins: 3 studs left/right, 12 studs at the back.\n4. Move hub props that the new pads cover or crowd (keep >= 2 studs clear of every pad, keep their look): Rocks (-40, -44) and (40, -44); Palms (-100, -40) and (100, -40) (their T101 colliders move with them; keep Config.Spawn.PropClearance rules). Check Lanterns, Lighthouse (-84, 6, 20, base diameter 30) and every other hub prop against the new pads; the plaza (Z -20..50) is untouched.\n5. Re-check everything that assumed the old plot positions: SafetyService rescue/landing points near plots, the T64/T68 walk-outs and the grass back ramp (X -80..80, Z -186..-160) edges against the back row pads, the hub skirt / island edge, node spawn areas (no spawn area may overlap a pad), plot signs, the guide beam to the player's cove, Tutorial pointers, CoveVisuals followers ground ray. MapAudit must report 0 findings; add a check that every pad lies inside Island bounds minus 2 studs, pads do not overlap each other, and no hub prop footprint overlaps a pad.\n6. Saved data needs no change (plots are per session).\nOut of scope: the cove upgrade visuals themselves (T120), zone or island geometry.",
       "files": [
         "src/shared/Config.luau",
-        "src/shared/Data/CoveThemes.luau",
-        "src/server/ProfileTemplate.luau",
-        "src/server/Services/DecorService.luau",
-        "src/server/Services/PlotService.luau",
         "src/server/World/CoveBuilder.luau",
+        "src/server/World/Props.luau",
+        "src/server/World/MapAudit.luau",
+        "src/server/Services/PlotService.luau",
+        "src/server/Services/CoveService.luau",
+        "src/server/Services/SocialService.luau",
+        "src/server/Services/SafetyService.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number lives in Config.",
+        "Pads are 50 x 56 at the listed centres with local extents X -25..25, Z -34..22; inside-pad layout (pool, clam, sign, spawn, 8 anchors) unchanged relative to the plot origin.",
+        "MapAudit 0 findings, including the new pad checks (inside island minus 2, no pad overlap, no prop overlap).",
+        "Moved rocks/palms keep >= 2 studs from every pad; palm colliders moved with their palms.",
+        "Studio check (manual): join with 8 test players (or force-assign all plots), walk every plot edge and the back ramp, deliver a bucket on a front and a back plot."
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T120",
+      "title": "Cove upgrades: fence, pool shape, annex building and pad style tracks that change the plot itself (about 3-5M total)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Reign 2026-11-16: the cove expansion must upgrade the plot itself (fences, new pool/fountain shapes, annex buildings), not just add decor slots. This replaces the earlier 'extra decor spots 9-12' version of T120. Purely visual: nothing here changes pool production, clam, bucket or any Derived stat.\n1. New pure data module Data/CoveUpgrades.luau with tracks; each track is an ordered list of levels { Id, Name, Pearls, Line }; a player owns levels in order and may DISPLAY any owned level (choose a lower one for looks):\n   - Fence (ring along the pad edge, gaps at the front path and back): rope_posts 30000, woven_fence 80000, coral_wall 200000, pearl_rail 500000 (pearl rail has small lamps, Neon only while lit at night).\n   - Pool shape (replaces the round rim/water; same PoolRadius footprint, same delivery radius and resident placement): clover 100000, cascade 300000 (two tiers + small waterfall, client-side water shimmer only), grand_fountain_pool 800000 (round pool + central fountain column + arch over the back).\n   - Annex (pick ONE owned building to show; each bought separately): beach_hut 150000, lookout_tower 300000, glim_greenhouse 600000, boat_shed 1000000 (decorative only, no boats). Placed at a fixed annex spot on the pad (back side, behind the pool, between decor spots 1-3); must not cover any decor anchor.\n   - Pad style (ground of the pad + path from front to pool): planks 50000, shell_mosaic 150000, gold_sand 300000.\n   - Clam style: clam_pearl 50000, clam_moon 120000, clam_gold 300000.\n2. Pad size: T119 (runs first) makes every pad 50 x 56 with local extents X -25..25, Z -34..22; the 12-stud back strip (local Z -34..-22) is the annex area (annex footprint <= 14 x 10, behind the pool between decor spots 1 and 3), the fence runs along the pad edge. Do not change pad size or plot centres here.\n3. Part budget: every level is built from primitives / existing meshes (MeshFactory) with a per-track cap in Config (Fence <= 24 parts, Pool <= 16, Annex <= 30, Pad/Clam colour + material only). Report total worst-case parts for 8 maxed plots against Config.Perf MaxWorldParts and raise the budget explicitly in Config if needed. Non-owner plots' annex detail parts only at graphics >= 4 (client hides them, like kelp detail).\n4. Profile: cove = { owned = { [trackId] = highestLevel }, shown = { [trackId] = levelId or '' } }. Remotes BuyCoveUpgrade(track) (next level in order, pearls) and ShowCoveUpgrade(track, levelId or ''). Telemetry transaction \"CoveUpgrade\".\n5. Server builds the visuals into the plot model (CoveBuilder / a new CoveUpgradeBuilder), rebuilt on change and when a plot is assigned; when the owner leaves the plot resets to default like today.\n6. UI: new Cove panel tab \"Upgrade cove\" with one row per track: current shown level, next level name + price + Buy, and a picker (T106 Inventory) to choose which owned level to show. Use a small preview icon per level (Config.Icons glyphs are fine).\n7. Collisions: fences and annex walls collide with simple invisible colliders only where a player could walk into them; nothing blocks the path from the plot front to the pool (delivery) or the spawn.\nOut of scope: piers behind the plots on the seabed ramp (separate decision), extra decor spots.",
+      "files": [
+        "src/shared/Data/CoveUpgrades.luau",
+        "src/shared/Config.luau",
+        "src/shared/Remotes.luau",
+        "src/server/ProfileTemplate.luau",
+        "src/server/World/CoveBuilder.luau",
+        "src/server/World/CoveUpgradeBuilder.luau",
+        "src/server/Services/PlotService.luau",
+        "src/server/World/MapAudit.luau",
         "src/client/Controllers/CoveVisuals.luau",
         "src/client/Controllers/CovePanel.luau"
       ],
       "acceptance": [
         "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
-        "Extra spots are bought in order at the configured prices and only after the 8 level spots; footprints of all spots, pool, clam, sign and spawn never overlap (audit passes).",
-        "Old profiles load with 12 slots and nothing moved.",
-        "Themes change only colours/materials of existing parts and look the same to every client.",
-        "Studio check (manual): all 12 spots filled with the biggest decor on one plot, walk around, nothing blocks the pool delivery radius."
+        "Levels are bought in order at the Data prices; any owned level (or default) can be shown; all checks server side.",
+        "No cove upgrade changes any Derived stat, pool rate, delivery radius or resident placement (grep StatService / CoveService).",
+        "MapAudit passes with the chosen PadSize; no fence, annex or pool shape overlaps a decor anchor footprint, the clam, sign, spawn or the delivery path.",
+        "Worst-case part count for 8 maxed plots is reported and within Config budget.",
+        "Studio check (manual): buy and show every level on one plot, walk in and out, deliver a bucket, place decor in all 8 spots."
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T121",
+      "title": "Tide Market: weekday schedule of pearl-only cosmetics and decor (10k-150k), no countdowns",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. New Data/Market.luau: for each UTC weekday (same clock as weekday themes, GDD 6.5) a list of 4 item refs { Kind = \"Cosmetic\" | \"Decor\", Id }. Every item appears on 1-2 fixed weekdays, so it always returns next week.\n2. Content (new rows, pearl price field Pearls, Source \"Tide Market\"): 6 trails, 4 bubbles, 4 titles in Data/Cosmetics.luau, 6 decor recolours of existing archetypes in Data/Decor.luau (Tier \"Fine\"), prices 10000-150000. They are not buyable with Star Shells and are not sold for Robux.\n3. Server: BuyMarket(kind, id) checks the item is in TODAY's list (server UTC weekday), the price, ownership (cosmetics once; decor via the normal piece rules and the T113 copy curve), then grants through CosmeticService / DecorService. Telemetry transaction \"Market\".\n4. UI: new Cove panel tab \"Market\" (or a Goals-style panel if Cove gets crowded): today's 4 cards with price and Buy, plus the full week schedule listing, and each card says \"Also on <weekday>\". NO countdown timers, no 'last chance' text, no badges or pop-ups (GDD 13, 15.6).\n5. GDD 13 says the Store button never shows a badge; the Market must not either.",
+      "files": [
+        "src/shared/Data/Market.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/shared/Data/Decor.luau",
+        "src/shared/Config.luau",
+        "src/shared/Remotes.luau",
+        "src/server/Services/CosmeticService.luau",
+        "src/server/Services/DecorService.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Only today's items can be bought (server checks the weekday); each item appears on at least one weekday.",
+        "No countdown, timer or urgency text anywhere in the Market UI (grep the new texts).",
+        "Market items cannot be bought with Star Shells.",
+        "The weekly schedule is fully visible in the panel."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T122",
+      "title": "Cove upgrades polish: followers ignore invisible colliders, clam styles keep the pearl, boat shed floor",
+      "description": "Follow-up to T120 review (2026-11-16). Three small visual fixes, nothing touches stats, prices, delivery or decor anchors.\n1. CoveVisuals followers (stepFollowers -> groundAt) cast a ground ray from feet + Config RayUp (6) with RespectCanCollide on Workspace.World. The invisible cove upgrade Collider parts (fence runs 5 tall, annex body / wall boxes 4.6-5 tall, Config.CoveUpgrades.ColliderName) are CanCollide, so a follower whose X/Z lands over a fence line or the annex pops up onto the top of the invisible box. Make groundAt skip them: give the colliders their own collision group (registered once on the server, e.g. Config.CoveUpgrades.ColliderGroup = \"CoveCollider\") that does not collide with a ray group used by rayParams.CollisionGroup on the client (players keep colliding with them), or, if simpler, re-cast once below a hit whose Name is ColliderName and Transparency is 1. CanQuery = false is NOT an option (Roblox only allows it on non-colliding parts). Every new name / number in Config.\n2. Clam styles (CoveUpgradeBuilder.applyClam): the clam visual is normally the pearl_clam MeshPart (one part 'body_geom', textured), so restyle() recolours the whole mesh flat and wipes the texture, including the pearl; Config.CoveUpgrades.Clam.KeepName = \"Pearl\" only matches the primitive fallback. Keep the textured look readable: instead of clearing TextureID, tint the mesh (MeshPart.Color with the texture kept, or a SurfaceAppearance / Highlight-free approach that keeps the pearl visible), and keep the primitive fallback behaviour as is. Default look must restore exactly (remember/restore already exist).\n3. Boat shed (BUILDERS.boat_shed): the floor slab is non-colliding and 0.3 thick, so a player walking into the open shed stands on the pad with feet sunk into the floor. Make the floor collide (it is inside the annex footprint, does not block anything) or lower it to PathLift-like 0.02 lift and 0.1 thickness via Config.\nOut of scope: annex layout, part caps, prices.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/server/World/CoveUpgradeBuilder.luau",
+        "src/client/Controllers/CoveVisuals.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number / name lives in Config.",
+        "Followers never stand on top of an invisible cove upgrade collider; players still collide with fences and annex walls exactly as before.",
+        "Each clam style changes the clam colour while the pearl stays visible; showing the default look restores the original textured clam.",
+        "Boat shed floor: no sunk feet; part caps and MapAudit unchanged (0 cove upgrade findings).",
+        "Studio check (manual): walk along every fence side and round each annex with 3+ followers; cycle all clam styles back to default."
       ],
       "status": "pending"
     }
