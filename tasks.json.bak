@@ -2166,7 +2166,7 @@
         "Journal, Cove, Gear, Goals, Friends, Store and Settings all open at the new size with no clipped header, close button or tab row; no content redesign of Goals, Friends or Store.",
         "Studio check (manual, report in the summary): screenshots or notes for 1920x1080, 1280x720 and a phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T106",
@@ -2190,7 +2190,7 @@
         "No tab (Cove, Gear) behaviour changes in this task; server files untouched.",
         "Studio check (manual): with the dev helper, the inventory looks right at 1920x1080, 1280x720 and a phone emulator; emoji glyphs render (report any glyph that shows as a box)."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T107",
@@ -2211,7 +2211,7 @@
         "CoveService.onSetResident moves a key that sits in another slot (old slot emptied) in one call; all validation and rate limiting kept; no other server behaviour changes.",
         "Studio check (manual): place, move and remove residents on desktop and phone emulator; slot icons match the glims at the pool."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T108",
@@ -2233,7 +2233,7 @@
         "Buying a 'Warm Lantern' 8 times lets the player fill all 8 spots with lanterns; the 9th buy is refused (button disabled, server refuses too).",
         "Studio check (manual): migrate an old profile, buy/place/remove on desktop and phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T109",
@@ -2252,7 +2252,27 @@
         "Presets tab unchanged; Charms and Style tabs keep working (they are changed in T110/T111).",
         "Studio check (manual): buy and equip tools on desktop and phone emulator."
       ],
-      "status": "pending"
+      "status": "done"
+    },
+    {
+      "id": "T110",
+      "title": "Gear panel, Charms tab: square charm slots with a generic empty icon and a charm inventory window",
+      "description": "User request 2026-11-15 (UI overhaul, part 6 of 7). Use the T106 kit (src/client/Lib/ItemIcon.luau, SlotGrid.luau, Inventory.luau, Config.Icons) exactly as specified there; do not build a second slot or inventory implementation inside the controller. Builds on T109 (same GearPanel rebuild rules).\n\nCurrent code (read first): GearPanel.luau buildCharmChips (~365) and buildCharms (~405): a chip row (press a filled chip = unequip) and one row per charm with 'Slot 1/2' / Equipped / Level / Buy buttons, then CHARM_NOTE. MAX_CHARM_SLOTS and charmSlotUnlock come from Config.CharmSlots + Config.Unlocks. State charms { Owned, Equipped[slot] }, stats.CharmSlots. Server LoadoutService.onEquipGear (src/server/Services/LoadoutService.luau ~233) REJECTS a charm that is already in another slot.\n\n1. Charms tab = SlotGrid of MAX_CHARM_SLOTS cells: Caption 'Slot n'; filled = ItemIcon.glyph(Config.Icons.Charms[id]) (fallback CharmGeneric), Label = charm name, Action 'Change'; empty unlocked = ghost CharmGeneric glyph, Label 'Empty'; locked = ghost CharmGeneric + Lock 'Lv <unlock>'. Under the grid: CHARM_NOTE (hint text) as today.\n2. Pressing an unlocked slot opens Inventory (Title 'Slot n: choose a charm'): every charm in catalogue order with its icon; badges: 'Here' (this slot), 'Slot k' (other slot), price (buyable), 'Lv n' (Dim, level-locked). Side lines: charm Line (its plus and minus), 'Needs level n' / price when relevant. Actions: owned and free -> 'Equip in slot n' (good, closes); in another slot -> 'Move to slot n' (good, closes); in this slot -> 'Remove' (bad, fires EquipGear(KIND_CHARM, '', n), closes); buyable -> 'Buy <price> pearls' (stays open); level-locked -> disabled 'Level n'.\n3. SERVER (so Move works in one request): LoadoutService.onEquipGear for charms: when the charm sits in another slot i, clear slot i ('') and put it in the requested slot in the same call instead of returning. Everything else (ownership, slot range, rate limit, afterChange) unchanged.\n4. Same rebuild rules as T109 (grid.set + setItems, overlay survives rebuildAll). Remove the old chip row / charm rows code and now-unused Config.Panel keys (GearChipHeight, GearChipGap, GearSmallButtonWidth if Presets no longer uses it - check).",
+      "files": [
+        "src/client/Controllers/GearPanel.luau",
+        "src/server/Services/LoadoutService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config (Config.Panel or the new Config.Icons), not in logic.",
+        "Use the T106 kit (src/client/Lib/ItemIcon.luau, SlotGrid.luau, Inventory.luau, Config.Icons) exactly as specified there; do not build a second slot or inventory implementation inside the controller.",
+        "Charms tab: MAX_CHARM_SLOTS square slots; empty ones show the generic charm glyph as a ghost, filled ones the charm's own icon + name + Change; locked ones 'Lv n'; the note stays.",
+        "Charm inventory: all charms with icons and Here / Slot k / price / Lv n badges, side info and Equip / Move / Remove / Buy actions as specified.",
+        "LoadoutService moves a charm from its old slot to the requested slot in one EquipGear call; all other validation unchanged.",
+        "Presets tab unchanged and still shows the right charm names.",
+        "Studio check (manual): equip, move, remove and buy charms on desktop and phone emulator."
+      ],
+      "status": "done"
     }
   ]
 }
