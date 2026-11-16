@@ -1,6 +1,7 @@
 --!strict
 -- Cove decor (GDD 5.7, 4.4, 12.9): ownership, the DecorSlots stat, BuyDecor / SetDecor remotes and the decor
--- Models on the owner's plot anchors. Fixed prices in pearls or Star Shells; reward-only rows come from grants.
+-- Models on the owner's plot anchors. Prices in pearls (rising per owned piece, T113) or flat Star Shells via
+-- shared/DecorPrice; rows need the row Level to buy; reward-only rows come from grants.
 -- Decor is owned per piece (T108): each purchase adds one piece (up to DecorRules.MaxPieces), a reward grant gives
 -- exactly one, and a slot needs a piece not placed in any other slot.
 local Players = game:GetService("Players")
@@ -9,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
 
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
@@ -228,26 +230,29 @@ local function onBuy(player: Player, id: any)
 	if not profile or not row then
 		return
 	end
-	local pearls = row.Pearls
-	local shells = row.Shells
-	if type(pearls) ~= "number" and type(shells) ~= "number" then
+	local owned = piecesOf(decorOf(profile), id)
+	-- T113: pearl rows cost more per extra piece (shared/DecorPrice, same function as the client Inventory).
+	local price, isPearls = DecorPrice.nextPrice(row, owned)
+	if price == nil then
 		return -- reward-only row
 	end
-	if piecesOf(decorOf(profile), id) >= MAX_PIECES then
+	local needLevel = DecorPrice.levelOf(row)
+	local level = profile.level
+	if (if type(level) == "number" then level else RULES.FallbackLevel) < needLevel then
+		toast(player, string.format(RULES.LevelText, needLevel), "bad")
+		return
+	end
+	if owned >= MAX_PIECES then
 		toast(player, RULES.MaxPiecesText, "bad")
 		return
 	end
-	if type(pearls) == "number" then
-		if not EconomyService.spendPearls(player, pearls, Config.Telemetry.Transactions.Decor) then
+	if isPearls then
+		if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Decor) then
 			toast(player, RULES.NoPearlsText, "bad")
 			return
 		end
-	elseif type(shells) == "number" then
-		if not EconomyService.spendShells(player, shells) then
-			toast(player, RULES.NoShellsText, "bad")
-			return
-		end
-	else
+	elseif not EconomyService.spendShells(player, price) then
+		toast(player, RULES.NoShellsText, "bad")
 		return
 	end
 	addPiece(player, profile, id)

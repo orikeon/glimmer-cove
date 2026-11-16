@@ -9,6 +9,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
@@ -574,13 +575,21 @@ local DECOR_SLOT_COUNT = #DECOR_LEVELS
 local DECOR_MAX = Config.DecorRules.MaxPieces
 local KIND_DISABLED = "disabled"
 local DECOR_GROUP_READY = 1 -- free pieces, or the piece placed in this spot
-local DECOR_GROUP_BUY = 2 -- buyable rows, cheapest first (pearl rows before Star Shell rows)
-local DECOR_GROUP_OWNED = 3 -- owned reward-only rows with every piece placed elsewhere
-local DECOR_GROUP_REWARD = 4 -- reward-only rows not owned yet
+local DECOR_GROUP_BUY = 2 -- buyable rows, cheapest next piece first (pearl rows before Star Shell rows)
+local DECOR_GROUP_LOCKED = 3 -- buyable rows above the player's level (T113), lowest level first
+local DECOR_GROUP_OWNED = 4 -- owned reward-only rows with every piece placed elsewhere
+local DECOR_GROUP_REWARD = 5 -- reward-only rows not owned yet
 local CURRENCY_PEARLS = 1
 local CURRENCY_SHELLS = 2
 
-type DecorEntry = { row: { [string]: any }, index: number, group: number, currency: number, price: number }
+type DecorEntry = {
+	row: { [string]: any },
+	index: number,
+	group: number,
+	currency: number,
+	price: number,
+	level: number,
+}
 
 local decorLockedLabel: TextLabel? = nil
 local decorMain: Frame? = nil
@@ -648,14 +657,14 @@ local function fireDecor(remote: string, ...: any)
 	Remotes.event(remote):FireServer(...)
 end
 
--- Price of a buyable row: (price, isPearls); nil for reward-only rows.
-local function decorPrice(row: { [string]: any }): (number?, boolean)
-	if type(row.Pearls) == "number" then
-		return row.Pearls, true
-	elseif type(row.Shells) == "number" then
-		return row.Shells, false
-	end
-	return nil, false
+-- Price of the next piece of a buyable row: (price, isPearls); nil for reward-only rows. Same shared function
+-- as the server's BuyDecor (pearl rows rise per owned piece, T113).
+local function decorPrice(owned: { [any]: any }, row: { [string]: any }): (number?, boolean)
+	return DecorPrice.nextPrice(row, piecesOf(owned, row.Id))
+end
+
+local function playerLevel(): number
+	return num(State.get("level"))
 end
 
 local function balance(isPearls: boolean): number
@@ -691,17 +700,22 @@ local function buyDecor(id: string, price: number, isPearls: boolean)
 	end
 end
 
--- Order: rows with free pieces or placed in this spot, then buyable rows by price (pearls before Star Shells),
--- then owned reward-only rows with nothing free, then reward-only rows not owned. Ties keep Config.Decor order.
+-- Order: rows with free pieces or placed in this spot, then buyable rows by next price (pearls before Star
+-- Shells), then level-locked rows by level, then owned reward-only rows with nothing free, then reward-only rows
+-- not owned. Ties keep Config.Decor order.
 local function decorEntries(owned: { [any]: any }, slots: { [any]: any }, slot: number): { DecorEntry }
 	local current = slotId(slots, slot)
+	local lvl = playerLevel()
 	local entries: { DecorEntry } = {}
 	for index, row in Config.Decor do
 		local id = row.Id
-		local price, isPearls = decorPrice(row)
+		local price, isPearls = decorPrice(owned, row)
+		local needLevel = DecorPrice.levelOf(row)
 		local group: number
 		if id == current or freeOf(owned, slots, id) >= 1 then
 			group = DECOR_GROUP_READY
+		elseif price ~= nil and lvl < needLevel then
+			group = DECOR_GROUP_LOCKED
 		elseif price ~= nil then
 			group = DECOR_GROUP_BUY
 		elseif piecesOf(owned, id) >= 1 then
@@ -715,13 +729,17 @@ local function decorEntries(owned: { [any]: any }, slots: { [any]: any }, slot: 
 			group = group,
 			currency = if isPearls then CURRENCY_PEARLS else CURRENCY_SHELLS,
 			price = price or 0,
+			level = needLevel,
 		})
 	end
 	table.sort(entries, function(a: DecorEntry, b: DecorEntry): boolean
 		if a.group ~= b.group then
 			return a.group < b.group
 		end
-		if a.group == DECOR_GROUP_BUY then
+		if a.group == DECOR_GROUP_LOCKED and a.level ~= b.level then
+			return a.level < b.level
+		end
+		if a.group == DECOR_GROUP_BUY or a.group == DECOR_GROUP_LOCKED then
 			if a.currency ~= b.currency then
 				return a.currency < b.currency
 			end
@@ -744,13 +762,21 @@ local function decorItems(slot: number): { Inventory.Item }
 		local pieces = piecesOf(owned, id)
 		local free = freeOf(owned, slots, id)
 		local here = id == current
-		local price, isPearls = decorPrice(row)
+		local price, isPearls = decorPrice(owned, row)
+		local needLevel = entry.level
+		local levelLocked = price ~= nil and playerLevel() < needLevel
+		local tier = DecorPrice.tierOf(row)
 
-		-- Side panel: archetype, owned / free pieces, price or where reward-only decor comes from.
+		-- Side panel: tier, archetype, owned / free pieces, level gate, next piece's price or where reward-only
+		-- decor comes from.
 		local lines: { Inventory.Line } = {
+			{ Text = P.DecorTierText[tier] or tier, Color = Ui.colors.Text },
 			{ Text = row.Archetype, Color = Ui.colors.Text },
 			{ Text = string.format(P.DecorOwnedText, pieces, free) },
 		}
+		if levelLocked then
+			table.insert(lines, { Text = string.format(P.DecorNeedsLevelText, needLevel), Color = Ui.colors.Bad })
+		end
 		if price ~= nil then
 			table.insert(lines, {
 				Text = string.format(if isPearls then P.DecorPricePearlsText else P.DecorPriceShellsText, Format.number(price)),
@@ -780,6 +806,8 @@ local function decorItems(slot: number): { Inventory.Item }
 		if price ~= nil then
 			if pieces >= DECOR_MAX then
 				table.insert(actions, { Text = string.format(P.DecorMaxText, DECOR_MAX), Kind = KIND_DISABLED })
+			elseif levelLocked then
+				table.insert(actions, { Text = string.format(P.DecorLevelText, needLevel), Kind = KIND_DISABLED })
 			else
 				local cost: number = price
 				local affordable = balance(isPearls) >= cost
@@ -801,6 +829,8 @@ local function decorItems(slot: number): { Inventory.Item }
 			badgeColor = Ui.colors.Good
 		elseif pieces >= 1 then
 			badge = string.format(P.DecorFreeBadge, free)
+		elseif levelLocked then
+			badge = string.format(P.DecorSlotLockText, needLevel)
 		elseif price ~= nil then
 			badge = string.format(if isPearls then P.DecorPearlsBadge else P.DecorShellsBadge, Format.number(price))
 		end
@@ -812,7 +842,7 @@ local function decorItems(slot: number): { Inventory.Item }
 			DrawIcon = drawDecor(row),
 			Badge = badge,
 			BadgeColor = badgeColor,
-			Dim = entry.group == DECOR_GROUP_REWARD,
+			Dim = entry.group == DECOR_GROUP_REWARD or entry.group == DECOR_GROUP_LOCKED,
 			Lines = lines,
 			Actions = actions,
 		})
@@ -1022,6 +1052,7 @@ function CovePanel.start()
 	State.onChanged("stats", queueDecorRefresh)
 	State.onChanged("pearls", queueDecorRefresh)
 	State.onChanged("shells", queueDecorRefresh)
+	State.onChanged("level", queueDecorRefresh)
 	lastDecorSig = decorSignature()
 end
 

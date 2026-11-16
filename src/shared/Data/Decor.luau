@@ -1,7 +1,9 @@
 --!strict
 -- Cove decor rows (GDD 5.7). Archetype names a primitive builder in server/World/DecorBuilder; Color is the
 -- main colour, Color2 the accent. Pearls / Shells = buyable price; rows without a price are reward-only and
--- show Source. Pure data.
+-- show Source. Tier ("Starter" | "Fine" | "Grand" | "Wonder", default Config.DecorRules.DefaultTier) and Level
+-- (player level needed to buy, default Config.DecorRules.DefaultLevel) are optional (T113); read them through
+-- shared/DecorPrice. Pearls is the price of the first piece; later pieces follow DecorPrice.nextPrice. Pure data.
 
 export type Row = {
 	Id: string,
@@ -12,7 +14,13 @@ export type Row = {
 	Pearls: number?,
 	Shells: number?,
 	Source: string?,
+	Tier: string?,
+	Level: number?,
 }
+
+-- Fine tier pearl decor (T113): needs this player level.
+local FINE_TIER = "Fine"
+local FINE_LEVEL = 12
 
 local function hex(s: string): Color3
 	return Color3.fromHex(s)
@@ -20,6 +28,13 @@ end
 
 local function pearls(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
 	return { Id = id, Name = name, Archetype = archetype, Color = hex(color), Color2 = hex(color2), Pearls = price }
+end
+
+local function fine(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
+	local row = pearls(id, name, archetype, color, color2, price)
+	row.Tier = FINE_TIER
+	row.Level = FINE_LEVEL
+	return row
 end
 
 local function shells(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
@@ -38,12 +53,12 @@ local Decor: { Row } = {
 	pearls("bench_drift", "Driftwood Bench", "Bench", "#B9814F", "#8D8478", 250),
 	pearls("buoy_stripe", "Striped Buoy", "Buoy", "#FF6B5E", "#FFF6E5", 200),
 	pearls("sandcastle", "Sandcastle", "Sandcastle", "#F4D9A0", "#FF6B5E", 500),
-	pearls("shell_arch", "Shell Arch", "Arch", "#FFE2C2", "#FFB98A", 800),
-	pearls("fountain_shell", "Shell Fountain", "Fountain", "#FFE2C2", "#4FD0E0", 2500),
-	pearls("mangrove_bench", "Root Bench", "Bench", "#5E4A32", "#7ED36F", 1500),
-	pearls("firefly_lantern", "Firefly Lantern", "Lantern", "#5E4A32", "#E8FF6B", 1800),
-	pearls("root_arch", "Root Arch", "Arch", "#5E4A32", "#7ED36F", 3000),
-	pearls("moss_buoy", "Moss Buoy", "Buoy", "#6FA37A", "#FFF6E5", 1200),
+	pearls("shell_arch", "Shell Arch", "Arch", "#FFE2C2", "#FFB98A", 1500),
+	pearls("fountain_shell", "Shell Fountain", "Fountain", "#FFE2C2", "#4FD0E0", 6000),
+	fine("mangrove_bench", "Root Bench", "Bench", "#5E4A32", "#7ED36F", 6000),
+	fine("firefly_lantern", "Firefly Lantern", "Lantern", "#5E4A32", "#E8FF6B", 8000),
+	fine("root_arch", "Root Arch", "Arch", "#5E4A32", "#7ED36F", 12000),
+	fine("moss_buoy", "Moss Buoy", "Buoy", "#6FA37A", "#FFF6E5", 5000),
 
 	shells("arch_coral", "Coral Arch", "Arch", "#FF8FA3", "#FFB067", 60),
 	shells("fountain_pearl", "Pearl Fountain", "Fountain", "#FFF4F8", "#8CCBFF", 80),

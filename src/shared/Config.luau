@@ -196,6 +196,9 @@ local Config = {
 		DecorPlaceText = "Place here", DecorRemoveText = "Remove from spot",
 		DecorBuyPearlsText = "Buy 1 for %s pearls", DecorBuyShellsText = "Buy 1 for %s Star Shells",
 		DecorMaxText = "Max %d",
+		-- T113: level-gated rows (locked look as in the Gear tool inventory) and the tier caption per row Tier.
+		DecorNeedsLevelText = "Needs level %d", DecorLevelText = "Level %d",
+		DecorTierText = { Starter = "Starter decor", Fine = "Fine decor", Grand = "Grand decor", Wonder = "Wonder decor" },
 		-- Friends panel (GDD 3.9, 3.10, 9): header of three FriendsHeaderLine lines (gifts | splashes, bonus, hint);
 		-- player rows show name over "Lv n  Cove n" (UpgradeNameFrac) with Visit and Gift buttons of
 		-- FriendsButtonWidth on the right; FriendsEmptyHeight = height of the "nobody here" message.
@@ -1360,15 +1363,22 @@ local Config = {
 	-- BuyCosmetic/EquipCosmetic: min seconds between calls per player; valid slot names; failure toast.
 	CosmeticRules = { RateInterval = 0.25, Slots = { "Title", "Trail", "Bubble" } :: { string },
 		NoShellsText = "Not enough Star Shells" },
-	-- Cove decor rows (GDD 5.7): { Id, Name, Archetype, Color, Color2, Pearls?, Shells?, Source? }.
+	-- Cove decor rows (GDD 5.7): { Id, Name, Archetype, Color, Color2, Pearls?, Shells?, Source?, Tier?, Level? }.
 	Decor = (Decor :: any) :: { { [string]: any } },
 	-- Decor anchor i unlocks at player level Levels[i] (8 anchors per plot).
 	DecorSlots = { Levels = DECOR_LEVELS },
 	-- BuyDecor/SetDecor: min seconds between calls per player; failure toasts. Decor is owned per piece (T108):
 	-- MaxPieces = most pieces of one decor a player can own (one per anchor; more would be useless).
+	-- Pearl copy curve (T113, shared/DecorPrice): the next piece of a pearl row costs
+	-- floor(Pearls * CopyGrowth ^ owned + PriceRound); Star Shell rows have no curve. Rows without Tier / Level
+	-- use DefaultTier / DefaultLevel; BuyDecor below the row Level toasts LevelText (%d = level).
+	-- FallbackLevel = player level assumed when a profile has no numeric level (ProfileTemplate starts at 1).
 	DecorRules = {
 		RateInterval = 0.25, NoPearlsText = "Not enough pearls", NoShellsText = "Not enough Star Shells",
 		MaxPieces = #DECOR_LEVELS, MaxPiecesText = "You have enough of these for every spot",
+		CopyGrowth = 1.5, PriceRound = 0.5,
+		DefaultTier = "Starter", DefaultLevel = DECOR_LEVELS[1], LevelText = "Reach level %d",
+		FallbackLevel = 1,
 	},
 	-- Primitive decor archetypes (server/World/DecorBuilder). All sizes in studs; cylinders are
 	-- { height, diameter }; Y is up from the ground point, -Z is the model's facing direction.
