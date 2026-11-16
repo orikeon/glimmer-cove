@@ -2373,7 +2373,7 @@
         "Rank rewards are granted once at 5/10/15/20/25 and never duplicated.",
         "Tide Rank changes no Derived stat (grep StatService)."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T116",
