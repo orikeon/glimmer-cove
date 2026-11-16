@@ -2461,7 +2461,7 @@
         "Moved rocks/palms keep >= 2 studs from every pad; palm colliders moved with their palms.",
         "Studio check (manual): join with 8 test players (or force-assign all plots), walk every plot edge and the back ramp, deliver a bucket on a front and a back plot."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T120",
