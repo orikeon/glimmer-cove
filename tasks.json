@@ -2561,7 +2561,7 @@
         "The diff touches only CoveUpgradeBuilder.luau and Config.luau; T122 collision-group and boat-shed changes stay.",
         "Studio check (manual): cycle default -> pearl -> moon -> gold -> default on one plot; adjust PearlOffset if the pearl floats or sinks."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
