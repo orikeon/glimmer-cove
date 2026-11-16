@@ -1544,6 +1544,75 @@ local Config = {
 		Fountain = { BasinHeight = 1, BasinDiameter = 5, WaterHeight = 0.3, WaterDiameter = 4.2,
 			WaterTransparency = 0.3, PillarHeight = 2.5, PillarDiameter = 0.8, Ball = 1.2 },
 	},
+	-- Glim statues (T116): a pearl sink, cosmetic only (no income, no odds). shared/StatueInfo:
+	-- price = floor(Base * RarityFactor[rarity] * variant factor), variant factor = VariantFactor[variant], else
+	-- SeasonFactor for a season variant (Data/Schedule), else VariantDefault. profile.statues[key] = true, one per
+	-- caught glim key, commissioned once (CommissionStatue). A statue fills a decor spot as the slot value
+	-- SlotPrefix .. key and never counts toward DecorRules.MaxPieces.
+	-- The server builds the Pedestal (primitive, sizes in studs, stacked Base / Plinth / Top from the ground); the Top
+	-- part carries Tag and the SpeciesAttribute / VariantAttribute attributes. The client (CoveVisuals) builds the
+	-- Glim with GlimBuilder at Scale on the Top, every part in the variant's statue Look (Looks[variant], else
+	-- SeasonLook for season variants, else DefaultLook). Below graphics level FullQuality the client shows a
+	-- Placeholder ball (diameter in studs) in the Look instead.
+	-- Titles: statues owned -> reward-only cosmetic title, granted once (re-granted on load when missing).
+	Statues = {
+		Base = 2000,
+		RarityFactor = { Common = 1, Uncommon = 2, Rare = 5, Epic = 15, Legendary = 50 } :: { [string]: number },
+		VariantFactor = { normal = 1, pearly = 2, moonlit = 2, golden = 5 } :: { [string]: number },
+		SeasonFactor = 3,
+		VariantDefault = 2,
+		RateInterval = 0.5,
+		SlotPrefix = "statue:",
+		Scale = 3,
+		FullQuality = 4,
+		Placeholder = 3,
+		Tag = "GlimStatue",
+		SpeciesAttribute = "StatueSpecies",
+		VariantAttribute = "StatueVariant",
+		Pedestal = {
+			Base = Vector3.new(4.6, 0.4, 4.6),
+			Plinth = Vector3.new(3.6, 1.6, 3.6),
+			Top = Vector3.new(4, 0.4, 4),
+			Material = "Slate",
+			Color = hex("#8E969E"),
+			TopColor = hex("#A7AFB6"),
+		},
+		Looks = {
+			normal = { Material = "Slate", Color = hex("#A3A8AE") },
+			pearly = { Material = "Marble", Color = hex("#F4F1EC") },
+			moonlit = { Material = "Marble", Color = hex("#EEF1F8") },
+			golden = { Material = "Foil", Color = hex("#FFC53D") },
+		} :: { [string]: { Material: string, Color: Color3 } },
+		SeasonLook = { Material = "Metal", Color = hex("#B0793E") },
+		DefaultLook = { Material = "Slate", Color = hex("#A3A8AE") },
+		Titles = {
+			{ Count = 10, Id = "title_curator" },
+			{ Count = 25, Id = "title_grand_curator" },
+			{ Count = 50, Id = "title_museum" },
+		} :: { { Count: number, Id: string } },
+		RewardSource = "statues",
+		-- Server toasts (RewardText: %s = cosmetic name, CommissionedText: %s = glim name).
+		NotCaughtText = "Catch this Glim first",
+		OwnedText = "You already have this statue",
+		NoPearlsText = "Not enough pearls",
+		TakenText = "This statue already stands in another spot",
+		CommissionedText = "Statue commissioned: %s",
+		RewardText = "Curator reward: %s",
+		-- Decor Inventory (CovePanel). NameText: %s = glim name; prices %s = formatted pearls; OtherSpotText %d = spot.
+		NameText = "%s Statue",
+		SectionText = "Statue",
+		UnplacedText = "Ready to place",
+		OtherSpotText = "Stands in spot %d",
+		OtherSpotBadge = "Spot %d",
+		PriceText = "Commission: %s pearls",
+		PriceBadge = "%s pearls",
+		CommissionText = "Commission for %s pearls",
+		MoveText = "Move here",
+		InfoText = "Unique, does not count toward decor pieces",
+		-- Journal species detail: %s = owned statue variant names.
+		JournalText = "Statue: %s",
+		JournalSeparator = ", ",
+	},
 	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
 	Store = Store,
 	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
@@ -1630,6 +1699,7 @@ local Config = {
 			Cosmetic = "Cosmetic",
 			Loadout = "Loadout",
 			TideRank = "TideRank",
+			Statue = "Statue",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {

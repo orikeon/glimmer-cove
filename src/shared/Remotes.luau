@@ -39,6 +39,7 @@ Remotes.ClientEvents = table.freeze({
 	"EquipCosmetic",
 	"BuyDecor",
 	"SetDecor",
+	"CommissionStatue",
 	"SendGift",
 	"WatchAd",
 	"TutorialDone",

@@ -145,6 +145,35 @@ local function variantsText(entry: Owned): string
 	return table.concat(parts, ", ")
 end
 
+-- T116: "Statue: Normal, Golden" for the owned statues of a species (decor state Statues), "" when none.
+local function statuesText(speciesId: string): string
+	local decor = State.get("decor")
+	local statues = if type(decor) == "table" and type(decor.Statues) == "table" then decor.Statues else {}
+	local ids: { string } = {}
+	for key, value in statues do
+		if type(key) == "string" and value == true then
+			local sid, variantId = GlimInfo.split(key)
+			if sid == speciesId then
+				table.insert(ids, variantId)
+			end
+		end
+	end
+	if #ids == 0 then
+		return ""
+	end
+	table.sort(ids, function(a: string, b: string): boolean
+		if (a == NORMAL) ~= (b == NORMAL) then
+			return a == NORMAL
+		end
+		return variantName(a) < variantName(b)
+	end)
+	local names: { string } = {}
+	for _, variantId in ids do
+		table.insert(names, variantName(variantId))
+	end
+	return string.format(Config.Statues.JournalText, table.concat(names, Config.Statues.JournalSeparator))
+end
+
 local function updateDetail()
 	local line1 = detailLine1
 	local line2 = detailLine2
@@ -177,6 +206,10 @@ local function updateDetail()
 	if entry then
 		table.insert(second, variantsText(entry))
 		table.insert(second, `Bond {GlimInfo.stars(entry.best)}/{#Config.Glims.Bond.Thresholds}`)
+		local statues = statuesText(speciesId)
+		if statues ~= "" then
+			table.insert(second, statues)
+		end
 	end
 	line2.Text = table.concat(second, SEP)
 end
@@ -839,6 +872,7 @@ function JournalPanel.start()
 		queueRebuild()
 	end)
 	State.onChanged("mastery", queueRebuild)
+	State.onChanged("decor", updateDetail) -- T116: statue line in the species detail
 	State.onChanged("level", function()
 		refreshSections()
 		queueRebuild()

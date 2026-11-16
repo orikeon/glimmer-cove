@@ -9,6 +9,7 @@
 --  * decor motion (T114, client only): Models tagged DecorShapes.Motion.SpinTag (the Wonder carousel top) turn round
 --    their pivot at graphics level >= SpinMinQuality when near the camera; parts tagged BlinkTag (the Wonder
 --    lighthouse lamp) blink. These are local CFrame / light writes on server-built decor; the server never animates.
+--  * Glim statues (T116): a statue-painted GlimBuilder model on every pedestal Top tagged Config.Statues.Tag.
 -- One Heartbeat connection animates residents, followers and decor. Every visual lives in Workspace.CoveVisuals.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -20,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
@@ -883,6 +885,138 @@ local function startDecorMotion()
 	end
 end
 
+-- Glim statues (T116) ------------------------------------------------------------------------
+-- The server builds a pedestal whose Top part is tagged Statues.Tag with the species / variant attributes. Here the
+-- Glim is built on it with GlimBuilder at Statues.Scale (graphics >= FullQuality; a Placeholder ball below), every
+-- part painted in the variant's statue Look so it reads as a statue. Static: nothing animates.
+
+local ST = Config.Statues
+
+type Statue = { model: Model?, full: boolean, token: number }
+
+local statues: { [BasePart]: Statue } = {}
+
+local function paintStatue(model: Model, look: StatueInfo.Look)
+	local mat = material(look.Material)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.Material = mat
+			d.Color = look.Color
+			d.Reflectance = 0
+			if d:IsA("MeshPart") then
+				d.TextureID = ""
+			end
+		end
+	end
+end
+
+local function placeholder(): Model
+	local model = Instance.new("Model")
+	local ball = Instance.new("Part")
+	ball.Name = "Body"
+	ball.Shape = Enum.PartType.Ball
+	ball.Size = Vector3.new(ST.Placeholder, ST.Placeholder, ST.Placeholder)
+	ball.TopSurface = Enum.SurfaceType.Smooth
+	ball.BottomSurface = Enum.SurfaceType.Smooth
+	ball.CastShadow = false
+	ball.Parent = model
+	model.PrimaryPart = ball
+	return model
+end
+
+local function buildStatue(top: BasePart, s: Statue)
+	local old = s.model
+	if old then
+		old:Destroy()
+		s.model = nil
+	end
+	local speciesId = top:GetAttribute(ST.SpeciesAttribute)
+	local variantId = top:GetAttribute(ST.VariantAttribute)
+	if type(speciesId) ~= "string" or type(variantId) ~= "string" then
+		return
+	end
+	s.full = Quality.level() >= ST.FullQuality
+	s.token += 1
+	local token = s.token
+	-- GlimBuilder may yield while a mesh loads: drop the result if the pedestal left or a newer build started.
+	local model = if s.full then GlimBuilder.build(speciesId, variantId, ST.Scale) else placeholder()
+	if statues[top] ~= s or s.token ~= token or top.Parent == nil then
+		model:Destroy()
+		return
+	end
+	model.Name = "Statue"
+	paintStatue(model, StatueInfo.look(variantId))
+	-- Stand the model's bounding-box bottom on the Top surface, facing the pedestal's front (-Z).
+	local pivot = model:GetPivot()
+	local box, size = model:GetBoundingBox()
+	local bottom = pivot:PointToObjectSpace(box.Position).Y - size.Y / 2
+	model:PivotTo(top.CFrame * CFrame.new(0, top.Size.Y / 2 - bottom, 0))
+	model.Parent = getFolder()
+	s.model = model
+end
+
+local function trackStatue(inst: Instance)
+	if not inst:IsA("BasePart") or statues[inst] ~= nil then
+		return
+	end
+	local s: Statue = { model = nil, full = false, token = 0 }
+	statues[inst] = s
+	task.spawn(function()
+		local ok, err = pcall(buildStatue, inst, s)
+		if not ok then
+			warn(`[CoveVisuals] statue build failed: {tostring(err)}`)
+		end
+	end)
+end
+
+local function untrackStatue(inst: Instance)
+	if not inst:IsA("BasePart") then
+		return
+	end
+	local s = statues[inst]
+	if s then
+		statues[inst] = nil
+		local model = s.model
+		if model then
+			model:Destroy()
+		end
+	end
+end
+
+-- Graphics level changed: rebuild the statues whose detail level (full Glim / placeholder) no longer matches.
+local function refreshStatueQuality()
+	local full = Quality.level() >= ST.FullQuality
+	for top, s in statues do
+		if s.full ~= full then
+			task.spawn(function()
+				local ok, err = pcall(buildStatue, top, s)
+				if not ok then
+					warn(`[CoveVisuals] statue rebuild failed: {tostring(err)}`)
+				end
+			end)
+		end
+	end
+end
+
+local function startStatues()
+	CollectionService:GetInstanceAddedSignal(ST.Tag):Connect(trackStatue)
+	CollectionService:GetInstanceRemovedSignal(ST.Tag):Connect(untrackStatue)
+	for _, inst in CollectionService:GetTagged(ST.Tag) do
+		trackStatue(inst)
+	end
+	local ok, err = pcall(function()
+		local settings = UserSettings():GetService("UserGameSettings")
+		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshStatueQuality)
+	end)
+	if not ok then
+		warn(`[CoveVisuals] statue graphics level changes not watched: {tostring(err)}`)
+	end
+end
+
 -- Animation (single Heartbeat) ---------------------------------------------------------------
 
 local function stepFollowers(pe: PlayerEntry, now: number, alpha: number, sid: number)
@@ -975,6 +1109,7 @@ function CoveVisuals.start()
 	end
 
 	startDecorMotion()
+	startStatues()
 	heartbeat = RunService.Heartbeat:Connect(step)
 
 	task.spawn(function()

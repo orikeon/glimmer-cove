@@ -8,6 +8,7 @@
 -- parts within WonderFootprint; the lighthouse uses the `lighthouse` mesh when its ids exist (primitive tower
 -- otherwise). Motion is client-only: the carousel top is a Model tagged Motion.SpinTag and the lighthouse lamp a
 -- part tagged Motion.BlinkTag (client/Controllers/CoveVisuals); nothing here animates.
+-- T116: buildStatue makes a Glim statue's primitive pedestal; the client builds the statue Glim on its Top part.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -339,6 +340,28 @@ local DecorBuilder = {}
 
 function DecorBuilder.archetypes(): { string }
 	return table.clone(ORDER)
+end
+
+-- Glim statue pedestal (T116): solid Base / Plinth / Top blocks stacked on `cframe`. The Top part is tagged
+-- Config.Statues.Tag with the species / variant attributes; the client builds the statue Glim on it.
+function DecorBuilder.buildStatue(speciesId: string, variantId: string, cframe: CFrame, parent: Instance): Model
+	local st = Config.Statues
+	local c = st.Pedestal
+	local model = Instance.new("Model")
+	model.Name = "Statue"
+	local style = Geometry.style(c.Material, c.Color)
+	block(model, cframe, CFrame.new(0, c.Base.Y / 2, 0), c.Base, style, SOLID)
+	local plinthY = c.Base.Y + c.Plinth.Y / 2
+	block(model, cframe, CFrame.new(0, plinthY, 0), c.Plinth, style, SOLID)
+	local topY = c.Base.Y + c.Plinth.Y + c.Top.Y / 2
+	local top = block(model, cframe, CFrame.new(0, topY, 0), c.Top, Geometry.style(c.Material, c.TopColor), SOLID)
+	top.Name = "Top"
+	top:SetAttribute(st.SpeciesAttribute, speciesId)
+	top:SetAttribute(st.VariantAttribute, variantId)
+	CollectionService:AddTag(top, st.Tag)
+	model.WorldPivot = cframe
+	model.Parent = parent
+	return model
 end
 
 -- Builds the row's archetype standing on `cframe` and parents it to `parent`. Never returns an empty Model:

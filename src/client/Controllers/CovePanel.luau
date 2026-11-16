@@ -1,7 +1,8 @@
 --!strict
 -- Cove panel (GDD 9): Pool tab (GDD 3.6), Upgrades tab (GDD 4.5) and Decor tab (GDD 5.7). The client only
 -- displays state; purchases go through BuyUpgrade / BuyDecor, resident changes through SetResident and decor
--- placement through SetDecor (the server owns the residents list and decor slots).
+-- placement through SetDecor (the server owns the residents list and decor slots). The decor Inventory also lists
+-- Glim statues (T116): place owned ones through SetDecor, commission new ones through CommissionStatue.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -10,6 +11,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
+local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
@@ -717,6 +719,12 @@ local function freeOf(owned: { [any]: any }, slots: { [any]: any }, id: string):
 	return math.max(0, piecesOf(owned, id) - placed)
 end
 
+-- Owned Glim statues (T116): { [glim key] = true } from the decor state.
+local function statuesState(): { [any]: any }
+	local s = stateTable("decor").Statues
+	return if type(s) == "table" then s else {}
+end
+
 local function decorSignature(): string
 	local owned, slots = decorState()
 	local parts: { string } = {}
@@ -725,6 +733,16 @@ local function decorSignature(): string
 		if pieces >= 1 then
 			table.insert(parts, `{row.Id}={pieces}`)
 		end
+	end
+	local statueKeys: { string } = {}
+	for key, value in statuesState() do
+		if type(key) == "string" and value == true then
+			table.insert(statueKeys, key)
+		end
+	end
+	table.sort(statueKeys)
+	for _, key in statueKeys do
+		table.insert(parts, StatueInfo.slotId(key))
 	end
 	table.insert(parts, "|")
 	for i = 1, DECOR_SLOT_COUNT do
@@ -967,6 +985,156 @@ local function decorItems(slot: number): { Inventory.Item }
 	return items
 end
 
+-- Statues section (T116) ---------------------------------------------------------------------------
+-- Appended after the decor rows: owned statues (this spot, then free, then standing elsewhere), then caught glim
+-- keys without a statue, cheapest first, with a Commission button (CommissionStatue; same StatueInfo.price as the
+-- server). Item ids are the statue slot values, so they never collide with decor ids.
+-- NOTE: Inventory has no section headers; the section is the group of items after the decor rows, and every
+-- statue item's first side line names it (Config.Statues.SectionText).
+
+local STATUES = Config.Statues
+local STATUE_GROUP_HERE = 1
+local STATUE_GROUP_FREE = 2
+local STATUE_GROUP_ELSEWHERE = 3
+local STATUE_GROUP_COMMISSION = 4
+
+type StatueEntry = { key: string, name: string, group: number, price: number, spot: number? }
+
+local function drawStatue(key: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glim(holder, key)
+	end
+end
+
+local function statueEntries(slots: { [any]: any }, slot: number): { StatueEntry }
+	local placedAt: { [string]: number } = {}
+	for i = 1, DECOR_SLOT_COUNT do
+		local key = StatueInfo.keyOf(slotId(slots, i))
+		if key ~= nil and (placedAt[key] == nil or i == slot) then
+			placedAt[key] = i
+		end
+	end
+	local owned = statuesState()
+	local entries: { StatueEntry } = {}
+	for key, raw in stateTable("glims") do
+		if type(key) ~= "string" or num(raw) < 1 then
+			continue
+		end
+		local price = StatueInfo.price(key)
+		if price == nil then
+			continue
+		end
+		local spot = placedAt[key]
+		local group: number
+		if owned[key] ~= true then
+			group = STATUE_GROUP_COMMISSION
+		elseif spot == slot then
+			group = STATUE_GROUP_HERE
+		elseif spot == nil then
+			group = STATUE_GROUP_FREE
+		else
+			group = STATUE_GROUP_ELSEWHERE
+		end
+		table.insert(entries, { key = key, name = GlimInfo.displayName(key), group = group, price = price, spot = spot })
+	end
+	table.sort(entries, function(a: StatueEntry, b: StatueEntry): boolean
+		if a.group ~= b.group then
+			return a.group < b.group
+		end
+		if a.group == STATUE_GROUP_COMMISSION and a.price ~= b.price then
+			return a.price < b.price
+		end
+		if a.name ~= b.name then
+			return a.name < b.name
+		end
+		return a.key < b.key
+	end)
+	return entries
+end
+
+local function statueItems(slot: number): { Inventory.Item }
+	local _, slots = decorState()
+	local items: { Inventory.Item } = {}
+	for _, entry in statueEntries(slots, slot) do
+		local key = entry.key
+		local id = StatueInfo.slotId(key)
+		local speciesId = GlimInfo.split(key)
+		local species = GlimInfo.species(speciesId)
+		local lines: { Inventory.Line } = {
+			{ Text = STATUES.SectionText, Color = Ui.colors.Text },
+			{ Text = if species then species.Rarity else EMPTY, Color = rarityColor(key) },
+			{ Text = STATUES.InfoText, Color = P.SubText },
+		}
+		local actions: { Inventory.Action } = {}
+		local badge: string? = nil
+		local badgeColor: Color3? = nil
+		local group = entry.group
+		if group == STATUE_GROUP_HERE then
+			badge = P.DecorHereText
+			badgeColor = Ui.colors.Good
+			table.insert(actions, {
+				Text = P.DecorRemoveText,
+				Kind = KIND_BAD,
+				OnPress = function()
+					placeDecor(slot, EMPTY)
+				end,
+			})
+		elseif group == STATUE_GROUP_FREE then
+			table.insert(lines, { Text = STATUES.UnplacedText })
+			table.insert(actions, {
+				Text = P.DecorPlaceText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					placeDecor(slot, id)
+				end,
+			})
+		elseif group == STATUE_GROUP_ELSEWHERE then
+			local spot = entry.spot or 0
+			table.insert(lines, { Text = string.format(STATUES.OtherSpotText, spot) })
+			badge = string.format(STATUES.OtherSpotBadge, spot)
+		else
+			local cost = entry.price
+			local affordable = pearls() >= cost
+			table.insert(lines, { Text = string.format(STATUES.PriceText, Format.number(cost)) })
+			badge = string.format(STATUES.PriceBadge, Format.number(cost))
+			-- Commissioning keeps the window open: the next setItems shows 'Place here' for the new statue.
+			table.insert(actions, {
+				Text = string.format(STATUES.CommissionText, Format.number(cost)),
+				Kind = if affordable then KIND_GOOD else KIND_DISABLED,
+				OnPress = function()
+					if pearls() >= cost then
+						fireDecor("CommissionStatue", key)
+					else
+						Sound.play("ui_error")
+					end
+				end,
+			})
+		end
+		table.insert(items, {
+			Id = id,
+			Name = string.format(STATUES.NameText, entry.name),
+			NameColor = rarityColor(key),
+			IconKey = id,
+			DrawIcon = drawStatue(key),
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Dim = group == STATUE_GROUP_ELSEWHERE,
+			Lines = lines,
+			Actions = actions,
+		})
+	end
+	return items
+end
+
+-- Decor rows, then the Statues section.
+local function spotItems(slot: number): { Inventory.Item }
+	local items = decorItems(slot)
+	for _, item in statueItems(slot) do
+		table.insert(items, item)
+	end
+	return items
+end
+
 local refreshDecor: () -> ()
 
 local function openDecorInventory(slot: number)
@@ -987,7 +1155,7 @@ local function openDecorInventory(slot: number)
 			refreshDecor()
 		end
 	end)
-	handle.setItems(decorItems(slot))
+	handle.setItems(spotItems(slot))
 	refreshDecor()
 end
 
@@ -1023,8 +1191,19 @@ refreshDecor = function()
 		local open = function()
 			openDecorInventory(n)
 		end
-		local row = decorById[slotId(slots, n)]
-		if row then
+		local id = slotId(slots, n)
+		local row = decorById[id]
+		local statueKey = StatueInfo.keyOf(id)
+		if statueKey ~= nil and statuesState()[statueKey] == true then
+			grid.set(n, {
+				Caption = caption,
+				Label = string.format(STATUES.NameText, GlimInfo.displayName(statueKey)),
+				IconKey = id,
+				DrawIcon = drawStatue(statueKey),
+				OnPress = open,
+				Highlight = decorInvSlot == n,
+			})
+		elseif row then
 			grid.set(n, {
 				Caption = caption,
 				Label = row.Name,
@@ -1052,7 +1231,7 @@ refreshDecor = function()
 		if current > available then
 			inv.close()
 		else
-			inv.setItems(decorItems(current))
+			inv.setItems(spotItems(current))
 		end
 	end
 end
@@ -1182,6 +1361,7 @@ function CovePanel.start()
 	State.onChanged("pearls", queueDecorRefresh)
 	State.onChanged("shells", queueDecorRefresh)
 	State.onChanged("level", queueDecorRefresh)
+	State.onChanged("glims", queueDecorRefresh) -- T116: newly caught keys can be commissioned as statues
 	lastDecorSig = decorSignature()
 end
 

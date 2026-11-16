@@ -6,6 +6,9 @@
 -- exactly one, and a slot needs a piece not placed in any other slot.
 -- Wonder rows (T114): one piece each (row MaxPieces), at most one Wonder placed per cove, only on
 -- Config.DecorRules.WonderSpots.
+-- Glim statues (T116): CommissionStatue buys profile.statues[key] = true (caught keys only, once each, price from
+-- shared/StatueInfo). A slot holding Config.Statues.SlotPrefix .. key shows that statue's pedestal; statues are
+-- not decor pieces (no MaxPieces), each one stands in at most one spot. Curator titles at Config.Statues.Titles.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,6 +16,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
+local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
 
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
@@ -44,6 +49,13 @@ local loaded: { [Player]: boolean } = {}
 local plotOf: { [Player]: PlotService.Plot } = {}
 
 local MAX_PIECES = RULES.MaxPieces
+local STATUES = Config.Statues
+local COSMETIC_KIND = "Cosmetic"
+
+local cosmeticById: { [string]: { [string]: any } } = {}
+for _, row in Config.Cosmetics do
+	cosmeticById[row.Id] = row
+end
 
 -- Number of slots 1..SLOT_COUNT holding `id`, ignoring slot `except` (0 = ignore none).
 local function placedCount(slots: { any }, id: string, except: number): number
@@ -109,6 +121,32 @@ end
 -- Pieces of `id` not placed in any slot other than `except` (0 = count every slot).
 local function freePieces(decor: { [string]: any }, id: string, except: number): number
 	return piecesOf(decor, id) - placedCount(decor.Slots, id, except)
+end
+
+-- profile.statues = { [glim key] = true } (T116). Normalises in place: unknown keys and non-true values dropped.
+local function statuesOf(profile: Profile): { [string]: boolean }
+	local s = profile.statues
+	if type(s) ~= "table" then
+		s = {}
+		profile.statues = s
+	end
+	local bad: { any } = {}
+	for key, value in s do
+		if type(key) ~= "string" or value ~= true or not GlimInfo.valid(key) then
+			table.insert(bad, key)
+		end
+	end
+	for _, key in bad do
+		s[key] = nil
+	end
+	return s
+end
+
+-- True when the player has caught glim `key` at least once.
+local function hasCaught(profile: Profile, key: string): boolean
+	local glims = profile.glims
+	local count = if type(glims) == "table" then glims[key] else nil
+	return type(count) == "number" and count >= 1
 end
 
 local function slotsForLevel(level: number): number
@@ -181,7 +219,14 @@ end
 
 -- Plot models ---------------------------------------------------------------------------------------
 
-local function rebuildSlot(folder: Instance, plot: PlotService.Plot, decor: { [string]: any }, available: number, i: number)
+local function rebuildSlot(
+	folder: Instance,
+	plot: PlotService.Plot,
+	decor: { [string]: any },
+	statues: { [string]: boolean },
+	available: number,
+	i: number
+)
 	local name = `Slot{i}`
 	local old = folder:FindFirstChild(name)
 	while old do
@@ -192,6 +237,18 @@ local function rebuildSlot(folder: Instance, plot: PlotService.Plot, decor: { [s
 		return
 	end
 	local id = decor.Slots[i]
+	-- T116: a statue slot builds its pedestal (the client adds the Glim) when the statue is owned.
+	local statueKey = StatueInfo.keyOf(id)
+	if statueKey ~= nil then
+		local anchor = plot.Anchors[i]
+		if statues[statueKey] ~= true or anchor == nil then
+			return
+		end
+		local speciesId, variantId = GlimInfo.split(statueKey)
+		local model = DecorBuilder.buildStatue(speciesId, variantId, anchor, folder)
+		model.Name = name
+		return
+	end
 	local row = if type(id) == "string" then rowById[id] else nil
 	local anchor = plot.Anchors[i]
 	if not row or piecesOf(decor, id) < 1 or anchor == nil then
@@ -216,15 +273,16 @@ function DecorService.rebuild(player: Player, slot: number?)
 		return
 	end
 	local decor = decorOf(profile)
+	local statues = statuesOf(profile)
 	local available = StatService.get(player).DecorSlots
 	if slot ~= nil then
 		if slot >= 1 and slot <= SLOT_COUNT then
-			rebuildSlot(folder, plot, decor, available, slot)
+			rebuildSlot(folder, plot, decor, statues, available, slot)
 		end
 		return
 	end
 	for i = 1, SLOT_COUNT do
-		rebuildSlot(folder, plot, decor, available, i)
+		rebuildSlot(folder, plot, decor, statues, available, i)
 	end
 end
 
@@ -300,6 +358,21 @@ local function onSet(player: Player, slot: any, id: any)
 	if decor.Slots[slot] == id then
 		return -- same item (or already empty): nothing to do
 	end
+	-- T116: statue slot value: a known glim key, an owned statue, not standing in any other spot.
+	if StatueInfo.isSlotId(id) then
+		local key = StatueInfo.keyOf(id)
+		if key == nil or statuesOf(profile)[key] ~= true then
+			return
+		end
+		if placedCount(decor.Slots, id, slot) > 0 then
+			toast(player, STATUES.TakenText, "bad")
+			return
+		end
+		decor.Slots[slot] = id
+		DecorService.rebuild(player, slot)
+		StateService.sync(player, STATE_KEY)
+		return
+	end
 	-- "" always empties the slot; otherwise a piece must be free in the other slots (the piece now in this slot,
 	-- if any, is freed by the swap).
 	local row = if id ~= "" then rowById[id] else nil
@@ -322,9 +395,60 @@ local function onSet(player: Player, slot: any, id: any)
 	StateService.sync(player, STATE_KEY)
 end
 
+-- Glim statues (T116) --------------------------------------------------------------------------------
+
+-- Grants every Curator title whose statue count is reached and that the player does not own yet (so each is
+-- granted once; a missing one is re-granted on load). announce: toast each new title.
+local function grantCuratorTitles(player: Player, profile: Profile, announce: boolean)
+	local count = StatueInfo.count(statuesOf(profile))
+	local cosmetics = profile.cosmetics
+	local owned = if type(cosmetics) == "table" and type(cosmetics.Owned) == "table" then cosmetics.Owned else {}
+	for _, step in STATUES.Titles do
+		local row = cosmeticById[step.Id]
+		if count < step.Count or row == nil or owned[step.Id] == true then
+			continue
+		end
+		EconomyService.grant(player, { Kind = COSMETIC_KIND, Id = step.Id }, STATUES.RewardSource)
+		if announce then
+			toast(player, string.format(STATUES.RewardText, row.Name :: string), "good")
+		end
+	end
+end
+
+local function onCommission(player: Player, key: any)
+	if typeof(key) ~= "string" or #key == 0 or #key > Config.Remote.MaxStringLen then
+		return
+	end
+	if not RateLimit.check(player, "CommissionStatue", STATUES.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	local price = StatueInfo.price(key)
+	if not profile or price == nil then
+		return
+	end
+	if not hasCaught(profile, key) then
+		toast(player, STATUES.NotCaughtText, "bad")
+		return
+	end
+	local statues = statuesOf(profile)
+	if statues[key] == true then
+		toast(player, STATUES.OwnedText, "bad")
+		return
+	end
+	if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Statue) then
+		toast(player, STATUES.NoPearlsText, "bad")
+		return
+	end
+	statues[key] = true
+	StateService.sync(player, STATE_KEY)
+	toast(player, string.format(STATUES.CommissionedText, GlimInfo.displayName(key)), "good")
+	grantCuratorTitles(player, profile, true)
+end
+
 local function provide(_player: Player, profile: Profile): any
 	local d = decorOf(profile)
-	return { Owned = table.clone(d.Owned), Slots = table.clone(d.Slots) }
+	return { Owned = table.clone(d.Owned), Slots = table.clone(d.Slots), Statues = table.clone(statuesOf(profile)) }
 end
 
 function DecorService.init()
@@ -343,11 +467,13 @@ end
 function DecorService.start()
 	Remotes.event("BuyDecor").OnServerEvent:Connect(onBuy)
 	Remotes.event("SetDecor").OnServerEvent:Connect(onSet)
+	Remotes.event("CommissionStatue").OnServerEvent:Connect(onCommission)
 
-	DataService.onLoaded(function(player: Player, _profile: Profile)
+	DataService.onLoaded(function(player: Player, profile: Profile)
 		if player.Parent ~= Players then
 			return
 		end
+		grantCuratorTitles(player, profile, false)
 		loaded[player] = true
 		tryInitial(player)
 	end)
