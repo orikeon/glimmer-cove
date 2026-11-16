@@ -7,7 +7,8 @@
 --  * pool: a pool shape inside the default rim reach; the round rim / water are hidden while it shows;
 --  * annex: one building in the back strip (Config.CoveUpgrades.Annex); its props sit in a Detail Model tagged
 --    DetailTag (the client hides it on other players' plots at low graphics);
---  * pad: the pad part's material / colour plus a flat path strip; clam: the clam visual's material / colour.
+--  * pad: the pad part's material / colour plus a flat path strip; clam: the clam visual's material / colour
+--    (flat, texture cleared) plus one pearl ball on a styled mesh clam (T124).
 -- Visual parts never collide; invisible Collider boxes stand only where a player could walk into a fence or an
 -- annex wall (in CoveUpgrades.ColliderGroup, ignored by follower ground rays). Pool shape rims (low, like the
 -- default rim), the fountain column / arch pillars and the boat shed floor collide.
@@ -644,35 +645,54 @@ local function clamParts(plot: Plot): { BasePart }
 	return list
 end
 
-local function textured(part: BasePart): boolean
-	return part:IsA("MeshPart") and part.TextureID ~= ""
-end
+local PEARL_STYLE = style(CU.Clam.PearlMaterial, CU.Clam.PearlColor)
 
--- Tint a textured clam MeshPart in place (T122): Material / Color of the style, TextureID kept, so the textured
--- shell and its pearl stay readable. No extra part is added (part caps unchanged); restore() brings back the
--- remembered default look.
--- NOTE: Roblox draws a MeshPart's Color only where its TextureID is transparent and lays the material over the
--- texture, so how strongly the tint shows depends on the pearl_clam texture's alpha. A full-colour overlay would
--- need an extra part (budgeted in PartCaps.clam, a cap change for the designer) or a Studio-authored
--- SurfaceAppearance; neither is done here.
-local function tintMesh(part: MeshPart, s: Style)
-	remember(part)
-	part.MaterialVariant = ""
-	part.Material = s.Material
-	part.Color = s.Color
+-- T124: a styled mesh clam is restyled flat (texture cleared, pearl included), so ONE separate pearl ball goes
+-- into the clam track Model (FolderName / clam) at the visual pivot + Clam.PearlOffset. The primitive fallback has
+-- its own KeepName pearl and gets none. The Model is replaced on every call (never more than one ball) and is
+-- destroyed with the track on every rebuild / reset.
+local function clamPearl(plot: Plot, show: boolean)
+	local folder = plot.Model:FindFirstChild(CU.FolderName)
+	if folder then
+		local old = folder:FindFirstChild(TRACK_CLAM)
+		while old do
+			old:Destroy()
+			old = folder:FindFirstChild(TRACK_CLAM)
+		end
+	end
+	local visual = plot.Clam:FindFirstChild("Visual")
+	if not show or visual == nil or not visual:IsA("Model") then
+		return
+	end
+	if visual:FindFirstChild(CU.Clam.KeepName, true) ~= nil then
+		return
+	end
+	local at = visual:GetPivot() * CFrame.new(CU.Clam.PearlOffset)
+	local model = Instance.new("Model")
+	model.Name = TRACK_CLAM
+	model.WorldPivot = at
+	local pearl = Geometry.ball(at.Position, uniform(C.ClamPearl), PEARL_STYLE, model, GHOST)
+	pearl.Name = CU.Clam.KeepName
+	pearl.CastShadow = false
+	if folder == nil then
+		local created = Instance.new("Folder")
+		created.Name = CU.FolderName
+		created.Parent = plot.Model
+		folder = created
+	end
+	model.Parent = folder
 end
 
 local function applyClam(plot: Plot, levelId: string)
 	local s = CU.Clam.Styles[levelId]
 	for _, part in clamParts(plot) do
-		if s and textured(part) then
-			tintMesh(part :: MeshPart, style(s.Material, s.Color))
-		elseif s then
+		if s then
 			restyle(part, style(s.Material, s.Color))
 		else
 			restore(part)
 		end
 	end
+	clamPearl(plot, s ~= nil)
 end
 
 -- The clam visual is built in its own task (CoveBuilder): restyle it when it arrives.

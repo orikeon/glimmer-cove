@@ -93,13 +93,14 @@ local COVE_ANNEX_CENTER = Vector3.new(0, 0, -28)
 local COVE_ANNEX_SIZE = Vector3.new(14, 0, 10)
 local COVE_BACK_STRIP = 12 -- studs of pad depth behind local Z PadMin.Z + COVE_BACK_STRIP (the T119 extra depth)
 -- Worst-case BaseParts per plot and track (T120, colliders included); Pad = the path strip (the pad itself is
--- only recoloured), Clam = 0 (the clam visual is only recoloured).
-local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 0 }
+-- only recoloured), Clam = 1 (the clam visual is only recoloured; T124: + one pearl ball on a styled mesh clam).
+local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 1 }
 -- Part budget (GDD 8) as fixed declared numbers, deliberately NOT derived from COVE_UPGRADE_PART_CAPS, so
--- MapAudit.coveUpgrades can verify the caps against it: base 1400, T82 kelp raise +205, T120 cove allowance +568.
+-- MapAudit.coveUpgrades can verify the caps against it: base 1400, T82 kelp raise +205, T120 cove allowance +568,
+-- T124 +8 (clam pearl ball) = 576.
 local WORLD_PARTS_GDD = 1400
 local WORLD_PARTS_KELP_RAISE = 205
-local WORLD_PARTS_COVE_UPGRADES = 568
+local WORLD_PARTS_COVE_UPGRADES = 576
 
 export type FenceRun = { A: Vector3, B: Vector3 }
 export type FenceLayout = { Runs: { FenceRun }, Corners: { Vector3 }, GapPosts: { Vector3 }, MidPosts: { Vector3 } }
@@ -604,9 +605,9 @@ local Config = {
 		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
 		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
 		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
-		-- T120: + a declared cove upgrade allowance of 568 (sized for 8 plots x (fence 24 + pool 16 + annex 30 +
-		-- pad 1 + clam 0 = 71)), 1605 -> 2173. The allowance is a fixed number, not summed from
-		-- CoveUpgrades.PartCaps: MapAudit.coveUpgrades flags it when the caps x plots outgrow it.
+		-- T120: + a declared cove upgrade allowance, now 576 (sized for 8 plots x (fence 24 + pool 16 + annex 30 +
+		-- pad 1 + clam 1 = 72); T124 raised clam 0 -> 1, 568 -> 576), 1605 -> 2181. The allowance is a fixed
+		-- number, not summed from CoveUpgrades.PartCaps: MapAudit.coveUpgrades flags it when the caps x plots outgrow it.
 		BaseWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE,
 		CoveUpgradeParts = WORLD_PARTS_COVE_UPGRADES,
 		MaxWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE + WORLD_PARTS_COVE_UPGRADES,
@@ -1010,11 +1011,15 @@ local Config = {
 				gold_sand = { Material = "Sand", Color = hex("#FFD27A"), PathMaterial = "Sandstone", PathColor = hex("#E8935A") },
 			},
 		},
-		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName). Primitive parts are
-		-- restyled flat; a textured clam MeshPart keeps its TextureID (pearl included) and is only tinted in place
-		-- (T122). No extra part is added, so PartCaps.clam stays 0.
+		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName); mesh textures and
+		-- MaterialVariants cleared (flat restyle, T124 reverts the T122 in-place tint, which an opaque texture hid).
+		-- A styled mesh clam (no KeepName part inside) gets ONE pearl ball (Cove.ClamPearl diameter, PearlMaterial /
+		-- PearlColor = CoveBuilder's fallback pearl look) at the clam visual pivot + PearlOffset (studs, the
+		-- visual's local space; tune in Studio so it sits in the open shell). PartCaps.clam = 1 for that ball.
 		Clam = {
 			KeepName = "Pearl",
+			PearlMaterial = "Neon", PearlColor = hex("#FFFFFF"),
+			PearlOffset = Vector3.new(0, 0.2, 0.4),
 			Styles = {
 				clam_pearl = { Material = "SmoothPlastic", Color = hex("#F5F0FF") },
 				clam_moon = { Material = "Foil", Color = hex("#9FB8FF") },
