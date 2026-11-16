@@ -2350,7 +2350,7 @@
         "Carousel spin is client-only and off below graphics level 4; no server loop animates decor.",
         "Studio check (manual): place each Grand and Wonder piece on a plot; nothing overlaps the pool, clam, sign, spawn or a neighbouring spot."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T115",
