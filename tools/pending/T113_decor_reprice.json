@@ -1,0 +1,21 @@
+[
+  {
+    "id": "T113",
+    "title": "Decor prices: Fine tier repriced, level-gated rows, each extra copy of a pearl decor costs x1.5",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Rebalance pearl decor (GDD 5.7) so it is a real sink without touching new players.\n1. Data/Decor.luau: add optional row fields Tier (\"Starter\" | \"Fine\" | \"Grand\" | \"Wonder\", default \"Starter\") and Level (player level needed to buy, default Config DECOR_LEVELS[1] = 5). New prices: shell_arch 1500, fountain_shell 6000 (Starter); Fine tier, Level 12: moss_buoy 5000, mangrove_bench 6000, firefly_lantern 8000, root_arch 12000. Starter rows 150-500 unchanged; Shells and reward-only rows unchanged.\n2. Copy curve: the next piece of a pearl row costs floor(Pearls * CopyGrowth ^ owned + 0.5), owned = pieces already owned (decor.Owned count from T108), Config.DecorRules.CopyGrowth = 1.5 (2nd copy x1.5, 8th x17). Put the formula in one pure shared function (e.g. src/shared/DecorPrice.luau, nextPrice(row, owned)) used by DecorService.onBuy and by the CovePanel decor Inventory (the buy button text DecorBuyPearlsText and the price line show the NEXT piece's price). Shell rows have no curve.\n3. Server refuses BuyDecor below the row's Level (toast Config text, e.g. \"Reach level %d\"); the inventory shows such rows locked with \"Lv n\" (reuse the T106 locked look) and sorts them after buyable ones.\n4. Already owned pieces stay; no refunds, no migration of counts.\n5. Add a tier caption to the decor inventory side panel (Config text per Tier, e.g. \"Fine decor\").\nOut of scope: new rows (T114), dye (T118), extra spots (T119).",
+    "files": [
+      "src/shared/Data/Decor.luau",
+      "src/shared/DecorPrice.luau",
+      "src/shared/Config.luau",
+      "src/server/Services/DecorService.luau",
+      "src/client/Controllers/CovePanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Prices in Data/Decor.luau match the task; Shells and reward rows untouched.",
+      "Buying the n-th piece of a pearl row charges floor(Pearls * 1.5^(n-1) + 0.5); server and Inventory use the same shared function (grep).",
+      "BuyDecor below the row Level is refused server side with a toast; Inventory shows the row locked with its level.",
+      "Existing owned counts and placed slots load unchanged."
+    ]
+  }
+]

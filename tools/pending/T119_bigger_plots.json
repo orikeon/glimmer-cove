@@ -1,0 +1,25 @@
+[
+  {
+    "id": "T119",
+    "title": "Bigger cove plots: re-lay the 8 plots on the existing island space, pads 44x44 -> 50x56 (+45%)",
+    "description": "Reign 2026-11-16: plots need more room for the T120 cove upgrades (fences, pool shapes, annex buildings). The island itself and every zone stay where they are; the plots use the spare island space instead: today plots cover X +-100 of the island's +-110, and between the plaza (Z -20) and the front row (pad edge Z -54) there are 34 studs holding only 2 rocks, 2 palms and 2 lanterns.\nRun this BEFORE T120.\n1. Config.Cove: PadSize becomes two numbers, PadSizeX = 50, PadSizeZ = 56 (update every reader: CoveBuilder pad block, any audit / footprint code; grep PadSize). The pad is NOT centred on the plot origin: its local extents are X -25..25, Z -34..22 (front edge stays at local +22 where the spawn/path side is; all 12 studs of extra depth go to the BACK, as room for the T120 annex and fence). Store this as Config.Cove.PadMin / PadMax (local Vector2 or Vector3), not as magic numbers.\n2. Config.Cove.Centers (plot origins, used by CoveBuilder, PlotService, CoveService, SocialService): X -81, -27, 27, 81 (4 pads of 50 with 4-stud gaps, outer edges at X +-106, 4 studs inside the island edge +-110 and clear of the island -> zone ramps at X +-110..120); front row Z -62 (pad Z -96..-40), back row Z -124 (pad Z -158..-102; 2 studs before the grass back ramp at Z -160; 6-stud gap between rows). Y stays 6.\n3. Existing local offsets (Pool, Clam, Sign, Spawn, the 8 decor Anchors, resident ring) are unchanged relative to the plot origin, so the cove layout inside the pad looks the same, with new empty margins: 3 studs left/right, 12 studs at the back.\n4. Move hub props that the new pads cover or crowd (keep >= 2 studs clear of every pad, keep their look): Rocks (-40, -44) and (40, -44); Palms (-100, -40) and (100, -40) (their T101 colliders move with them; keep Config.Spawn.PropClearance rules). Check Lanterns, Lighthouse (-84, 6, 20, base diameter 30) and every other hub prop against the new pads; the plaza (Z -20..50) is untouched.\n5. Re-check everything that assumed the old plot positions: SafetyService rescue/landing points near plots, the T64/T68 walk-outs and the grass back ramp (X -80..80, Z -186..-160) edges against the back row pads, the hub skirt / island edge, node spawn areas (no spawn area may overlap a pad), plot signs, the guide beam to the player's cove, Tutorial pointers, CoveVisuals followers ground ray. MapAudit must report 0 findings; add a check that every pad lies inside Island bounds minus 2 studs, pads do not overlap each other, and no hub prop footprint overlaps a pad.\n6. Saved data needs no change (plots are per session).\nOut of scope: the cove upgrade visuals themselves (T120), zone or island geometry.",
+    "files": [
+      "src/shared/Config.luau",
+      "src/server/World/CoveBuilder.luau",
+      "src/server/World/Props.luau",
+      "src/server/World/MapAudit.luau",
+      "src/server/Services/PlotService.luau",
+      "src/server/Services/CoveService.luau",
+      "src/server/Services/SocialService.luau",
+      "src/server/Services/SafetyService.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number lives in Config.",
+      "Pads are 50 x 56 at the listed centres with local extents X -25..25, Z -34..22; inside-pad layout (pool, clam, sign, spawn, 8 anchors) unchanged relative to the plot origin.",
+      "MapAudit 0 findings, including the new pad checks (inside island minus 2, no pad overlap, no prop overlap).",
+      "Moved rocks/palms keep >= 2 studs from every pad; palm colliders moved with their palms.",
+      "Studio check (manual): join with 8 test players (or force-assign all plots), walk every plot edge and the back ramp, deliver a bucket on a front and a back plot."
+    ],
+    "status": "pending"
+  }
+]

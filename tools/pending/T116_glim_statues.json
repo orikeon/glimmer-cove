@@ -1,0 +1,25 @@
+[
+  {
+    "id": "T116",
+    "title": "Glim statues: commission a statue of any caught Glim and place it on a decor spot (2k-500k)",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Price = Config.Statues.Base 2000 * Rarity factor (Common 1, Uncommon 2, Rare 5, Epic 15, Legendary 50) * Variant factor (normal 1, pearly 2, moonlit 2, season variants 3, golden 5, any other variant Config.Statues.VariantDefault 2). Examples: Common 2k, Legendary 100k, Legendary golden 500k.\n2. Profile: statues = { [species:variant] = true }. A statue can be commissioned only for a key the player has caught (profile.glims) and only once per key.\n3. A statue is placed through the decor spots: a decor slot value \"statue:<species>:<variant>\" (DecorService validates the prefix, ownership and that the same statue is not in two spots). Server builds a pedestal (primitive, Config sizes) with attributes StatueSpecies / StatueVariant; the CLIENT builds the Glim model on it with client/Lib/GlimBuilder at Config.Statues.Scale (about 3), in a statue material (Config per variant: normal stone grey, pearly/moonlit marble white, golden gold, season bronze) so it reads as a statue, not a live Glim. Graphics < 4: pedestal + a simple primitive placeholder is fine.\n4. UI: the decor Inventory gets a Statues section (owned statues to place, then caught keys not yet commissioned with their price and a Commission button). Journal species detail shows \"Statue\" when owned.\n5. Curator titles (reward-only cosmetics): title_curator at 10 statues, title_grand_curator at 25, title_museum at 50.\n6. Telemetry transaction \"Statue\". Statues do not count toward decor MaxPieces: each statue is unique and only occupies a spot.",
+    "files": [
+      "src/server/ProfileTemplate.luau",
+      "src/shared/Config.luau",
+      "src/shared/Data/Cosmetics.luau",
+      "src/shared/Remotes.luau",
+      "src/server/Services/DecorService.luau",
+      "src/server/World/DecorBuilder.luau",
+      "src/client/Controllers/CoveVisuals.luau",
+      "src/client/Controllers/CovePanel.luau",
+      "src/client/Controllers/JournalPanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Commission is refused for uncaught keys, duplicates and insufficient pearls (server side).",
+      "A placed statue shows on the owner's plot for every client, built from GlimBuilder with the statue material, at the configured scale.",
+      "Statue price matches the formula for every rarity/variant combination (add a small pure function and use it in server and UI).",
+      "Curator titles are granted at 10/25/50 statues, once."
+    ]
+  }
+]

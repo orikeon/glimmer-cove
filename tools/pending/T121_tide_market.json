@@ -1,0 +1,25 @@
+[
+  {
+    "id": "T121",
+    "title": "Tide Market: weekday schedule of pearl-only cosmetics and decor (10k-150k), no countdowns",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. New Data/Market.luau: for each UTC weekday (same clock as weekday themes, GDD 6.5) a list of 4 item refs { Kind = \"Cosmetic\" | \"Decor\", Id }. Every item appears on 1-2 fixed weekdays, so it always returns next week.\n2. Content (new rows, pearl price field Pearls, Source \"Tide Market\"): 6 trails, 4 bubbles, 4 titles in Data/Cosmetics.luau, 6 decor recolours of existing archetypes in Data/Decor.luau (Tier \"Fine\"), prices 10000-150000. They are not buyable with Star Shells and are not sold for Robux.\n3. Server: BuyMarket(kind, id) checks the item is in TODAY's list (server UTC weekday), the price, ownership (cosmetics once; decor via the normal piece rules and the T113 copy curve), then grants through CosmeticService / DecorService. Telemetry transaction \"Market\".\n4. UI: new Cove panel tab \"Market\" (or a Goals-style panel if Cove gets crowded): today's 4 cards with price and Buy, plus the full week schedule listing, and each card says \"Also on <weekday>\". NO countdown timers, no 'last chance' text, no badges or pop-ups (GDD 13, 15.6).\n5. GDD 13 says the Store button never shows a badge; the Market must not either.",
+    "files": [
+      "src/shared/Data/Market.luau",
+      "src/shared/Data/Cosmetics.luau",
+      "src/shared/Data/Decor.luau",
+      "src/shared/Config.luau",
+      "src/shared/Remotes.luau",
+      "src/server/Services/CosmeticService.luau",
+      "src/server/Services/DecorService.luau",
+      "src/client/Controllers/CovePanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Only today's items can be bought (server checks the weekday); each item appears on at least one weekday.",
+      "No countdown, timer or urgency text anywhere in the Market UI (grep the new texts).",
+      "Market items cannot be bought with Star Shells.",
+      "The weekly schedule is fully visible in the panel."
+    ],
+    "status": "pending"
+  }
+]

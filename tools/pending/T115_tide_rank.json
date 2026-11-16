@@ -1,0 +1,24 @@
+[
+  {
+    "id": "T115",
+    "title": "Tide Rank: endless cosmetic rank bought with pearls after all upgrades are maxed (50k x1.4 per rank)",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Non-destructive prestige: nothing resets, no multipliers.\n1. Profile field tideRank = 0. Config.TideRank = { Base = 50000, Growth = 1.4 } ; cost of the next rank = floor(Base * Growth ^ tideRank + 0.5) (rank 5 total 548k, rank 10 total 3.6M, rank 15 total 19M). Unlocked only when every Config.Upgrades row is at Max.\n2. Remote BuyTideRank (rate limited, server validated, EconomyService.spendPearls with a new Telemetry transaction \"TideRank\"), Bus event \"TideRank\".\n3. UI: last row of the Cove panel Upgrades tab: \"Tide Rank n\" with the next cost and Buy button, hidden (or shown locked with a hint) until all upgrades are maxed.\n4. Display: leaderstats gets \"Rank\" (ProgressService), and the overhead title billboard shows a small star + rank number when rank >= 1 (CosmeticService title display; no custom text input).\n5. Rewards (reward-only rows in Data/Cosmetics.luau, granted once when the rank is reached, re-granted safely if missing): rank 5 trail_tide (trail), rank 10 bubble_tide, rank 15 title_tide_master, rank 20 trail_tide_gold, rank 25 title_tide_legend. Ranks 5/10/15 also unlock the rare dye colours of T118 (just expose TideRank in state; T118 reads it).\n6. No global leaderboard (GDD 16).",
+    "files": [
+      "src/server/ProfileTemplate.luau",
+      "src/shared/Config.luau",
+      "src/shared/Data/Cosmetics.luau",
+      "src/shared/Remotes.luau",
+      "src/server/Services/UpgradeService.luau",
+      "src/server/Services/ProgressService.luau",
+      "src/server/Services/CosmeticService.luau",
+      "src/client/Controllers/CovePanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Rank cost follows the formula; buying is refused unless all upgrades are maxed and pearls suffice.",
+      "tideRank saves and loads; leaderstats Rank shows it; the title billboard shows the rank star.",
+      "Rank rewards are granted once at 5/10/15/20/25 and never duplicated.",
+      "Tide Rank changes no Derived stat (grep StatService)."
+    ]
+  }
+]

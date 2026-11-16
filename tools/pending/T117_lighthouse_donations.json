@@ -1,0 +1,21 @@
+[
+  {
+    "id": "T117",
+    "title": "Lighthouse donations: spend pearls to add points to the server lighthouse (300 per point, max half the goal)",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Config.Lighthouse.Donate = { PearlsPerPoint = 300, PointsPerPress = 10, MaxShare = 0.5, PromptDistance, texts }. A ProximityPrompt on the lighthouse (WorldService builds it, tag Lighthouse) shows \"Add 10 points (3,000 pearls)\".\n2. LighthouseService.donate(player, points): donations in the current fill are capped at floor(goal() * MaxShare) points in total (all players together); the rest of the fill must come from deliveries. Donated points are added raw (not scaled by LighthouseMult or WorldMods). The donor counts as a contributor of the fill (gets the normal fill reward). Pearls are spent only for points actually added.\n3. When the cap is reached, the prompt shows Config text \"Deliveries must fill the rest\" and does nothing.\n4. Toast to all players: \"<DisplayName> added N points to the lighthouse\" (DisplayName only, GDD 15.7).\n5. profile.stats.donations counts points donated; title_lightkeeper (reward-only cosmetic) at Config.Lighthouse.Donate.TitleAt = 500 points.\n6. Telemetry transaction \"Lighthouse\". Glow Bell (Robux) unchanged.",
+    "files": [
+      "src/shared/Config.luau",
+      "src/shared/Data/Cosmetics.luau",
+      "src/server/Services/LighthouseService.luau",
+      "src/server/Services/WorldService.luau",
+      "src/server/ProfileTemplate.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Donations never exceed MaxShare of the current goal per fill (test with 1 and 8 players).",
+      "Pearls are charged only for points added; a press at the cap charges nothing.",
+      "Donor is rewarded like any contributor when the fill lights.",
+      "title_lightkeeper granted once at 500 donated points."
+    ]
+  }
+]

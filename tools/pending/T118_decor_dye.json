@@ -1,0 +1,22 @@
+[
+  {
+    "id": "T118",
+    "title": "Decor dye shop: recolour a placed decor piece from a 16-colour palette (10% of price, min 1,000)",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Needs T113. Optional T115 for rare colours.\n1. Config.Dye = { Palette = 16 named colours + 3 rare ones (Gold, Pearl, Neon Teal) unlocked at Tide Rank 5/10/15, PriceFrac = 0.1, MinPrice = 1000, RareMult = 3, NoPearlBase = 5000 (base for Shells/reward rows) }. Price per dye change = max(MinPrice, floor(base * PriceFrac)) * (RareMult if rare).\n2. Profile: decor.Dyes = { [slotIndex] = { c1 = paletteIndex?, c2 = paletteIndex? } }; the dye belongs to the spot and is cleared when the spot's item changes. \"Reset to original\" is free.\n3. Refuse a dye that would give a pearl/Shells row exactly the Color/Color2 pair of any reward-only or pass row (so Festival/season decor stays distinctive).\n4. DecorBuilder.build takes optional colour overrides. Wonder pieces are dyeable; statues (T116) are not.\n5. UI: in the decor Inventory side panel for an occupied spot, a Dye section with two palette rows (main / accent), price line, locked rare swatches with \"Tide Rank n\".\n6. Remote DyeDecor(slot, which, index) rate limited; telemetry transaction \"Dye\".",
+    "files": [
+      "src/shared/Config.luau",
+      "src/shared/Remotes.luau",
+      "src/server/ProfileTemplate.luau",
+      "src/server/Services/DecorService.luau",
+      "src/server/World/DecorBuilder.luau",
+      "src/client/Controllers/CovePanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "Dye price matches the formula; reset is free; dyes clear when the spot's item changes.",
+      "Forbidden colour pairs are refused server side.",
+      "Rare colours require the Tide Rank (server checks).",
+      "Dyed decor looks the same for every client after rejoin."
+    ]
+  }
+]

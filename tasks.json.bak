@@ -2291,6 +2291,177 @@
         "Studio check (manual): equip, unequip and buy a trail and a bubble on desktop and phone emulator."
       ],
       "status": "done"
+    },
+    {
+      "id": "T112",
+      "title": "Slots: remove the 'Change' button from occupied slots (press the slot itself to swap)",
+      "description": "User feedback 2026-11-16 after T107-T111: the 'Change' button drawn ON occupied slots is unnecessary; pressing the slot itself is intuitive. Every slot already calls the same OnPress (open the inventory) for both the cell and its Action strip (src/client/Lib/SlotGrid.luau), so this is a removal only.\n\n1. Stop passing Action in every grid.set(...) state: CovePanel.luau Pool slots (~line 472, P.PoolChangeText) and Decor spots (~886, P.DecorChangeText); GearPanel.luau Tools (~426), Charms (~634) and Style (~920, ~931) (P.GearToolChangeText). Occupied slots keep their icon, label, badge and OnPress; pressing anywhere on the slot opens the inventory exactly as before.\n2. Remove the now-unused Config.Panel text keys (PoolChangeText, DecorChangeText, GearToolChangeText) and any other key used only by them; grep first.\n3. SlotGrid keeps its optional Action support (unused now, harmless) but grid.set must hide/destroy an existing Action strip when a later state has no Action, so no stale 'Change' button survives a state update. Since the icon no longer shares space with the strip, make sure the icon area layout does not leave an empty gap where the strip was (if the layout reserved room for it, give that room back to the icon when Action is nil).\nOut of scope: Inventory window, empty/locked slot looks, Presets, server code.",
+      "files": [
+        "src/client/Controllers/CovePanel.luau",
+        "src/client/Controllers/GearPanel.luau",
+        "src/client/Lib/SlotGrid.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; no new magic numbers or texts outside Config.",
+        "No slot in Pool, Decor, Tools, Charms or Style shows a 'Change' button; occupied slots still open their inventory when pressed (mouse, touch and gamepad).",
+        "PoolChangeText, DecorChangeText and GearToolChangeText are gone from Config and code (grep finds none).",
+        "grid.set with no Action removes/hides any Action strip from a previous state; the icon is not left with an empty gap.",
+        "Studio check (manual): open each of the five tabs on desktop and phone emulator, press an occupied slot, the inventory opens."
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T113",
+      "title": "Decor prices: Fine tier repriced, level-gated rows, each extra copy of a pearl decor costs x1.5",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Rebalance pearl decor (GDD 5.7) so it is a real sink without touching new players.\n1. Data/Decor.luau: add optional row fields Tier (\"Starter\" | \"Fine\" | \"Grand\" | \"Wonder\", default \"Starter\") and Level (player level needed to buy, default Config DECOR_LEVELS[1] = 5). New prices: shell_arch 1500, fountain_shell 6000 (Starter); Fine tier, Level 12: moss_buoy 5000, mangrove_bench 6000, firefly_lantern 8000, root_arch 12000. Starter rows 150-500 unchanged; Shells and reward-only rows unchanged.\n2. Copy curve: the next piece of a pearl row costs floor(Pearls * CopyGrowth ^ owned + 0.5), owned = pieces already owned (decor.Owned count from T108), Config.DecorRules.CopyGrowth = 1.5 (2nd copy x1.5, 8th x17). Put the formula in one pure shared function (e.g. src/shared/DecorPrice.luau, nextPrice(row, owned)) used by DecorService.onBuy and by the CovePanel decor Inventory (the buy button text DecorBuyPearlsText and the price line show the NEXT piece's price). Shell rows have no curve.\n3. Server refuses BuyDecor below the row's Level (toast Config text, e.g. \"Reach level %d\"); the inventory shows such rows locked with \"Lv n\" (reuse the T106 locked look) and sorts them after buyable ones.\n4. Already owned pieces stay; no refunds, no migration of counts.\n5. Add a tier caption to the decor inventory side panel (Config text per Tier, e.g. \"Fine decor\").\nOut of scope: new rows (T114), dye (T118), extra spots (T119).",
+      "files": [
+        "src/shared/Data/Decor.luau",
+        "src/shared/DecorPrice.luau",
+        "src/shared/Config.luau",
+        "src/server/Services/DecorService.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Prices in Data/Decor.luau match the task; Shells and reward rows untouched.",
+        "Buying the n-th piece of a pearl row charges floor(Pearls * 1.5^(n-1) + 0.5); server and Inventory use the same shared function (grep).",
+        "BuyDecor below the row Level is refused server side with a toast; Inventory shows the row locked with its level.",
+        "Existing owned counts and placed slots load unchanged."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T114",
+      "title": "Grand and Wonder decor tiers: 6 Grand rows (20k-60k) and 3 one-per-cove Wonder pieces (150k-400k)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Needs T113 (Tier/Level fields, copy curve).\n1. Grand tier (Data/Decor.luau, Tier \"Grand\", pearl rows with the T113 copy curve), colours from the Sunset Reef / Glass Flats palettes in Data/Zones.luau: reef_lamp Lantern 20000 Lv16, tidepool_bench Bench 25000 Lv16, glass_buoy Buoy 30000 Lv16, coral_palm Palm 40000 Lv16, reef_arch Arch 50000 Lv20, grand_fountain Fountain 60000 Lv20 (names may be polished, ids fixed). DecorBuilder builds a Grand row with the same archetype at Config.DecorShapes.GrandScale (about 1.25, still inside MaxFootprint) plus a glow accent (Neon accent part and/or a small PointLight on Lantern/Fountain); keep the per-archetype part cap.\n2. Wonder tier (Tier \"Wonder\", Level 20, no copy curve, MaxPieces 1 each, at most ONE Wonder placed per cove): wonder_lighthouse 150000 (mini lighthouse; MeshFactory with the existing lighthouse mesh and a primitive fallback, blinking lamp light), wonder_carousel 250000 (primitive carousel: base disc, pole, roof, 4 small coloured seats; the top part spins on the CLIENT only via a CollectionService tag read by CoveVisuals, graphics >= 4), wonder_gazebo 400000 (pearl gazebo: 6 pillars, ring, dome; primitive). Each Wonder at most Config.DecorShapes.WonderMaxParts (about 14) parts, footprint Config.DecorShapes.WonderFootprint (about 9).\n3. Anchors are close together (spots 7 and 8 are only 10 studs apart), so compute in Config which spots have room for WonderFootprint (Config.DecorRules.WonderSpots, derived by checking each anchor's distance to the other anchors, pool rim, clam, sign and spawn); SetDecor refuses a Wonder on other spots or when another Wonder is already placed (toast). The decor Inventory greys Wonder rows on such spots with a reason line.\n4. Shadows off for small parts as today; Box collision fidelity; nothing collides that could trap a player.\nOut of scope: dye, statues, extra spots.",
+      "files": [
+        "src/shared/Data/Decor.luau",
+        "src/shared/Config.luau",
+        "src/server/World/DecorBuilder.luau",
+        "src/server/Services/DecorService.luau",
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "9 new rows exist with the listed ids, tiers, levels and prices.",
+        "Wonder: max 1 piece owned per Wonder id, max 1 Wonder placed per cove, only on Config.DecorRules.WonderSpots; all enforced server side.",
+        "Carousel spin is client-only and off below graphics level 4; no server loop animates decor.",
+        "Studio check (manual): place each Grand and Wonder piece on a plot; nothing overlaps the pool, clam, sign, spawn or a neighbouring spot."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T115",
+      "title": "Tide Rank: endless cosmetic rank bought with pearls after all upgrades are maxed (50k x1.4 per rank)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Non-destructive prestige: nothing resets, no multipliers.\n1. Profile field tideRank = 0. Config.TideRank = { Base = 50000, Growth = 1.4 } ; cost of the next rank = floor(Base * Growth ^ tideRank + 0.5) (rank 5 total 548k, rank 10 total 3.6M, rank 15 total 19M). Unlocked only when every Config.Upgrades row is at Max.\n2. Remote BuyTideRank (rate limited, server validated, EconomyService.spendPearls with a new Telemetry transaction \"TideRank\"), Bus event \"TideRank\".\n3. UI: last row of the Cove panel Upgrades tab: \"Tide Rank n\" with the next cost and Buy button, hidden (or shown locked with a hint) until all upgrades are maxed.\n4. Display: leaderstats gets \"Rank\" (ProgressService), and the overhead title billboard shows a small star + rank number when rank >= 1 (CosmeticService title display; no custom text input).\n5. Rewards (reward-only rows in Data/Cosmetics.luau, granted once when the rank is reached, re-granted safely if missing): rank 5 trail_tide (trail), rank 10 bubble_tide, rank 15 title_tide_master, rank 20 trail_tide_gold, rank 25 title_tide_legend. Ranks 5/10/15 also unlock the rare dye colours of T118 (just expose TideRank in state; T118 reads it).\n6. No global leaderboard (GDD 16).",
+      "files": [
+        "src/server/ProfileTemplate.luau",
+        "src/shared/Config.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/shared/Remotes.luau",
+        "src/server/Services/UpgradeService.luau",
+        "src/server/Services/ProgressService.luau",
+        "src/server/Services/CosmeticService.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Rank cost follows the formula; buying is refused unless all upgrades are maxed and pearls suffice.",
+        "tideRank saves and loads; leaderstats Rank shows it; the title billboard shows the rank star.",
+        "Rank rewards are granted once at 5/10/15/20/25 and never duplicated.",
+        "Tide Rank changes no Derived stat (grep StatService)."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T116",
+      "title": "Glim statues: commission a statue of any caught Glim and place it on a decor spot (2k-500k)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Price = Config.Statues.Base 2000 * Rarity factor (Common 1, Uncommon 2, Rare 5, Epic 15, Legendary 50) * Variant factor (normal 1, pearly 2, moonlit 2, season variants 3, golden 5, any other variant Config.Statues.VariantDefault 2). Examples: Common 2k, Legendary 100k, Legendary golden 500k.\n2. Profile: statues = { [species:variant] = true }. A statue can be commissioned only for a key the player has caught (profile.glims) and only once per key.\n3. A statue is placed through the decor spots: a decor slot value \"statue:<species>:<variant>\" (DecorService validates the prefix, ownership and that the same statue is not in two spots). Server builds a pedestal (primitive, Config sizes) with attributes StatueSpecies / StatueVariant; the CLIENT builds the Glim model on it with client/Lib/GlimBuilder at Config.Statues.Scale (about 3), in a statue material (Config per variant: normal stone grey, pearly/moonlit marble white, golden gold, season bronze) so it reads as a statue, not a live Glim. Graphics < 4: pedestal + a simple primitive placeholder is fine.\n4. UI: the decor Inventory gets a Statues section (owned statues to place, then caught keys not yet commissioned with their price and a Commission button). Journal species detail shows \"Statue\" when owned.\n5. Curator titles (reward-only cosmetics): title_curator at 10 statues, title_grand_curator at 25, title_museum at 50.\n6. Telemetry transaction \"Statue\". Statues do not count toward decor MaxPieces: each statue is unique and only occupies a spot.",
+      "files": [
+        "src/server/ProfileTemplate.luau",
+        "src/shared/Config.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/shared/Remotes.luau",
+        "src/server/Services/DecorService.luau",
+        "src/server/World/DecorBuilder.luau",
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Controllers/CovePanel.luau",
+        "src/client/Controllers/JournalPanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Commission is refused for uncaught keys, duplicates and insufficient pearls (server side).",
+        "A placed statue shows on the owner's plot for every client, built from GlimBuilder with the statue material, at the configured scale.",
+        "Statue price matches the formula for every rarity/variant combination (add a small pure function and use it in server and UI).",
+        "Curator titles are granted at 10/25/50 statues, once."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T117",
+      "title": "Lighthouse donations: spend pearls to add points to the server lighthouse (300 per point, max half the goal)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Config.Lighthouse.Donate = { PearlsPerPoint = 300, PointsPerPress = 10, MaxShare = 0.5, PromptDistance, texts }. A ProximityPrompt on the lighthouse (WorldService builds it, tag Lighthouse) shows \"Add 10 points (3,000 pearls)\".\n2. LighthouseService.donate(player, points): donations in the current fill are capped at floor(goal() * MaxShare) points in total (all players together); the rest of the fill must come from deliveries. Donated points are added raw (not scaled by LighthouseMult or WorldMods). The donor counts as a contributor of the fill (gets the normal fill reward). Pearls are spent only for points actually added.\n3. When the cap is reached, the prompt shows Config text \"Deliveries must fill the rest\" and does nothing.\n4. Toast to all players: \"<DisplayName> added N points to the lighthouse\" (DisplayName only, GDD 15.7).\n5. profile.stats.donations counts points donated; title_lightkeeper (reward-only cosmetic) at Config.Lighthouse.Donate.TitleAt = 500 points.\n6. Telemetry transaction \"Lighthouse\". Glow Bell (Robux) unchanged.",
+      "files": [
+        "src/shared/Config.luau",
+        "src/shared/Data/Cosmetics.luau",
+        "src/server/Services/LighthouseService.luau",
+        "src/server/Services/WorldService.luau",
+        "src/server/ProfileTemplate.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Donations never exceed MaxShare of the current goal per fill (test with 1 and 8 players).",
+        "Pearls are charged only for points added; a press at the cap charges nothing.",
+        "Donor is rewarded like any contributor when the fill lights.",
+        "title_lightkeeper granted once at 500 donated points."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T118",
+      "title": "Decor dye shop: recolour a placed decor piece from a 16-colour palette (10% of price, min 1,000)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Needs T113. Optional T115 for rare colours.\n1. Config.Dye = { Palette = 16 named colours + 3 rare ones (Gold, Pearl, Neon Teal) unlocked at Tide Rank 5/10/15, PriceFrac = 0.1, MinPrice = 1000, RareMult = 3, NoPearlBase = 5000 (base for Shells/reward rows) }. Price per dye change = max(MinPrice, floor(base * PriceFrac)) * (RareMult if rare).\n2. Profile: decor.Dyes = { [slotIndex] = { c1 = paletteIndex?, c2 = paletteIndex? } }; the dye belongs to the spot and is cleared when the spot's item changes. \"Reset to original\" is free.\n3. Refuse a dye that would give a pearl/Shells row exactly the Color/Color2 pair of any reward-only or pass row (so Festival/season decor stays distinctive).\n4. DecorBuilder.build takes optional colour overrides. Wonder pieces are dyeable; statues (T116) are not.\n5. UI: in the decor Inventory side panel for an occupied spot, a Dye section with two palette rows (main / accent), price line, locked rare swatches with \"Tide Rank n\".\n6. Remote DyeDecor(slot, which, index) rate limited; telemetry transaction \"Dye\".",
+      "files": [
+        "src/shared/Config.luau",
+        "src/shared/Remotes.luau",
+        "src/server/ProfileTemplate.luau",
+        "src/server/Services/DecorService.luau",
+        "src/server/World/DecorBuilder.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Dye price matches the formula; reset is free; dyes clear when the spot's item changes.",
+        "Forbidden colour pairs are refused server side.",
+        "Rare colours require the Tide Rank (server checks).",
+        "Dyed decor looks the same for every client after rejoin."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T119",
+      "title": "Cove expansion: 4 extra decor spots (50k-400k) and pool / clam / pad themes (50k-300k)",
+      "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). 1. Extra spots 9-12: bought with pearls in order, Config.CoveExpansion.SpotPrices = { 50000, 100000, 200000, 400000 }, available after all 8 level spots are unlocked (level 12). Plots are 44x44 and only 8 studs apart, so there is no room for a pier: find 4 positions INSIDE the pad (Config.Cove.Anchors 9-12) that keep MaxFootprint clearance from existing anchors, pool rim (radius PoolRadius + RimExtra/2 at Local.Pool), clam, sign, spawn and the pad edge, and add an audit (MapAudit or a small check at server start) that warns if any two footprints overlap. If 4 do not fit, use as many as fit and report it in the task notes.\n2. decor.Slots grows to 12 for everyone (pad old profiles with \"\"); MaxPieces becomes the total spot count; profile.cove = { spots = 0 (bought extra spots), themes = { Pool = \"\", Clam = \"\", Pad = \"\" }, owned = {} }.\n3. Themes (new Data/CoveThemes.luau, pure data): Pool rim+water colours: pool_coral 50000, pool_moon 120000, pool_gold 300000; Clam: clam_pearl 50000, clam_moon 120000, clam_gold 300000; Pad ground: pad_planks 80000, pad_coral 150000, pad_goldsand 300000. Applied by CoveBuilder/CoveVisuals as colour/material changes only, no extra parts beyond what the pad already has (planks may use a texture-free material such as WoodPlanks).\n4. UI: Decor tab shows spots 9-12 as locked cells with their price (press -> buy confirm); a new Cove panel tab \"Themes\" with a 3-slot SlotGrid (Pool, Clam, Pad) and the T106 Inventory.\n5. Telemetry transactions \"Expansion\" and \"Theme\".",
+      "files": [
+        "src/shared/Config.luau",
+        "src/shared/Data/CoveThemes.luau",
+        "src/server/ProfileTemplate.luau",
+        "src/server/Services/DecorService.luau",
+        "src/server/Services/PlotService.luau",
+        "src/server/World/CoveBuilder.luau",
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Controllers/CovePanel.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+        "Extra spots are bought in order at the configured prices and only after the 8 level spots; footprints of all spots, pool, clam, sign and spawn never overlap (audit passes).",
+        "Old profiles load with 12 slots and nothing moved.",
+        "Themes change only colours/materials of existing parts and look the same to every client.",
+        "Studio check (manual): all 12 spots filled with the biggest decor on one plot, walk around, nothing blocks the pool delivery radius."
+      ],
+      "status": "pending"
     }
   ]
 }

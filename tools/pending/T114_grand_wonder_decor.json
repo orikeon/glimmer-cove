@@ -1,0 +1,22 @@
+[
+  {
+    "id": "T114",
+    "title": "Grand and Wonder decor tiers: 6 Grand rows (20k-60k) and 3 one-per-cove Wonder pieces (150k-400k)",
+    "description": "Context (design doc 2026-11-16, Reign approved all 8 pearl-sink ideas): a maxed late-game player earns about 752 pearls/min from the pool (45k/hour, clam cap 345.8k) and had 1.5M pearls with nothing to buy (all upgrades 178k, all tools 30.6k, all charms 10.2k, 8x every pearl decor 100k). Pearl sinks must never raise pearl income, never change odds, never sell what Robux sells (Star Shells, passes), and never take progress away (GDD 2, 15, 16). Needs T113 (Tier/Level fields, copy curve).\n1. Grand tier (Data/Decor.luau, Tier \"Grand\", pearl rows with the T113 copy curve), colours from the Sunset Reef / Glass Flats palettes in Data/Zones.luau: reef_lamp Lantern 20000 Lv16, tidepool_bench Bench 25000 Lv16, glass_buoy Buoy 30000 Lv16, coral_palm Palm 40000 Lv16, reef_arch Arch 50000 Lv20, grand_fountain Fountain 60000 Lv20 (names may be polished, ids fixed). DecorBuilder builds a Grand row with the same archetype at Config.DecorShapes.GrandScale (about 1.25, still inside MaxFootprint) plus a glow accent (Neon accent part and/or a small PointLight on Lantern/Fountain); keep the per-archetype part cap.\n2. Wonder tier (Tier \"Wonder\", Level 20, no copy curve, MaxPieces 1 each, at most ONE Wonder placed per cove): wonder_lighthouse 150000 (mini lighthouse; MeshFactory with the existing lighthouse mesh and a primitive fallback, blinking lamp light), wonder_carousel 250000 (primitive carousel: base disc, pole, roof, 4 small coloured seats; the top part spins on the CLIENT only via a CollectionService tag read by CoveVisuals, graphics >= 4), wonder_gazebo 400000 (pearl gazebo: 6 pillars, ring, dome; primitive). Each Wonder at most Config.DecorShapes.WonderMaxParts (about 14) parts, footprint Config.DecorShapes.WonderFootprint (about 9).\n3. Anchors are close together (spots 7 and 8 are only 10 studs apart), so compute in Config which spots have room for WonderFootprint (Config.DecorRules.WonderSpots, derived by checking each anchor's distance to the other anchors, pool rim, clam, sign and spawn); SetDecor refuses a Wonder on other spots or when another Wonder is already placed (toast). The decor Inventory greys Wonder rows on such spots with a reason line.\n4. Shadows off for small parts as today; Box collision fidelity; nothing collides that could trap a player.\nOut of scope: dye, statues, extra spots.",
+    "files": [
+      "src/shared/Data/Decor.luau",
+      "src/shared/Config.luau",
+      "src/server/World/DecorBuilder.luau",
+      "src/server/Services/DecorService.luau",
+      "src/client/Controllers/CoveVisuals.luau",
+      "src/client/Controllers/CovePanel.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; every new number, price, colour and text lives in Config or Data/*.luau, not in logic; new saved fields come from ProfileTemplate (DataService deepFill gives them to old profiles).",
+      "9 new rows exist with the listed ids, tiers, levels and prices.",
+      "Wonder: max 1 piece owned per Wonder id, max 1 Wonder placed per cove, only on Config.DecorRules.WonderSpots; all enforced server side.",
+      "Carousel spin is client-only and off below graphics level 4; no server loop animates decor.",
+      "Studio check (manual): place each Grand and Wonder piece on a plot; nothing overlaps the pool, clam, sign, spawn or a neighbouring spot."
+    ]
+  }
+]
