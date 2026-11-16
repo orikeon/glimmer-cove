@@ -2291,6 +2291,25 @@
         "Studio check (manual): equip, unequip and buy a trail and a bubble on desktop and phone emulator."
       ],
       "status": "done"
+    },
+    {
+      "id": "T112",
+      "title": "Slots: remove the 'Change' button from occupied slots (press the slot itself to swap)",
+      "description": "User feedback 2026-11-16 after T107-T111: the 'Change' button drawn ON occupied slots is unnecessary; pressing the slot itself is intuitive. Every slot already calls the same OnPress (open the inventory) for both the cell and its Action strip (src/client/Lib/SlotGrid.luau), so this is a removal only.\n\n1. Stop passing Action in every grid.set(...) state: CovePanel.luau Pool slots (~line 472, P.PoolChangeText) and Decor spots (~886, P.DecorChangeText); GearPanel.luau Tools (~426), Charms (~634) and Style (~920, ~931) (P.GearToolChangeText). Occupied slots keep their icon, label, badge and OnPress; pressing anywhere on the slot opens the inventory exactly as before.\n2. Remove the now-unused Config.Panel text keys (PoolChangeText, DecorChangeText, GearToolChangeText) and any other key used only by them; grep first.\n3. SlotGrid keeps its optional Action support (unused now, harmless) but grid.set must hide/destroy an existing Action strip when a later state has no Action, so no stale 'Change' button survives a state update. Since the icon no longer shares space with the strip, make sure the icon area layout does not leave an empty gap where the strip was (if the layout reserved room for it, give that room back to the icon when Action is nil).\nOut of scope: Inventory window, empty/locked slot looks, Presets, server code.",
+      "files": [
+        "src/client/Controllers/CovePanel.luau",
+        "src/client/Controllers/GearPanel.luau",
+        "src/client/Lib/SlotGrid.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; no new magic numbers or texts outside Config.",
+        "No slot in Pool, Decor, Tools, Charms or Style shows a 'Change' button; occupied slots still open their inventory when pressed (mouse, touch and gamepad).",
+        "PoolChangeText, DecorChangeText and GearToolChangeText are gone from Config and code (grep finds none).",
+        "grid.set with no Action removes/hides any Action strip from a previous state; the icon is not left with an empty gap.",
+        "Studio check (manual): open each of the five tabs on desktop and phone emulator, press an occupied slot, the inventory opens."
+      ],
+      "status": "pending"
     }
   ]
 }
