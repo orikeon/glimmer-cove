@@ -2397,7 +2397,7 @@
         "Statue price matches the formula for every rarity/variant combination (add a small pure function and use it in server and UI).",
         "Curator titles are granted at 10/25/50 statues, once."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T117",
