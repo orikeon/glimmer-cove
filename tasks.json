@@ -2329,7 +2329,7 @@
         "BuyDecor below the row Level is refused server side with a toast; Inventory shows the row locked with its level.",
         "Existing owned counts and placed slots load unchanged."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T114",
