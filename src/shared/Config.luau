@@ -18,6 +18,7 @@ local Cosmetics = require(Data:WaitForChild("Cosmetics"))
 local Decor = require(Data:WaitForChild("Decor"))
 local Store = require(Data:WaitForChild("Store"))
 local Icons = require(Data:WaitForChild("Icons"))
+local CoveUpgradeTracks = require(Data:WaitForChild("CoveUpgrades"))
 
 -- Decor anchor i unlocks at player level DECOR_LEVELS[i] (8 anchors per plot); also caps owned pieces per decor.
 local DECOR_LEVELS: { number } = { 5, 5, 5, 5, 6, 8, 10, 12 }
@@ -43,6 +44,71 @@ local COVE_ANCHORS: { Vector3 } = {
 }
 local COVE_CLAM = Vector3.new(5, 4, 5)
 local COVE_SIGN_BOARD = Vector3.new(6, 2.4, 0.3)
+-- Plot origins (T119 layout, see Config.Cove); listed here so the part budget below can count the plots.
+local COVE_CENTERS: { Vector3 } = {
+	Vector3.new(-81, 6, -62), Vector3.new(-27, 6, -62), Vector3.new(27, 6, -62), Vector3.new(81, 6, -62),
+	Vector3.new(-81, 6, -124), Vector3.new(-27, 6, -124), Vector3.new(27, 6, -124), Vector3.new(81, 6, -124),
+}
+
+-- Cove upgrades layout (T120), local plot coordinates like COVE_LOCAL (pad top = Y 0, plot faces +Z).
+-- Fence: a ring COVE_FENCE_INSET inside the pad edge with an opening of +-COVE_FENCE_FRONT_GAP (X) on the front
+-- (spawn / delivery path) and +-COVE_FENCE_BACK_GAP on the back. Runs are the six straight fence pieces
+-- (centrelines); Corners = the 4 pad corners, GapPosts = the 4 opening ends, MidPosts = COVE_FENCE_SIDE_POSTS
+-- evenly spaced extra posts on each long side run.
+local COVE_FENCE_INSET = 0.6
+local COVE_FENCE_FRONT_GAP = 11
+local COVE_FENCE_BACK_GAP = 9
+local COVE_FENCE_SIDE_POSTS = 2
+-- Annex (T120): footprint centre / size (X, Z) inside the back strip behind the pool, between decor spots 1 and 3.
+local COVE_ANNEX_CENTER = Vector3.new(0, 0, -28)
+local COVE_ANNEX_SIZE = Vector3.new(14, 0, 10)
+local COVE_BACK_STRIP = 12 -- studs of pad depth behind local Z PadMin.Z + COVE_BACK_STRIP (the T119 extra depth)
+-- Worst-case BaseParts per plot and track (T120, colliders included); Pad = the path strip (the pad itself is
+-- only recoloured), Clam = 0 (the clam visual is only recoloured).
+local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 0 }
+-- World + Nodes BaseParts before the cove upgrades (GDD 8 budget; T82 kelp raise: 1400 -> 1605).
+local WORLD_PARTS_BASE = 1605
+
+export type FenceRun = { A: Vector3, B: Vector3 }
+export type FenceLayout = { Runs: { FenceRun }, Corners: { Vector3 }, GapPosts: { Vector3 }, MidPosts: { Vector3 } }
+
+local function fenceLayout(): FenceLayout
+	local minX, maxX = COVE_PAD_MIN.X + COVE_FENCE_INSET, COVE_PAD_MAX.X - COVE_FENCE_INSET
+	local minZ, maxZ = COVE_PAD_MIN.Z + COVE_FENCE_INSET, COVE_PAD_MAX.Z - COVE_FENCE_INSET
+	local backLeft, backRight = Vector3.new(minX, 0, minZ), Vector3.new(maxX, 0, minZ)
+	local frontLeft, frontRight = Vector3.new(minX, 0, maxZ), Vector3.new(maxX, 0, maxZ)
+	local frontGapL, frontGapR = Vector3.new(-COVE_FENCE_FRONT_GAP, 0, maxZ), Vector3.new(COVE_FENCE_FRONT_GAP, 0, maxZ)
+	local backGapL, backGapR = Vector3.new(-COVE_FENCE_BACK_GAP, 0, minZ), Vector3.new(COVE_FENCE_BACK_GAP, 0, minZ)
+	local sides: { FenceRun } = { { A = backLeft, B = frontLeft }, { A = backRight, B = frontRight } }
+	local runs: { FenceRun } = {
+		sides[1],
+		sides[2],
+		{ A = backLeft, B = backGapL },
+		{ A = backGapR, B = backRight },
+		{ A = frontLeft, B = frontGapL },
+		{ A = frontGapR, B = frontRight },
+	}
+	local mids: { Vector3 } = {}
+	for _, run in sides do
+		for i = 1, COVE_FENCE_SIDE_POSTS do
+			table.insert(mids, run.A:Lerp(run.B, i / (COVE_FENCE_SIDE_POSTS + 1)))
+		end
+	end
+	return {
+		Runs = runs,
+		Corners = { backLeft, backRight, frontLeft, frontRight },
+		GapPosts = { frontGapL, frontGapR, backGapL, backGapR },
+		MidPosts = mids,
+	}
+end
+
+local function coveUpgradePartsPerPlot(): number
+	local n = 0
+	for _, cap in COVE_UPGRADE_PART_CAPS do
+		n += cap
+	end
+	return n
+end
 
 -- Decor footprints (studs, square): every non-Wonder decor stays within DECOR_MAX_FOOTPRINT (Grand rows are
 -- scaled up but capped there, T114); a Wonder within WONDER_FOOTPRINT.
@@ -514,7 +580,10 @@ local Config = {
 		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
 		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
 		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
-		MaxWorldParts = 1605,
+		-- T120: + worst case of the cove upgrades: 8 plots x (fence 24 + pool 16 + annex 30 + pad 1 + clam 0 = 71)
+		-- = 568, 1605 -> 2173 (CoveUpgrades.PartCaps; MapAudit.coveUpgrades reports it).
+		BaseWorldParts = WORLD_PARTS_BASE,
+		MaxWorldParts = WORLD_PARTS_BASE + coveUpgradePartsPerPlot() * #COVE_CENTERS,
 		BudgetCheckDelay = 15, -- seconds after WorldService.start before the part budget is counted
 		BudgetRecheckDebounce = 10, -- seconds: node spawns after the first count trigger at most one recount per window
 	},
@@ -767,10 +836,7 @@ local Config = {
 		PadSizeX = COVE_PAD_SIZE_X, PadSizeZ = COVE_PAD_SIZE_Z, PadMin = COVE_PAD_MIN, PadMax = COVE_PAD_MAX,
 		PadThickness = 0.4, PoolRadius = COVE_POOL_RADIUS, ResidentRadius = 6.5,
 		PadClearance = 2, PadIslandInset = 2,
-		Centers = {
-			Vector3.new(-81, 6, -62), Vector3.new(-27, 6, -62), Vector3.new(27, 6, -62), Vector3.new(81, 6, -62),
-			Vector3.new(-81, 6, -124), Vector3.new(-27, 6, -124), Vector3.new(27, 6, -124), Vector3.new(81, 6, -124),
-		} :: { Vector3 },
+		Centers = COVE_CENTERS, -- defined at the top of this file (T120 part budget counts the plots)
 		-- Local / Anchors / RimExtra / Clam / SignBoard are defined at the top of this file (Wonder spot check, T114).
 		Local = COVE_LOCAL,
 		Anchors = COVE_ANCHORS,
@@ -786,6 +852,157 @@ local Config = {
 		DeliverRadius = 16, DeliverInterval = 0.5, AccrueInterval = 5,
 		OfflineRate = 0.5, OfflineMaxSeconds = 604800, FullBonus = 1.25,
 		AutoCollectInterval = 60, ClamPromptDistance = 10, PearlBoostMult = 2,
+	},
+	-- Cove upgrade tracks (T120, pearl sink): Data/CoveUpgrades (Id, Name, Pearls, Line, icon per level).
+	CoveUpgradeTracks = CoveUpgradeTracks,
+	-- Cove upgrades (T120): purely visual plot upgrades built by server/World/CoveUpgradeBuilder into the plot's
+	-- Folder FolderName (one Model per track). Local plot coordinates (pad top = Y 0, plot faces +Z); every size is
+	-- in studs, angles in degrees. Materials are Enum.Material names. Nothing here touches pool production, the
+	-- clam, the bucket, DeliverRadius, ResidentRadius or any Derived stat.
+	-- PartCaps: max BaseParts per track (colliders included; the builder warns above it). Visual parts never
+	-- collide; Collider parts (invisible boxes, ColliderName) do, only where a player can walk into a fence or an
+	-- annex wall. Pool shapes replace the round rim / water (hidden, rim collision off) with their own low rims.
+	-- Tags (client/Controllers/CoveVisuals): DetailTag = annex detail Model, hidden on OTHER players' plots below
+	-- DetailMinQuality; NightLampTag = lamp parts: LampNightMaterial + PointLight at night, LampDayMaterial by day;
+	-- ShimmerTag = water parts whose Transparency the client waves by +-Shimmer.Amplitude (cascade only).
+	-- RateInterval: seconds between two accepted Buy / Show remotes per player. ShowOnBuy: a bought level is shown.
+	CoveUpgrades = {
+		FolderName = "Upgrades", ColliderName = "Collider", DetailName = "Detail", LampName = "Lamp",
+		ColliderMaterial = "SmoothPlastic", ColliderColor = hex("#FFFFFF"), PlainMaterial = "SmoothPlastic",
+		PartCaps = COVE_UPGRADE_PART_CAPS,
+		-- Build-time check (warn only): studs a part may stick out of its track's area (pad / pool reach / annex).
+		BuildTolerance = 0.05,
+		-- Plot model attribute prefix holding the shown level id per track (Prefix .. trackId, "" = default).
+		ShownAttributePrefix = "Upgrade_",
+		RateInterval = 0.4, ShowOnBuy = true,
+		DetailTag = "CoveAnnexDetail", DetailMinQuality = 4,
+		NightLampTag = "CoveNightLamp", LampDayMaterial = "SmoothPlastic", LampNightMaterial = "Neon",
+		ShimmerTag = "CoveShimmer",
+		Shimmer = { Amplitude = 0.12, Speed = 2.2, PhaseStep = 1.7, MinQuality = 4, MaxDistance = 200 },
+		-- Fence ring (layout at the top of this file). Thickness = collider / audit footprint across a run.
+		Fence = {
+			Layout = fenceLayout(), Inset = COVE_FENCE_INSET, FrontGap = COVE_FENCE_FRONT_GAP, BackGap = COVE_FENCE_BACK_GAP,
+			Thickness = 0.8, ColliderHeight = 5,
+			-- 12 posts (corners, gap ends, mid posts) + 6 ropes.
+			RopePosts = { PostHeight = 3, PostDiameter = 0.6, RopeHeight = 2.4, RopeDiameter = 0.2,
+				PostMaterial = "Wood", PostColor = hex("#9C6B3F"), RopeMaterial = "Fabric", RopeColor = hex("#E8D3A8") },
+			-- 12 square posts + 6 woven panels.
+			WovenFence = { PostHeight = 3.2, PostSize = 0.7, PanelHeight = 2.4, PanelBottom = 0.3, PanelThickness = 0.3,
+				PostMaterial = "Wood", PostColor = hex("#8A5A33"), PanelMaterial = "Fabric", PanelColor = hex("#D9B77E") },
+			-- 6 wall runs + a coral knob on all 12 post points.
+			CoralWall = { Height = 2.6, Thickness = 0.8, Knob = Vector3.new(1.6, 1.2, 1.6),
+				WallMaterial = "Limestone", WallColor = hex("#FF9EAE"), KnobMaterial = "Pebble", KnobColor = hex("#FF6F8A") },
+			-- 8 posts (corners, gap ends) + 6 rails + a night lamp on each of the 4 gap posts.
+			PearlRail = { PostHeight = 3.2, PostDiameter = 0.5, RailHeight = 2.9, RailDiameter = 0.35, Lamp = 0.9,
+				PostMaterial = "SmoothPlastic", PostColor = hex("#F5F0FF"), RailMaterial = "Metal", RailColor = hex("#E8D9A0"),
+				LampColor = hex("#FFE9A8"), LightRange = 12, LightBrightness = 1.5 },
+		},
+		-- Pool shapes, centred on Cove.Local.Pool; every part stays within Reach of the pool centre (the default
+		-- rim radius), so delivery and residents are unchanged. Water tops at Cove.PoolTopAbove; overlapping water
+		-- pieces are lifted StackLift each against z-fighting.
+		Pool = {
+			Reach = COVE_POOL_RADIUS + COVE_RIM_EXTRA / 2,
+			RimMaterial = "Sand", RimColor = hex("#E6C79A"), WaterMaterial = "SmoothPlastic", WaterColor = hex("#4FD0E0"),
+			WaterTransparency = 0.25, StackLift = 0.02,
+			-- 4 rim lobes + 4 water lobes on the axes, 4 shell inlays between them on ShellRadius.
+			Clover = { Lobes = 4, LobeOffset = 4.5, RimDiameter = 14, WaterDiameter = 12, ShellRadius = 9,
+				Shell = Vector3.new(1.4, 0.8, 1.4), ShellMaterial = "SmoothPlastic", ShellColor = hex("#FFE2C2") },
+			-- Lower basin, raised upper tier in the middle (inside the resident ring), a waterfall over its front
+			-- edge (FallZ in front of the pool centre), foam at the fall foot and Rocks on RockRadius.
+			Cascade = { LowerRim = 23, LowerWater = 20, UpperRim = 7, UpperRimHeight = 2.2, UpperWater = 5.6,
+				UpperWaterTop = 2.4, Fall = Vector3.new(2.4, 1.6, 0.3), FallZ = 3.4, FallColor = hex("#BFEFFF"),
+				FallTransparency = 0.3, Foam = Vector3.new(3, 0.5, 1.4), FoamColor = hex("#FFFFFF"),
+				Rocks = 4, RockRadius = 10.6, Rock = Vector3.new(1.6, 1.2, 1.6), RockMaterial = "Slate", RockColor = hex("#8D8478"),
+				UpperMaterial = "Limestone", UpperColor = hex("#D8CFC0") },
+			-- Round pool, central column with a bowl and spout, arch over the back (pillars at +-PillarOffset.X,
+			-- PillarOffset.Z from the pool centre, on the rim), Urns on UrnRadius at 45 degrees.
+			Fountain = { Rim = 23, Water = 20, ColumnHeight = 4, ColumnDiameter = 1.6, BowlHeight = 0.6,
+				BowlDiameter = 5, BowlWater = 4.4, Spout = 1.2, PillarOffset = Vector3.new(6, 0, -8.8),
+				PillarDiameter = 1.2, PillarHeight = 9, Beam = Vector3.new(12.4, 1.2, 1.2), Keystone = 1.6,
+				Urns = 4, UrnRadius = 10.75, Urn = Vector3.new(1.2, 1.4, 1.2), UrnAngle = 45,
+				StoneMaterial = "Marble", StoneColor = hex("#F2EDE4"), AccentMaterial = "SmoothPlastic", AccentColor = hex("#FFD86B") },
+		},
+		-- Annex: one building in Center / Size (X, Z), its front facing +Z (the pool). Building offsets are local to
+		-- Center. BackStrip: pad depth behind the pool the annex must stay in (from PadMin.Z).
+		Annex = {
+			Center = COVE_ANNEX_CENTER, Size = COVE_ANNEX_SIZE, BackStrip = COVE_BACK_STRIP,
+			-- Plank body, door, 2 windows, pitched roof + ridge, porch deck, 2 posts and awning; detail: surfboard,
+			-- night lantern, barrel.
+			BeachHut = { Body = Vector3.new(9, 4.6, 6.4), BodyZ = -1, Door = Vector3.new(1.8, 3.2, 0.2),
+				Window = Vector3.new(1.6, 1.3, 0.2), WindowX = 2.8, WindowY = 2.8, RoofPitch = 28, RoofOverhang = 0.4,
+				RoofWidth = 10.4, RoofThickness = 0.35, Ridge = 0.5, Porch = Vector3.new(9, 0.3, 2.4),
+				PorchPost = Vector3.new(0.4, 3.4, 0.4), Awning = Vector3.new(9, 0.25, 2.6),
+				Surfboard = Vector3.new(1.2, 4, 0.3), SurfboardTilt = 12, SurfboardX = -5.6, Lantern = 0.8,
+				BarrelHeight = 1.4, BarrelDiameter = 1.2, BarrelX = 5.6,
+				WallMaterial = "WoodPlanks", WallColor = hex("#C99A6B"), RoofMaterial = "Grass", RoofColor = hex("#D8B45E"),
+				TrimMaterial = "Wood", TrimColor = hex("#7A4E2D"), WindowColor = hex("#8FD8FF"),
+				SurfboardColor = hex("#FF8A5B"), LampColor = hex("#FFE9A8"), LightRange = 10, LightBrightness = 1.2 },
+			-- 4 legs, platform, 4 railings, 4 roof posts, domed roof, flag pole + flag, ladder (2 rails, Rungs).
+			LookoutTower = { Leg = Vector3.new(0.8, 10, 0.8), LegSpread = 2.8, Platform = Vector3.new(8, 0.6, 8),
+				RailHeight = 1.2, RailThickness = 0.3, RoofPostHeight = 3.6, RoofPost = 0.4, RoofPostSpread = 3.6,
+				Roof = Vector3.new(9, 2.4, 9), FlagPoleHeight = 3, FlagPoleDiameter = 0.25, Flag = Vector3.new(2, 1.2, 0.1),
+				LadderRail = 0.3, LadderWidth = 1.6, Rungs = 5, Rung = 0.2,
+				WoodMaterial = "Wood", WoodColor = hex("#8A5A33"), RoofMaterial = "SmoothPlastic", RoofColor = hex("#3E8FB0"),
+				FlagMaterial = "Fabric", FlagColor = hex("#FFD86B") },
+			-- Base, 4 glass walls, 2 glass roof panes + ridge, 4 corner posts, door frame; detail: 3 planters with
+			-- glowing plants, 2 hanging night lamps.
+			GlimGreenhouse = { Base = Vector3.new(12, 0.5, 8), WallHeight = 4.5, Glass = 0.2, RoofPitch = 30,
+				RoofOverhang = 0.2, RoofWidth = 12.4, Ridge = 0.4, Post = 0.4, Door = Vector3.new(2.2, 3.6, 0.25),
+				Planter = Vector3.new(2.6, 0.8, 1.4), PlanterX = 3.5, PlanterZ = -1.5, Plant = 1.6, LampX = 3, Lamp = 0.7,
+				LampDrop = 1, BaseMaterial = "Limestone", BaseColor = hex("#D8CFC0"), GlassMaterial = "Glass", GlassColor = hex("#CFF6FF"),
+				GlassTransparency = 0.55, FrameMaterial = "SmoothPlastic", FrameColor = hex("#FFFFFF"),
+				PlanterMaterial = "Wood", PlanterColor = hex("#8A5A33"), PlantMaterial = "Neon",
+				PlantColors = { hex("#7CFFC4"), hex("#C77DFF"), hex("#7FD3FF") } :: { Color3 },
+				LampColor = hex("#E9FFF4"), LightRange = 10, LightBrightness = 1 },
+			-- Floor, back and side walls, front pillars + lintel, pitched roof + ridge; detail: boat hull and 2 seats,
+			-- 2 oars, 2 crates, 2 buoys on the side walls, rope coil, night lantern under the lintel.
+			BoatShed = { Floor = Vector3.new(13, 0.3, 9.4), WallHeight = 5, Wall = 0.4, Width = 13.6, Depth = 9.2,
+				Pillar = 0.8, Lintel = Vector3.new(13.6, 1, 0.6), RoofPitch = 25, RoofOverhang = 0.4, RoofWidth = 14,
+				RoofThickness = 0.35, Ridge = 0.5, Hull = Vector3.new(3.2, 1.4, 7), HullLift = 0.9,
+				Seat = Vector3.new(2.8, 0.25, 0.8), SeatZ = 1.6, Oar = Vector3.new(0.25, 0.15, 4), OarX = 4.6, OarTilt = 70,
+				Crate = 1.6, CrateX = 4.8, CrateZ = -2.8, Buoy = 1.2, BuoyY = 3, CoilHeight = 0.4, CoilDiameter = 1.4,
+				CoilX = -4.6, Lantern = 0.7,
+				WallMaterial = "WoodPlanks", WallColor = hex("#7C93A6"), RoofMaterial = "CorrodedMetal", RoofColor = hex("#5B6B8C"),
+				TrimMaterial = "Wood", TrimColor = hex("#5A3B22"), HullMaterial = "Wood", HullColor = hex("#C0603A"),
+				CrateColor = hex("#B9814F"), BuoyColor = hex("#FF5A5A"), CoilColor = hex("#E8D3A8"),
+				LampColor = hex("#FFE9A8"), LightRange = 10, LightBrightness = 1.2 },
+		},
+		-- Pad styles: the pad part's Material / Color, plus a flat path strip (PathWidth wide, centred on PathX
+		-- between front decor spots 7 and 8) from the pad front edge to the pool rim. Default = the T119 sand pad.
+		Pad = {
+			PathX = 1, PathWidth = 4, PathThickness = 0.1, PathLift = 0.02,
+			Styles = {
+				planks = { Material = "WoodPlanks", Color = hex("#C08A55"), PathMaterial = "Slate", PathColor = hex("#9AA3AD") },
+				shell_mosaic = { Material = "Pebble", Color = hex("#F7E6D6"), PathMaterial = "SmoothPlastic", PathColor = hex("#F5F0FF") },
+				gold_sand = { Material = "Sand", Color = hex("#FFD27A"), PathMaterial = "Sandstone", PathColor = hex("#E8935A") },
+			},
+		},
+		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName); mesh textures cleared.
+		Clam = {
+			KeepName = "Pearl",
+			Styles = {
+				clam_pearl = { Material = "SmoothPlastic", Color = hex("#F5F0FF") },
+				clam_moon = { Material = "Foil", Color = hex("#9FB8FF") },
+				clam_gold = { Material = "Foil", Color = hex("#FFC94A") },
+			},
+		},
+		-- MapAudit.coveUpgrades: the spawn keep-out circle and the delivery path (DeliveryWidth wide from the spawn
+		-- to the pool rim, straight along Z) nothing may overlap.
+		Audit = { SpawnRadius = WONDER_CLEARANCE.SpawnRadius, DeliveryWidth = 4 },
+		-- Server toasts (%s = level name).
+		BoughtText = "%s added to your cove!", NoPearlsText = "Not enough pearls", MaxedText = "Every level owned",
+		-- Cove panel "Upgrade cove" tab: a hint line over one row per track ([icon][name / showing + next]
+		-- [Look][Buy]); Look opens the Inventory of the track's looks (default + every level).
+		Ui = {
+			TabName = "Upgrade cove", HintHeight = 34, LookButtonWidth = 110,
+			HintText = "Cove upgrades only change how your cove looks.",
+			ShowingText = "Showing: %s", NextText = "  |  Next: %s", AllOwnedText = "  |  All owned",
+			LookText = "Look", MaxText = "Max", InvTitle = "%s: choose a look", InvEmpty = "Nothing here",
+			ShownBadge = "Shown", OwnedBadge = "Owned", DefaultBadge = "Free", PriceBadge = "%s",
+			ShowText = "Show this look", ShownText = "Showing now", BuyText = "Buy for %s pearls",
+			LockedText = "Buy %s first", PriceText = "Price: %s pearls", OwnedText = "Owned",
+			ConfirmWindow = 3,
+		},
 	},
 	Travel = { Cooldown = 10 },
 	-- Social (GDD 3.9). Splash: SplashMinutes of pool production for the owner, SplashXp + SplashStars for the
@@ -1811,6 +2028,7 @@ local Config = {
 			Statue = "Statue",
 			Lighthouse = "Lighthouse",
 			Dye = "Dye",
+			CoveUpgrade = "CoveUpgrade",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {

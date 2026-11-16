@@ -9,6 +9,18 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 
 local ProfileTemplate = {}
 
+-- Cove upgrades (T120): owned = { [trackId] = highest owned level index, 0 = none }, shown = { [trackId] = level
+-- id or "" (default look) }, one key per Config.CoveUpgradeTracks row.
+local function newCove(): { owned: { [string]: number }, shown: { [string]: string } }
+	local owned: { [string]: number } = {}
+	local shown: { [string]: string } = {}
+	for _, track in Config.CoveUpgradeTracks do
+		owned[track.Id] = 0
+		shown[track.Id] = ""
+	end
+	return { owned = owned, shown = shown }
+end
+
 function ProfileTemplate.new(): Profile
 	return {
 		v = 1,
@@ -37,6 +49,7 @@ function ProfileTemplate.new(): Profile
 		-- Owned: [decorId] = pieces owned (T108; DecorService.decorOf migrates the old [decorId] = true shape).
 		-- Dyes (T118): [tostring(spot)] = { c1 = paletteIndex?, c2 = paletteIndex? } (Config.Dye), cleared on item change.
 		decor = { Owned = {}, Slots = { "", "", "", "", "", "", "", "" }, Dyes = {} },
+		cove = newCove(), -- T120 cove upgrades (PlotService)
 		statues = {}, -- T116: ["species:variant"] = true per commissioned Glim statue (placed via decor Slots)
 		quests = { day = 0, daily = {}, trio = false, week = 0, weekly = { id = "", p = 0, c = false } }, -- daily: { id, p, c }
 		streak = { count = 0, lastDay = 0, weeks = 0 },

@@ -21,6 +21,8 @@ export type Plot = {
 	Center: Vector3, -- plot origin on the ground level (not the pad centre since T119: see Config.Cove.PadMin / PadMax)
 	PoolCenter: Vector3, -- pool top centre
 	Pool: BasePart,
+	Rim: BasePart, -- T120: hidden while a pool shape upgrade is shown
+	Pad: BasePart, -- T120: restyled by the pad style upgrade
 	Clam: BasePart,
 	SpawnCFrame: CFrame,
 	Anchors: { CFrame },
@@ -142,18 +144,19 @@ function CoveBuilder.build(index: number): Plot
 
 	-- Pad: top face at g, local extents PadMin..PadMax (not centred on the origin, T119).
 	local padMid = (C.PadMin + C.PadMax) / 2
-	Geometry.block(
+	local pad = Geometry.block(
 		Vector3.new(C.PadSizeX, C.PadThickness, C.PadSizeZ),
 		CFrame.new(at(padMid) - Vector3.new(0, C.PadThickness / 2, 0)),
 		SAND,
 		model,
 		true
-	).Name = "Pad"
+	)
+	pad.Name = "Pad"
 
 	-- Pool rim (bottom at g) and water (top PoolTopAbove above g).
 	local poolBase = at(C.Local.Pool)
-	Geometry.cylinder(poolBase + Vector3.new(0, C.RimHeight / 2, 0), C.RimHeight, 2 * C.PoolRadius + C.RimExtra, RIM, model, true).Name =
-		"PoolRim"
+	local rim = Geometry.cylinder(poolBase + Vector3.new(0, C.RimHeight / 2, 0), C.RimHeight, 2 * C.PoolRadius + C.RimExtra, RIM, model, true)
+	rim.Name = "PoolRim"
 	local poolTop = poolBase + Vector3.new(0, C.PoolTopAbove, 0)
 	local pool = Geometry.cylinder(poolTop - Vector3.new(0, C.PoolHeight / 2, 0), C.PoolHeight, 2 * C.PoolRadius, WATER, model, false)
 	pool.Name = "Pool"
@@ -173,6 +176,11 @@ function CoveBuilder.build(index: number): Plot
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
 	decor.Parent = model
+
+	-- T120: cove upgrade visuals (server/World/CoveUpgradeBuilder), one Model per track.
+	local upgrades = Instance.new("Folder")
+	upgrades.Name = Config.CoveUpgrades.FolderName
+	upgrades.Parent = model
 
 	CollectionService:AddTag(model, PLOT_TAG)
 	model.Parent = Geometry.folder("Coves")
@@ -195,6 +203,8 @@ function CoveBuilder.build(index: number): Plot
 		Center = ground,
 		PoolCenter = poolTop,
 		Pool = pool,
+		Rim = rim,
+		Pad = pad,
 		Clam = clam,
 		SpawnCFrame = CFrame.lookAt(at(C.Local.Spawn), poolBase),
 		Anchors = anchors,
