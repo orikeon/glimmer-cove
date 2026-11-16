@@ -2544,6 +2544,24 @@
         "Studio: [MapAudit] reports 0 findings; the shell_flats#3 shelf stat lines still print, marked as below the band."
       ],
       "status": "done"
+    },
+    {
+      "id": "T124",
+      "title": "Clam styles visible again: flat restyle of the clam mesh plus a separate pearl",
+      "description": "Studio 2026-11-16: since T122 the clam styles (clam_pearl / clam_moon / clam_gold) no longer change the clam at all. Cause: T122 made CoveUpgradeBuilder.applyClam keep the TextureID of the textured pearl_clam MeshPart (body_geom) and only set Material / Color (tintMesh). Roblox draws a MeshPart's Color only where its texture is transparent, and the pearl_clam texture is opaque, so the style is invisible. Before T122 (T120) restyle() cleared TextureID: the style showed, but the whole clam (pearl included) became one flat colour.\nFix (CoveUpgradeBuilder + Config only):\n1. Revert the T122 clam tint: remove textured() / tintMesh(); applyClam uses restyle() for every clam visual part again (TextureID cleared, MaterialVariant cleared, style Material + Color). restore() keeps bringing back the remembered default (texture included) when the default look is shown.\n2. Keep the pearl readable: when a clam style is shown AND the clam visual is the mesh (no part named Config.CoveUpgrades.Clam.KeepName inside it), build ONE pearl ball into the clam track Model (folder Config.CoveUpgrades.FolderName / 'clam'): diameter Config.Cove.ClamPearl, the same look as CoveBuilder's primitive fallback pearl (Neon, #FFFFFF; reuse or mirror that style through Config, no literal in logic), non-colliding, CastShadow false, placed at the clam visual pivot + Config.CoveUpgrades.Clam.PearlOffset (new Vector3 in Config, tune it in Studio so the pearl sits in the open shell). It is destroyed with the track Model on every rebuild and on reset. The primitive fallback (has its own 'Pearl' part) gets no extra ball.\n3. Part budget: Config PartCaps.clam 0 -> 1 and WORLD_PARTS_COVE_UPGRADES 568 -> 576 (8 plots x 72), update the comments that state 71 / 568; MapAudit.coveUpgradeParts must still report worst case == allowance.\n4. Keep T122's other parts unchanged (collision groups for colliders / follower rays, solid boat shed floor).\nOut of scope: a new clam mesh, SurfaceAppearance, any other track.",
+      "files": [
+        "src/server/World/CoveUpgradeBuilder.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Touched Luau files keep --!strict; task.* only; PearlOffset and the pearl look live in Config.",
+        "Each clam style visibly recolours the clam (flat style Material + Color) and a white glowing pearl shows in the shell; the default look restores the original textured clam with no extra pearl ball.",
+        "Switching styles back and forth never leaves more than one extra pearl ball; reset on owner leave removes it.",
+        "PartCaps.clam = 1, cove upgrade allowance 576, MapAudit reports 0 findings and 'worst case 576 parts ... allowance 576'.",
+        "The diff touches only CoveUpgradeBuilder.luau and Config.luau; T122 collision-group and boat-shed changes stay.",
+        "Studio check (manual): cycle default -> pearl -> moon -> gold -> default on one plot; adjust PearlOffset if the pearl floats or sinks."
+      ],
+      "status": "pending"
     }
   ]
 }
