@@ -23,8 +23,14 @@ local Icons = require(Data:WaitForChild("Icons"))
 local DECOR_LEVELS: { number } = { 5, 5, 5, 5, 6, 8, 10, 12 }
 
 -- Cove plot layout (GDD 3.6, 8); used by Config.Cove and by the Wonder spot check below (T114).
--- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
-local COVE_PAD_SIZE = 44
+-- Local offsets are relative to the plot origin on the ground level (plot faces +Z).
+-- Pad (T119): COVE_PAD_SIZE_X x COVE_PAD_SIZE_Z studs, NOT centred on the origin: its front edge stays at local
+-- +COVE_PAD_FRONT (spawn / path side) and all extra depth goes to the back (room for the T120 annex and fence).
+local COVE_PAD_SIZE_X = 50
+local COVE_PAD_SIZE_Z = 56
+local COVE_PAD_FRONT = 22
+local COVE_PAD_MIN = Vector3.new(-COVE_PAD_SIZE_X / 2, 0, COVE_PAD_FRONT - COVE_PAD_SIZE_Z) -- local X -25, Z -34
+local COVE_PAD_MAX = Vector3.new(COVE_PAD_SIZE_X / 2, 0, COVE_PAD_FRONT) -- local X 25, Z 22
 local COVE_POOL_RADIUS = 10
 local COVE_RIM_EXTRA = 3
 local COVE_LOCAL = {
@@ -45,8 +51,11 @@ local WONDER_FOOTPRINT = 9
 -- Wonder spot check (T114): a spot fits a Wonder when, with the Wonder as a circle of radius WONDER_FOOTPRINT / 2
 -- (+ Margin), it clears the pool rim, the clam / sign (half their diagonal), a SpawnRadius circle round the spawn
 -- point and the decor footprint (half diagonal of DECOR_MAX_FOOTPRINT) on every other anchor, and its square
--- footprint (+ Margin) stays on the pad: |x| and |z| + WONDER_FOOTPRINT / 2 + Margin <= COVE_PAD_SIZE / 2.
-local WONDER_CLEARANCE = { Margin = 0.5, SpawnRadius = 4 }
+-- footprint (+ Margin) stays in the Wonder area: |x| and |z| + WONDER_FOOTPRINT / 2 + Margin <= AreaHalf.
+-- NOTE (T119): AreaHalf is the pre-T119 44 x 44 pad (centred on the origin). The pad grew to COVE_PAD_MIN..MAX
+-- (it still contains this square); deriving the check from the bigger pad would silently add Wonder spots
+-- (a design change) and put Wonders in the margins T120 keeps for fences / annex, so the area stays as it was.
+local WONDER_CLEARANCE = { Margin = 0.5, SpawnRadius = 4, AreaHalf = 22 }
 
 local function halfDiagonal(x: number, z: number): number
 	return math.sqrt(x * x + z * z) / 2
@@ -67,10 +76,10 @@ local function wonderSpots(): { number }
 		{ At = COVE_LOCAL.Sign, Radius = halfDiagonal(COVE_SIGN_BOARD.X, COVE_SIGN_BOARD.Z) },
 		{ At = COVE_LOCAL.Spawn, Radius = WONDER_CLEARANCE.SpawnRadius },
 	}
-	local padHalf = COVE_PAD_SIZE / 2
 	local spots: { number } = {}
 	for i, anchor in COVE_ANCHORS do
-		local fits = math.abs(anchor.X) + reach <= padHalf and math.abs(anchor.Z) + reach <= padHalf
+		local area = WONDER_CLEARANCE.AreaHalf
+		local fits = math.abs(anchor.X) + reach <= area and math.abs(anchor.Z) + reach <= area
 		for _, o in obstacles do
 			if not fits then
 				break
@@ -669,9 +678,11 @@ local Config = {
 			TierHeight = 10, Tiers = { 14, 12.5, 11, 9.5 },
 			LampSize = 6, LightRange = 60, LightBrightness = 1.5,
 		},
+		-- T119: the last two palms (were Z -40) and the last two rocks (were Z -44) moved to Z -32 so they stay
+		-- clear of the bigger front-row pads (edge Z -40, Cove.PadClearance); MapAudit.pads checks every prop.
 		Palms = {
 			Vector3.new(-56, 6, -16), Vector3.new(56, 6, -16), Vector3.new(-100, 6, 40),
-			Vector3.new(100, 6, 40), Vector3.new(-100, 6, -40), Vector3.new(100, 6, -40),
+			Vector3.new(100, 6, 40), Vector3.new(-100, 6, -32), Vector3.new(100, 6, -32),
 		} :: { Vector3 },
 		Lanterns = {
 			Vector3.new(-30, 6, 46), Vector3.new(30, 6, 46), Vector3.new(-58, 6, 10),
@@ -679,7 +690,7 @@ local Config = {
 		} :: { Vector3 },
 		Rocks = {
 			Vector3.new(-96, 6, 6), Vector3.new(-74, 6, 34), Vector3.new(96, 6, 10),
-			Vector3.new(88, 6, -30), Vector3.new(-40, 6, -44), Vector3.new(40, 6, -44),
+			Vector3.new(88, 6, -30), Vector3.new(-40, 6, -32), Vector3.new(40, 6, -32),
 		} :: { Vector3 },
 		Props = {
 			Rock = { Size = Vector3.new(7, 4, 6) },
@@ -744,14 +755,21 @@ local Config = {
 		},
 	},
 
-	-- Cove plots (GDD 3.6, 8). Centers: pad centre (top of the island), plots 1-4 then 5-8. Only X/Z are used:
+	-- Cove plots (GDD 3.6, 8). Centers: plot origins (top of the island), plots 1-4 then 5-8. Only X/Z are used:
 	-- the pad top is flush with ZoneUtil.groundY there (+ World.SurfaceLift, T68).
-	-- Local offsets are relative to the pad centre on the ground level (plot faces +Z).
+	-- Local offsets are relative to the plot origin on the ground level (plot faces +Z).
+	-- Pad (T119): PadSizeX x PadSizeZ, local extents PadMin..PadMax (X/Z; not centred: front edge at local +22,
+	-- 12 studs of extra depth at the back). Centers: 4 pads of 50 with 4-stud gaps (outer edges X +-106, inside
+	-- the island +-110); front row pads Z -96..-40, back row Z -158..-102 (2 studs before the back ramp at -160).
+	-- PadClearance: min studs between a pad and a hub prop footprint / rescue point (MapAudit.pads);
+	-- PadIslandInset: min studs between a pad and the island edge.
 	Cove = {
-		PadSize = COVE_PAD_SIZE, PadThickness = 0.4, PoolRadius = COVE_POOL_RADIUS, ResidentRadius = 6.5,
+		PadSizeX = COVE_PAD_SIZE_X, PadSizeZ = COVE_PAD_SIZE_Z, PadMin = COVE_PAD_MIN, PadMax = COVE_PAD_MAX,
+		PadThickness = 0.4, PoolRadius = COVE_POOL_RADIUS, ResidentRadius = 6.5,
+		PadClearance = 2, PadIslandInset = 2,
 		Centers = {
-			Vector3.new(-78, 6, -76), Vector3.new(-26, 6, -76), Vector3.new(26, 6, -76), Vector3.new(78, 6, -76),
-			Vector3.new(-78, 6, -128), Vector3.new(-26, 6, -128), Vector3.new(26, 6, -128), Vector3.new(78, 6, -128),
+			Vector3.new(-81, 6, -62), Vector3.new(-27, 6, -62), Vector3.new(27, 6, -62), Vector3.new(81, 6, -62),
+			Vector3.new(-81, 6, -124), Vector3.new(-27, 6, -124), Vector3.new(27, 6, -124), Vector3.new(81, 6, -124),
 		} :: { Vector3 },
 		-- Local / Anchors / RimExtra / Clam / SignBoard are defined at the top of this file (Wonder spot check, T114).
 		Local = COVE_LOCAL,
@@ -808,7 +826,7 @@ local Config = {
 		-- Rescue points (X and Z are used, Y is ignored): one per zone plus two on the island.
 		Spawns = {
 			Vector3.new(0, 0, 30), -- plaza
-			Vector3.new(0, 0, -155), -- lawn behind the plots
+			Vector3.new(0, 0, -30), -- lawn in front of the plots (T119: the back row pads now fill the old back lawn)
 			Vector3.new(0, 0, 87), -- Shell Flats shore
 			Vector3.new(220, 0, 26), -- Kelp Shallows
 			Vector3.new(-126, 0, 26), -- Coral Terraces

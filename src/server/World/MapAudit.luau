@@ -2,7 +2,8 @@
 -- Map audit (T61): a pure data check over Config.World and Config.Zones (through ZoneUtil). Lists every
 -- platform edge with an exposed side, overlapping platforms, uncovered sea floor, wrongly tilted slabs and
 -- creased wide twisted ramps (T74), valleys between slabs of different tilt direction (T76), and the tide
--- sweep (T77): peak waterline speed across every zone area and the tide curve band vs the slab extremes.
+-- sweep (T77): peak waterline speed across every zone area and the tide curve band vs the slab extremes, and
+-- the cove pad layout (T119): pads inside the island, apart from each other and clear of hub props.
 -- Creates no Instances and never yields. Ridge rule (T76, Data/Zones header): every slab descends away from the
 -- Z -60 ridge, in the direction Config.World.SeawardByZone gives its zone (default "+Z").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -676,10 +677,132 @@ function MapAudit.sweep(): { Finding }
 	return out
 end
 
+-- Cove pads (T119) ----------------------------------------------------------------------------
+
+type Rect = { MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+
+-- World X/Z footprint of plot `index`'s pad (Config.Cove.Centers + PadMin / PadMax).
+local function padRect(index: number): Rect
+	local C = Config.Cove
+	local c = C.Centers[index]
+	return { MinX = c.X + C.PadMin.X, MaxX = c.X + C.PadMax.X, MinZ = c.Z + C.PadMin.Z, MaxZ = c.Z + C.PadMax.Z }
+end
+
+-- Square-ish X/Z footprint of `size` (X / Z used) centred on `at`.
+local function footprint(at: Vector3, size: Vector3): Rect
+	local hx, hz = size.X / 2, size.Z / 2
+	return { MinX = at.X - hx, MaxX = at.X + hx, MinZ = at.Z - hz, MaxZ = at.Z + hz }
+end
+
+-- Clear distance between two rects along the axis that separates them most (< 0: they overlap). Expanding one
+-- rect by d on every side makes them overlap exactly when this is < d.
+local function gap(a: Rect, b: Rect): number
+	local gx = math.max(a.MinX - b.MaxX, b.MinX - a.MaxX)
+	local gz = math.max(a.MinZ - b.MaxZ, b.MinZ - a.MaxZ)
+	return math.max(gx, gz)
+end
+
+local KIND_PAD = "Pad"
+local PAD_OWNER = "cove"
+local EDGE_ISLAND = "Island"
+local EDGE_PAD = "Pad"
+local EDGE_PROP = "Prop"
+local EDGE_AREA = "SpawnArea"
+
+-- Every hub obstacle a pad must keep Cove.PadClearance from: named X/Z footprints of the World props
+-- (Rocks / Palms / Lanterns at their Props sizes, scale 1 as WorldService builds them), the lighthouse base,
+-- the SpawnLocation and the Safety rescue points.
+local function hubObstacles(): { { Name: string, Rect: Rect } }
+	local P = W.Props
+	local list: { { Name: string, Rect: Rect } } = {}
+	local function add(name: string, positions: { Vector3 }, size: Vector3)
+		for i, at in positions do
+			table.insert(list, { Name = `{name}{i}`, Rect = footprint(at, size) })
+		end
+	end
+	add("Rock", W.Rocks, P.Rock.Size)
+	add("Palm", W.Palms, P.Palm.Size)
+	add("Lantern", W.Lanterns, P.Lantern.Size)
+	local d = W.Lighthouse.BaseDiameter
+	add("Lighthouse", { W.Lighthouse.Position }, Vector3.new(d, 0, d))
+	add("Spawn", { W.Spawn }, W.SpawnSize)
+	add("Rescue", Config.Safety.Spawns, Vector3.zero)
+	return list
+end
+
+-- Pad layout (T119): every pad lies inside the island minus Cove.PadIslandInset, no two pads touch or overlap,
+-- every hub obstacle (hubObstacles) keeps Cove.PadClearance from every pad and no zone node spawn area overlaps
+-- a pad. Piece = plot index, Drop = the shortfall in studs, Other = what it hit.
+function MapAudit.pads(): { Finding }
+	local out: { Finding } = {}
+	local C = Config.Cove
+	local eps = W.SeamEpsilon
+	local island = W.Island
+	local inset = C.PadIslandInset
+	local function add(index: number, edge: string, from: number, to: number, drop: number, other: string?)
+		table.insert(out, {
+			Kind = KIND_PAD,
+			Owner = PAD_OWNER,
+			Piece = index,
+			Edge = edge,
+			From = from,
+			To = to,
+			Drop = drop,
+			Other = other,
+		})
+	end
+	local pads: { Rect } = {}
+	for index = 1, #C.Centers do
+		pads[index] = padRect(index)
+	end
+	local obstacles = hubObstacles()
+	for index, pad in pads do
+		-- Inside the island minus the inset (worst side).
+		local margin = math.min(
+			pad.MinX - island.MinX,
+			island.MaxX - pad.MaxX,
+			pad.MinZ - island.MinZ,
+			island.MaxZ - pad.MaxZ
+		)
+		if margin < inset - eps then
+			add(index, EDGE_ISLAND, margin, inset, inset - margin, ISLAND_OWNER)
+		end
+		for other = index + 1, #pads do
+			local g = gap(pad, pads[other])
+			if g < eps then
+				add(index, EDGE_PAD, g, 0, -g, `{EDGE_PAD}#{other}`)
+			end
+		end
+		for _, o in obstacles do
+			local g = gap(pad, o.Rect)
+			if g < C.PadClearance - eps then
+				add(index, EDGE_PROP, g, C.PadClearance, C.PadClearance - g, o.Name)
+			end
+		end
+		for _, zone in Config.Zones do
+			for _, area in zone.Areas do
+				local g = gap(pad, { MinX = area.MinX, MaxX = area.MaxX, MinZ = area.MinZ, MaxZ = area.MaxZ })
+				if g < 0 then
+					add(index, EDGE_AREA, g, 0, -g, `{zone.Id}/{area.Id}`)
+				end
+			end
+		end
+	end
+	return out
+end
+
 function MapAudit.run(): { Finding }
 	local all: { Finding } = {}
 	for _, part in
-		{ MapAudit.edges(), MapAudit.overlaps(), MapAudit.coverage(), MapAudit.tilt(), MapAudit.creases(), MapAudit.sweep() }
+		{
+			MapAudit.edges(),
+			MapAudit.overlaps(),
+			MapAudit.coverage(),
+			MapAudit.tilt(),
+			MapAudit.creases(),
+			MapAudit.sweep(),
+			MapAudit.pads(),
+		}
 	do
 		table.move(part, 1, #part, #all + 1, all)
 	end

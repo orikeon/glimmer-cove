@@ -18,7 +18,7 @@ end
 export type Plot = {
 	Index: number,
 	Model: Model,
-	Center: Vector3, -- pad centre on the ground level
+	Center: Vector3, -- plot origin on the ground level (not the pad centre since T119: see Config.Cove.PadMin / PadMax)
 	PoolCenter: Vector3, -- pool top centre
 	Pool: BasePart,
 	Clam: BasePart,
@@ -140,10 +140,11 @@ function CoveBuilder.build(index: number): Plot
 	model:SetAttribute("Residents", "")
 	model:SetAttribute("Pending", 0)
 
-	-- Pad: top face at g.
+	-- Pad: top face at g, local extents PadMin..PadMax (not centred on the origin, T119).
+	local padMid = (C.PadMin + C.PadMax) / 2
 	Geometry.block(
-		Vector3.new(C.PadSize, C.PadThickness, C.PadSize),
-		CFrame.new(ground - Vector3.new(0, C.PadThickness / 2, 0)),
+		Vector3.new(C.PadSizeX, C.PadThickness, C.PadSizeZ),
+		CFrame.new(at(padMid) - Vector3.new(0, C.PadThickness / 2, 0)),
 		SAND,
 		model,
 		true
