@@ -116,8 +116,20 @@ local function buildLighthouse(parent: Folder)
 
 	-- Rock base
 	local baseTop = L.Position.Y + L.BaseHeight
-	Geometry.cylinder(L.Position + Vector3.new(0, L.BaseHeight / 2, 0), L.BaseHeight, L.BaseDiameter, CLIFF, model, true).Name =
-		"Base"
+	local base =
+		Geometry.cylinder(L.Position + Vector3.new(0, L.BaseHeight / 2, 0), L.BaseHeight, L.BaseDiameter, CLIFF, model, true)
+	base.Name = "Base"
+
+	-- Pearl donation prompt (T117); LighthouseService finds it through the Lighthouse tag, keeps its
+	-- ActionText current (price or cap text) and handles Triggered.
+	local donate = Config.Lighthouse.Donate
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = donate.PromptName
+	prompt.ObjectText = donate.ObjectText
+	prompt.HoldDuration = donate.HoldDuration
+	prompt.MaxActivationDistance = donate.PromptDistance
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = base
 
 	-- Tower: mesh standing on the base, or striped primitive tiers.
 	local tower, builtSize = MeshFactory.build("lighthouse", L.Size, { Anchored = true, CanCollide = true })

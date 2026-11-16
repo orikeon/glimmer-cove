@@ -941,6 +941,27 @@ local Config = {
 		BaseGoal = 40, PerPlayer = 15,
 		Rewards = { { Kind = "Stars", Amount = 3 }, { Kind = "PearlsPerLevel", Amount = 20 } },
 		BannerColor = hex("#FFD86B"), BannerDuration = 6, TickInterval = 1,
+		-- Pearl donations (T117, pearl sink): each press adds PointsPerPress raw points (no LighthouseMult/WorldMods) for
+		-- PearlsPerPoint pearls each. All donations in one fill (all players together) are capped at
+		-- floor(goal * MaxShare) points; the rest must come from deliveries. A press adds at most the points left
+		-- under the cap and to the goal, and only those are charged. Donors count as contributors of the fill.
+		-- PromptName: ProximityPrompt WorldService puts on the lighthouse Base (tag Lighthouse); PromptDistance in
+		-- studs from the Base centre (World.Lighthouse.BaseDiameter 30 = radius 15, so about 7 studs past the rock
+		-- edge); HoldDuration in seconds; RateInterval: seconds between two accepted presses of one player.
+		-- TitleAt: total donated points (profile.stats.donations) that grant TitleId once.
+		-- Texts: ActionText %s = points, %s = pearls (digits grouped by Separator); DonatedText %s = DisplayName, %d = points.
+		Donate = {
+			PearlsPerPoint = 300, PointsPerPress = 10, MaxShare = 0.5,
+			PromptName = "DonatePrompt", PromptDistance = 22, HoldDuration = 0.5, RateInterval = 0.5,
+			TitleAt = 500, TitleId = "title_lightkeeper", RewardSource = "lighthouse_donate",
+			ObjectText = "Lighthouse",
+			ActionText = "Add %s points (%s pearls)",
+			CapText = "Deliveries must fill the rest",
+			NoPearlsText = "Not enough pearls",
+			DonatedText = "%s added %d points to the lighthouse",
+			RewardText = "Lighthouse reward: %s",
+			Separator = ",",
+		},
 	},
 	-- Client event moments (GDD 3.1, 3.8, 9; client/Controllers/EventBanner). SpringBannerDuration: seconds the Spring
 	-- Tide banner stays; PollInterval: seconds between Spring warning / Glow Hour checks; WeekdayToastDelay: seconds
@@ -1699,6 +1720,7 @@ local Config = {
 			Loadout = "Loadout",
 			TideRank = "TideRank",
 			Statue = "Statue",
+			Lighthouse = "Lighthouse",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {

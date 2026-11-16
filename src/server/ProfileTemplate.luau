@@ -42,7 +42,7 @@ function ProfileTemplate.new(): Profile
 		season = { number = -1, stars = 0, free = {}, premium = {}, hasPremium = false },
 		social = { day = 0, gifts = {}, splashes = {} }, -- userId strings -> true for today
 		boosts = { pearlUntil = 0 },
-		stats = { catches = 0, delivered = 0, lit = 0 },
+		stats = { catches = 0, delivered = 0, lit = 0, donations = 0 }, -- donations: lighthouse points bought with pearls (T117)
 		purchases = {}, -- [purchaseId] = unix time, every processed receipt (never pruned)
 		abilityCharges = {}, -- [family] = charges (float) at chargesAt; a missing family = full (T80)
 		chargesAt = 0, -- workspace:GetServerTimeNow() of the last settle; 0 = never

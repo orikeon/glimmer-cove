@@ -54,6 +54,7 @@ local Cosmetics: { Row } = {
 	title("title_star_gatherer", "Star Gatherer", "#C77DFF", "Star Harvest premium"),
 	title("title_tide_master", "Tide Master", "#3EC6D8", "Tide Rank 15"),
 	title("title_tide_legend", "Tide Legend", "#FFD86B", "Tide Rank 25"),
+	title("title_lightkeeper", "Lightkeeper", "#FFE9A8", "Donate 500 lighthouse points"),
 	title("title_curator", "Curator", "#C9CFD6", "10 Glim statues"),
 	title("title_grand_curator", "Grand Curator", "#F4F1EC", "25 Glim statues"),
 	title("title_museum", "Museum Keeper", "#FFC53D", "50 Glim statues"),
