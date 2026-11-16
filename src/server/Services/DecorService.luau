@@ -11,6 +11,8 @@
 -- not decor pieces (no MaxPieces), each one stands in at most one spot. Curator titles at Config.Statues.Titles.
 -- Decor dyes (T118): DyeDecor recolours the decor row in a spot (profile.decor.Dyes, Config.Dye, paid in pearls,
 -- resets free); the dye is cleared whenever the spot's item changes. Statues are not dyeable.
+-- Tide Market (T121): rows in Config.Market.Lookup.Decor are refused by BuyDecor and sold through BuyMarket("Decor",
+-- id) on their UTC weekday only (same piece rules, telemetry transaction Market).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,6 +22,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
@@ -51,6 +54,8 @@ local loaded: { [Player]: boolean } = {}
 local plotOf: { [Player]: PlotService.Plot } = {}
 
 local MAX_PIECES = RULES.MaxPieces
+local MARKET = Config.Market
+local MARKET_DECOR: { [string]: { number } } = MARKET.Lookup[MARKET.DecorKind] or {}
 local STATUES = Config.Statues
 local DYE = Config.Dye
 local COSMETIC_KIND = "Cosmetic"
@@ -330,18 +335,9 @@ end
 
 -- Remotes -------------------------------------------------------------------------------------------
 
-local function onBuy(player: Player, id: any)
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
-		return
-	end
-	if not RateLimit.check(player, "BuyDecor", RULES.RateInterval) then
-		return
-	end
-	local profile = DataService.get(player)
-	local row = rowById[id]
-	if not profile or not row then
-		return
-	end
+-- One more piece of `row` by the normal piece rules (price curve, level, MaxPieces); pearls are logged as
+-- `transaction`.
+local function buyPiece(player: Player, profile: Profile, row: { [string]: any }, id: string, transaction: string)
 	local owned = piecesOf(decorOf(profile), id)
 	-- T113: pearl rows cost more per extra piece (shared/DecorPrice, same function as the client Inventory).
 	local price, isPearls = DecorPrice.nextPrice(row, owned)
@@ -359,7 +355,7 @@ local function onBuy(player: Player, id: any)
 		return
 	end
 	if isPearls then
-		if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Decor) then
+		if not EconomyService.spendPearls(player, price, transaction) then
 			toast(player, RULES.NoPearlsText, "bad")
 			return
 		end
@@ -368,6 +364,46 @@ local function onBuy(player: Player, id: any)
 		return
 	end
 	addPiece(player, profile, id)
+end
+
+local function onBuy(player: Player, id: any)
+	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+		return
+	end
+	if not RateLimit.check(player, "BuyDecor", RULES.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	local row = rowById[id]
+	if not profile or not row or MARKET_DECOR[id] ~= nil then
+		return -- T121: market rows are sold only through BuyMarket
+	end
+	buyPiece(player, profile, row, id, Config.Telemetry.Transactions.Decor)
+end
+
+-- Tide Market (T121): BuyMarket("Decor", id) buys one piece of a market decor row, only on its UTC weekday, pearls
+-- only. CosmeticService handles kind "Cosmetic".
+local function onMarket(player: Player, kind: any, id: any)
+	if kind ~= MARKET.DecorKind then
+		return
+	end
+	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+		return
+	end
+	if not RateLimit.check(player, "BuyMarket", MARKET.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	local row = rowById[id]
+	local days = MARKET_DECOR[id]
+	if not profile or not row or days == nil or type(row.Pearls) ~= "number" then
+		return
+	end
+	if table.find(days, WorldClock.weekday() + 1) == nil then
+		toast(player, MARKET.NotTodayText, "bad")
+		return
+	end
+	buyPiece(player, profile, row, id, Config.Telemetry.Transactions.Market)
 end
 
 local function onSet(player: Player, slot: any, id: any)
@@ -608,6 +644,7 @@ function DecorService.start()
 	Remotes.event("SetDecor").OnServerEvent:Connect(onSet)
 	Remotes.event("CommissionStatue").OnServerEvent:Connect(onCommission)
 	Remotes.event("DyeDecor").OnServerEvent:Connect(onDye)
+	Remotes.event("BuyMarket").OnServerEvent:Connect(onMarket)
 
 	DataService.onLoaded(function(player: Player, profile: Profile)
 		if player.Parent ~= Players then

@@ -2,12 +2,15 @@
 -- Cosmetics (GDD 5.6, 12.7, 12.9): ownership, BuyCosmetic / EquipCosmetic remotes, and the Title tag and Trail that
 -- the server builds on the character. Player attributes Title, Trail and Bubble hold the equipped ids.
 -- Everything is deterministic: fixed Star Shell prices, fixed results.
+-- Tide Market (T121): BuyMarket("Cosmetic", id) buys a market row (Pearls price, once) only on its UTC weekday
+-- (Config.Market); market rows have no Star Shell Price, so BuyCosmetic never sells them.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
@@ -301,6 +304,45 @@ local function onBuy(player: Player, id: any)
 	CosmeticService.own(player, id)
 end
 
+-- BuyMarket(kind, id): DecorService handles kind "Decor"; this handler only takes cosmetics.
+local MARKET = Config.Market
+
+local function onMarket(player: Player, kind: any, id: any)
+	if kind ~= MARKET.CosmeticKind then
+		return
+	end
+	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+		return
+	end
+	if not RateLimit.check(player, "BuyMarket", MARKET.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	local row = rowById[id]
+	local byId = MARKET.Lookup[MARKET.CosmeticKind]
+	local days = if byId then byId[id] else nil
+	if not profile or not row or days == nil then
+		return
+	end
+	local price = row.Pearls
+	if type(price) ~= "number" then
+		return
+	end
+	if table.find(days, WorldClock.weekday() + 1) == nil then
+		toast(player, MARKET.NotTodayText, "bad")
+		return
+	end
+	if cosmeticsOf(profile).Owned[id] == true then
+		toast(player, MARKET.OwnedText, "bad")
+		return
+	end
+	if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Market) then
+		toast(player, MARKET.NoPearlsText, "bad")
+		return
+	end
+	CosmeticService.own(player, id)
+end
+
 local function onEquip(player: Player, slot: any, id: any)
 	if typeof(slot) ~= "string" or validSlots[slot] ~= true then
 		return
@@ -350,6 +392,7 @@ end
 function CosmeticService.start()
 	Remotes.event("BuyCosmetic").OnServerEvent:Connect(onBuy)
 	Remotes.event("EquipCosmetic").OnServerEvent:Connect(onEquip)
+	Remotes.event("BuyMarket").OnServerEvent:Connect(onMarket)
 	DataService.onLoaded(function(player: Player, profile: Profile)
 		if grantRankRewards(player, profile, false) then
 			StateService.sync(player, STATE_KEY)

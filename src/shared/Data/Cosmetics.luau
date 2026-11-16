@@ -1,6 +1,8 @@
 --!strict
 -- Cosmetic rows (GDD 5.6): titles, trails and bubble colours. Price (Star Shells) = buyable in the Style tab;
 -- rows without Price are reward-only and show Source. Pure data.
+-- Tide Market rows (T121): Pearls = pearl price, no Price (never bought with Star Shells, never sold for Robux);
+-- only buyable through BuyMarket on their weekday (Data/Market).
 
 export type Row = {
 	Id: string,
@@ -9,8 +11,11 @@ export type Row = {
 	Color: Color3,
 	Color2: Color3?,
 	Price: number?,
+	Pearls: number?,
 	Source: string,
 }
+
+local MARKET_SOURCE = "Tide Market"
 
 local function hex(s: string): Color3
 	return Color3.fromHex(s)
@@ -26,6 +31,13 @@ end
 
 local function bubble(id: string, name: string, color: string, price: number?, source: string): Row
 	return { Id = id, Slot = "Bubble", Name = name, Color = hex(color), Price = price, Source = source }
+end
+
+-- Tide Market row (T121): any slot, pearl price only.
+local function market(row: Row, pearls: number): Row
+	row.Pearls = pearls
+	row.Source = MARKET_SOURCE
+	return row
 end
 
 local Cosmetics: { Row } = {
@@ -97,6 +109,22 @@ local Cosmetics: { Row } = {
 	bubble("bubble_harvest", "Harvest", "#FFC53D", nil, "Star Harvest premium"),
 	bubble("bubble_tide", "Tide", "#2AA7D6", nil, "Tide Rank 10"),
 	bubble("bubble_premium","Premium", "#E8F6FF", nil, "Roblox Premium"),
+
+	-- Tide Market (T121): pearls only, on their weekdays (Data/Market).
+	market(trail("trail_market_lagoon", "Lagoon Glass", "#3EC6D8", "#9FF0D0", nil, ""), 15000),
+	market(trail("trail_market_tidefoam", "Tidefoam Lace", "#E8FBFF", "#2FB8A6", nil, ""), 25000),
+	market(trail("trail_market_ember", "Ember Current", "#FF6B5E", "#FFC53D", nil, ""), 40000),
+	market(trail("trail_market_aurora", "Aurora Ribbon", "#7CFFCB", "#C77DFF", nil, ""), 60000),
+	market(trail("trail_market_dusk", "Dusk Veil", "#23406B", "#BFA8FF", nil, ""), 80000),
+	market(trail("trail_market_opal", "Opal Wake", "#FFF4F8", "#8CCBFF", nil, ""), 150000),
+	market(bubble("bubble_market_seaglass", "Sea Glass", "#9FE3F5", nil, ""), 10000),
+	market(bubble("bubble_market_coral", "Coral Pop", "#FF7F6B", nil, ""), 20000),
+	market(bubble("bubble_market_violet", "Violet", "#A98BFF", nil, ""), 35000),
+	market(bubble("bubble_market_opal", "Opal", "#F7EFFF", nil, ""), 100000),
+	market(title("title_market_trader", "Tide Trader", "#2FB8A6", ""), 30000),
+	market(title("title_market_driftwood", "Driftwood Collector", "#B9814F", ""), 50000),
+	market(title("title_market_patron", "Market Patron", "#FFD86B", ""), 100000),
+	market(title("title_market_baron", "Pearl Baron", "#F4F1EC", ""), 150000),
 }
 
 return Cosmetics

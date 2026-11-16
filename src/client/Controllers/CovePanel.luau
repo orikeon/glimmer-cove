@@ -7,6 +7,8 @@
 -- DyeDecor.
 -- Upgrade cove tab (T120): one row per cove upgrade track; Buy fires BuyCoveUpgrade, the Look Inventory fires
 -- ShowCoveUpgrade (purely visual plot upgrades, server-checked).
+-- Tide Market tab (T121): today's market items (UTC weekday, Config.Market) as cards with a Buy button (BuyMarket),
+-- then the full weekly schedule. No countdowns, timers, urgency text or badges.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -16,6 +18,7 @@ local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local DecorPrice = require(Shared:WaitForChild("DecorPrice"))
 local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
@@ -693,6 +696,9 @@ for _, row in Config.Decor do
 	decorById[row.Id :: string] = row
 end
 
+local MARKET = Config.Market
+local MARKET_DECOR: { [string]: { number } } = MARKET.Lookup[MARKET.DecorKind] or {}
+
 local function decorState(): ({ [any]: any }, { [any]: any })
 	local d = stateTable("decor")
 	local owned = if type(d.Owned) == "table" then d.Owned else {}
@@ -768,8 +774,12 @@ local function fireDecor(remote: string, ...: any)
 end
 
 -- Price of the next piece of a buyable row: (price, isPearls); nil for reward-only rows. Same shared function
--- as the server's BuyDecor (pearl rows rise per owned piece, T113).
+-- as the server's BuyDecor (pearl rows rise per owned piece, T113). Tide Market rows (T121) are bought only in the
+-- Market tab, so the Inventory shows them like reward rows ("From: Tide Market").
 local function decorPrice(owned: { [any]: any }, row: { [string]: any }): (number?, boolean)
+	if MARKET_DECOR[row.Id] ~= nil then
+		return nil, false
+	end
 	return DecorPrice.nextPrice(row, piecesOf(owned, row.Id))
 end
 
@@ -1941,6 +1951,316 @@ local function buildCoveTab(body: Frame)
 	end
 end
 
+-- Tide Market tab (T121) ------------------------------------------------------------------------
+-- A hint over one scrolling list: "Today: <day>", one card per item of today ([icon][name / kind | days | owned]
+-- [Buy]), then "Weekly schedule" with one row per weekday (day name over its item names, today stroked). The server
+-- checks the weekday, price and ownership; the client only mirrors state. The list is rebuilt when the UTC weekday
+-- changes (polled every Ui.DayPoll seconds, nothing about it is shown); cards update in place otherwise.
+
+local MK_UI = MARKET.Ui
+local MARKET_TAB = MK_UI.TabName
+
+type MarketRef = { Kind: string, Id: string }
+type MarketCard = {
+	ref: MarketRef,
+	row: { [string]: any },
+	frame: Frame,
+	line: TextLabel,
+	buy: TextButton,
+	lastOwned: number?,
+}
+
+local cosmeticById: { [string]: { [string]: any } } = {}
+for _, row in Config.Cosmetics do
+	cosmeticById[row.Id :: string] = row
+end
+
+local marketList: ScrollingFrame? = nil
+local marketCards: { MarketCard } = {}
+local marketDay = 0
+local marketQueued = false
+local marketConfirmUntil = 0
+
+local function marketToday(): number
+	return WorldClock.weekday() + 1
+end
+
+local function marketRowOf(ref: MarketRef): { [string]: any }?
+	if ref.Kind == MARKET.DecorKind then
+		return decorById[ref.Id]
+	elseif ref.Kind == MARKET.CosmeticKind then
+		return cosmeticById[ref.Id]
+	end
+	return nil
+end
+
+-- Owned count of a market item: cosmetics 0/1, decor pieces.
+local function marketOwned(ref: MarketRef): number
+	if ref.Kind == MARKET.DecorKind then
+		local owned = decorState()
+		return piecesOf(owned, ref.Id)
+	end
+	local owned = stateTable("cosmetics").Owned
+	return if type(owned) == "table" and owned[ref.Id] == true then 1 else 0
+end
+
+-- Button state of a card: (text, enabled, price or nil).
+local function marketButton(ref: MarketRef, row: { [string]: any }): (string, boolean, number?)
+	local owned = marketOwned(ref)
+	if ref.Kind == MARKET.DecorKind then
+		local maxPieces = DecorPrice.maxPiecesOf(row)
+		if owned >= maxPieces then
+			return string.format(MK_UI.MaxText, maxPieces), false, nil
+		end
+		local needLevel = DecorPrice.levelOf(row)
+		if playerLevel() < needLevel then
+			return string.format(MK_UI.LevelText, needLevel), false, nil
+		end
+		local price = DecorPrice.nextPrice(row, owned)
+		if price == nil then
+			return EMPTY, false, nil
+		end
+		return Format.number(price), true, price
+	end
+	if owned >= 1 then
+		return MK_UI.OwnedText, false, nil
+	end
+	local price = row.Pearls
+	if type(price) ~= "number" then
+		return EMPTY, false, nil
+	end
+	return Format.number(price), true, price
+end
+
+-- Kind | the item's other weekdays (or "Every <today>") | owned pieces for decor.
+local function marketLine(ref: MarketRef, row: { [string]: any }, day: number): string
+	local kindKey = if ref.Kind == MARKET.DecorKind then MARKET.DecorKind else tostring(row.Slot)
+	local parts: { string } = { MK_UI.KindText[kindKey] or kindKey }
+	local byId = MARKET.Lookup[ref.Kind]
+	local days: { number } = if byId and byId[ref.Id] then byId[ref.Id] else {}
+	local others: { string } = {}
+	for _, index in days do
+		if index ~= day then
+			table.insert(others, MARKET.DayNames[index])
+		end
+	end
+	if #others > 0 then
+		table.insert(parts, string.format(MK_UI.AlsoOnText, table.concat(others, MK_UI.DaySeparator)))
+	else
+		table.insert(parts, string.format(MK_UI.EveryText, MARKET.DayNames[day]))
+	end
+	if ref.Kind == MARKET.DecorKind then
+		table.insert(parts, string.format(MK_UI.DecorOwnedText, marketOwned(ref), DecorPrice.maxPiecesOf(row)))
+	end
+	return table.concat(parts, MK_UI.LineSeparator)
+end
+
+local function buyMarket(card: MarketCard)
+	local _, enabled, price = marketButton(card.ref, card.row)
+	if not enabled or price == nil or pearls() < price then
+		Sound.play("ui_error")
+		return
+	end
+	marketConfirmUntil = os.clock() + MK_UI.ConfirmWindow
+	Remotes.event("BuyMarket"):FireServer(card.ref.Kind, card.ref.Id)
+end
+
+local function refreshMarket()
+	local have = pearls()
+	local pressed = os.clock() <= marketConfirmUntil
+	local confirm = false
+	for _, card in marketCards do
+		local text, enabled, price = marketButton(card.ref, card.row)
+		setBuyLook(card.buy, text, enabled, price ~= nil and have >= price)
+		card.line.Text = marketLine(card.ref, card.row, marketDay)
+		local owned = marketOwned(card.ref)
+		local last = card.lastOwned
+		if pressed and last ~= nil and owned > last then
+			confirm = true
+			Ui.pop(card.frame)
+		end
+		card.lastOwned = owned
+	end
+	if confirm then
+		marketConfirmUntil = 0
+		Sound.play("ui_confirm")
+	end
+end
+
+local function queueMarketRefresh()
+	if marketQueued then
+		return
+	end
+	marketQueued = true
+	task.defer(function()
+		marketQueued = false
+		refreshMarket()
+	end)
+end
+
+local function marketHeader(list: ScrollingFrame, order: number, text: string)
+	Ui.label({
+		Name = `Header{order}`,
+		Text = text,
+		TextColor3 = Ui.colors.Accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, MK_UI.HeaderHeight),
+		LayoutOrder = order,
+		Parent = list,
+	})
+end
+
+local function buildMarketCard(list: ScrollingFrame, order: number, ref: MarketRef, row: { [string]: any }): MarketCard
+	local height = Panel.rowHeight()
+	local frame = Panel.row(list, height)
+	frame.Name = ref.Id
+	frame.LayoutOrder = order
+
+	local buyWidth = math.max(P.BuyButtonWidth, P.ButtonMin.X)
+	local buttonHeight = height - P.RowInset * 2
+	local rightArea = P.RowInset + buyWidth + P.RowInset
+
+	local iconSide = math.max(0, buttonHeight)
+	local icon = Instance.new("Frame")
+	icon.Name = "Icon"
+	icon.BackgroundTransparency = 1
+	icon.BorderSizePixel = 0
+	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
+	icon.Size = UDim2.fromOffset(iconSide, iconSide)
+	icon.Parent = frame
+	if ref.Kind == MARKET.DecorKind then
+		drawDecor(row)(icon)
+	else
+		ItemIcon.swatch(icon, row.Color, row.Color2, row.Slot)
+	end
+	local infoLeft = P.RowInset + iconSide + P.RowTextPad
+
+	local info = Instance.new("Frame")
+	info.Name = "Info"
+	info.BackgroundTransparency = 1
+	info.BorderSizePixel = 0
+	info.Position = UDim2.fromOffset(infoLeft, 0)
+	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
+	info.ClipsDescendants = true
+	info.Parent = frame
+
+	Ui.label({
+		Name = "Name",
+		Text = row.Name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
+		Parent = info,
+	})
+	local line = Ui.label({
+		Name = "Line",
+		Text = "",
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
+		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
+		Parent = info,
+	})
+
+	local buy = Panel.button(frame, "", Vector2.new(buyWidth, buttonHeight))
+	buy.Name = "Buy"
+	buy.AnchorPoint = Vector2.new(1, 0.5)
+	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+
+	local card: MarketCard = { ref = ref, row = row, frame = frame, line = line, buy = buy, lastOwned = nil }
+	buy.Activated:Connect(function()
+		buyMarket(card)
+	end)
+	return card
+end
+
+local function buildMarketDay(list: ScrollingFrame, order: number, day: number, today: boolean)
+	local frame = Panel.row(list, Panel.rowHeight())
+	frame.Name = `Day{day}`
+	frame.LayoutOrder = order
+	if today then
+		Ui.stroke(frame, Ui.colors.Accent)
+	end
+	local names: { string } = {}
+	for _, ref in MARKET.Days[day] do
+		local row = marketRowOf(ref)
+		if row then
+			table.insert(names, row.Name)
+		end
+	end
+	Ui.label({
+		Name = "Day",
+		Text = MARKET.DayNames[day],
+		TextColor3 = if today then Ui.colors.Accent else Ui.colors.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(P.RowTextPad, 0),
+		Size = UDim2.new(1, -P.RowTextPad * 2, P.UpgradeNameFrac, 0),
+		Parent = frame,
+	})
+	Ui.label({
+		Name = "Items",
+		Text = table.concat(names, MK_UI.ItemSeparator),
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.new(0, P.RowTextPad, P.UpgradeNameFrac, 0),
+		Size = UDim2.new(1, -P.RowTextPad * 2, 1 - P.UpgradeNameFrac, 0),
+		Parent = frame,
+	})
+end
+
+-- Rebuilds today's cards and the weekly schedule for the current UTC weekday.
+local function rebuildMarket()
+	local list = marketList
+	if not list then
+		return
+	end
+	for _, child in list:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	table.clear(marketCards)
+	local day = marketToday()
+	marketDay = day
+	local order = 1
+	marketHeader(list, order, string.format(MK_UI.TodayText, MARKET.DayNames[day]))
+	for _, ref in MARKET.Days[day] or {} do
+		local row = marketRowOf(ref)
+		if row then
+			order += 1
+			table.insert(marketCards, buildMarketCard(list, order, ref, row))
+		end
+	end
+	order += 1
+	marketHeader(list, order, MK_UI.WeekText)
+	for index = 1, #MARKET.Days do
+		order += 1
+		buildMarketDay(list, order, index, index == day)
+	end
+	refreshMarket()
+end
+
+local function buildMarketTab(body: Frame)
+	local hint = Ui.label({
+		Name = "Hint",
+		Text = MK_UI.HintText,
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, MK_UI.HintHeight),
+		Parent = body,
+	})
+	Ui.hintText(hint)
+
+	local content = Instance.new("Frame")
+	content.Name = "Content"
+	content.BackgroundTransparency = 1
+	content.BorderSizePixel = 0
+	content.Position = UDim2.fromOffset(0, MK_UI.HintHeight + P.Pad)
+	content.Size = UDim2.new(1, 0, 1, -(MK_UI.HintHeight + P.Pad))
+	content.Parent = body
+	marketList = Panel.list(content)
+	rebuildMarket()
+end
+
 function CovePanel.init()
 	local panel = Panel.create({ Name = "Cove", Title = "Your Cove", Tabs = { UPGRADES_TAB } })
 	CovePanel.panel = panel
@@ -1963,6 +2283,7 @@ function CovePanel.init()
 	buildPoolTab(panel.addTab(POOL_TAB))
 	buildDecorTab(panel.addTab(DECOR_TAB))
 	buildCoveTab(panel.addTab(COVE_TAB))
+	buildMarketTab(panel.addTab(MARKET_TAB))
 	panel.setTab(POOL_TAB)
 	-- Every open starts on the Pool tab's slot grid (and the Decor tab's slot grid); the inventories also close
 	-- themselves on panel close / tab change.
@@ -2011,6 +2332,21 @@ function CovePanel.start()
 
 	State.onChanged("cove", queueCoveRefresh) -- T120
 	State.onChanged("pearls", queueCoveRefresh)
+
+	-- T121: Tide Market cards; a new UTC weekday rebuilds the tab silently.
+	State.onChanged("cosmetics", queueMarketRefresh)
+	State.onChanged("decor", queueMarketRefresh)
+	State.onChanged("pearls", queueMarketRefresh)
+	State.onChanged("level", queueMarketRefresh)
+	refreshMarket()
+	task.spawn(function()
+		while true do
+			task.wait(MK_UI.DayPoll)
+			if marketToday() ~= marketDay then
+				rebuildMarket()
+			end
+		end
+	end)
 end
 
 return CovePanel

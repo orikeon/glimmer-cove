@@ -19,6 +19,35 @@ local Decor = require(Data:WaitForChild("Decor"))
 local Store = require(Data:WaitForChild("Store"))
 local Icons = require(Data:WaitForChild("Icons"))
 local CoveUpgradeTracks = require(Data:WaitForChild("CoveUpgrades"))
+local MarketDays = require(Data:WaitForChild("Market"))
+
+-- Tide Market (T121): Kind -> Id -> sorted weekday indexes (1 = Monday) the item is on sale.
+local function marketLookup(): { [string]: { [string]: { number } } }
+	local lookup: { [string]: { [string]: { number } } } = {}
+	for day, refs in MarketDays do
+		for _, ref in refs do
+			local byId = lookup[ref.Kind]
+			if byId == nil then
+				byId = {}
+				lookup[ref.Kind] = byId
+			end
+			local days = byId[ref.Id]
+			if days == nil then
+				days = {}
+				byId[ref.Id] = days
+			end
+			if not table.find(days, day) then
+				table.insert(days, day)
+			end
+		end
+	end
+	for _, byId in lookup do
+		for _, days in byId do
+			table.sort(days)
+		end
+	end
+	return lookup
+end
 
 -- Decor anchor i unlocks at player level DECOR_LEVELS[i] (8 anchors per plot); also caps owned pieces per decor.
 local DECOR_LEVELS: { number } = { 5, 5, 5, 5, 6, 8, 10, 12 }
@@ -1710,7 +1739,8 @@ local Config = {
 	LevelRewards = {
 		[10] = { { Kind = "Cosmetic", Id = "title_tidewalker" } },
 	} :: { [number]: { { [string]: any } } },
-	-- Cosmetic rows (GDD 5.6): { Id, Slot, Name, Color, Color2?, Price?, Source }. Rows without Price are reward-only.
+	-- Cosmetic rows (GDD 5.6): { Id, Slot, Name, Color, Color2?, Price?, Pearls?, Source }. Rows without Price are not
+	-- sold for Star Shells; rows with Pearls are Tide Market rows (Market, T121).
 	Cosmetics = (Cosmetics :: any) :: { { [string]: any } },
 	-- Look of equipped cosmetics on the character (GDD 5.6).
 	CosmeticLook = { TitleOffset = 2.4, TitleMaxDistance = 80, TrailLifetime = 0.6, TrailHalfHeight = 0.9,
@@ -1720,6 +1750,7 @@ local Config = {
 	CosmeticRules = { RateInterval = 0.25, Slots = { "Title", "Trail", "Bubble" } :: { string },
 		NoShellsText = "Not enough Star Shells" },
 	-- Cove decor rows (GDD 5.7): { Id, Name, Archetype, Color, Color2, Pearls?, Shells?, Source?, Tier?, Level? }.
+	-- Rows in Market.Lookup.Decor are sold only through BuyMarket (T121).
 	Decor = (Decor :: any) :: { { [string]: any } },
 	-- Decor anchor i unlocks at player level Levels[i] (8 anchors per plot).
 	DecorSlots = { Levels = DECOR_LEVELS },
@@ -1938,6 +1969,50 @@ local Config = {
 			OriginalGlyph = "↺",
 		},
 	},
+	-- Tide Market (T121): a pearl sink of cosmetics and Fine decor recolours, cosmetic only (no income, no odds, never
+	-- Star Shells or Robux). Days[i] = item refs { Kind, Id } on sale on UTC weekday i - 1 (WorldClock.weekday, Monday
+	-- = index 1, same clock as the weekday themes). Lookup[Kind][Id] = sorted weekday indexes of that item (derived;
+	-- also marks a row as a market row: BuyCosmetic / BuyDecor refuse it). BuyMarket(kind, id) buys one of today's
+	-- items: cosmetics once (row Pearls), decor one piece by the normal piece rules (DecorPrice copy curve, Level,
+	-- MaxPieces). No countdowns, timers, urgency words, badges or pop-ups anywhere (GDD 13, 15.6).
+	Market = {
+		Days = MarketDays,
+		Lookup = marketLookup(),
+		CosmeticKind = "Cosmetic",
+		DecorKind = "Decor",
+		RateInterval = 0.5,
+		DayNames = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" } :: { string },
+		-- Server toasts (failures only; a buy is confirmed in the panel).
+		NotTodayText = "That item is not in today's Tide Market",
+		NoPearlsText = "Not enough pearls",
+		OwnedText = "You already own this",
+		-- Cove panel "Market" tab: a hint, a "today" header over one card per item of today ([icon][name / kind +
+		-- days][Buy]), then a "this week" header over one row per weekday (day name over its item names; today has
+		-- an Accent stroke). DayPoll: seconds between client checks of the UTC weekday (rebuilds the cards on a new
+		-- day; nothing is shown about it). Texts: TodayText %s = day name; AlsoOnText %s = other day names joined by
+		-- DaySeparator; EveryText %s = today's name (item sold on one day only); prices %s = formatted pearls;
+		-- DecorOwnedText %d = owned pieces, %d = max pieces; LevelText %d = level; MaxText %d = max pieces.
+		Ui = {
+			TabName = "Market",
+			HintHeight = 34,
+			HeaderHeight = 30,
+			HintText = "Pearl-only cosmetics and decor. Each weekday has its own stalls; every item returns next week.",
+			TodayText = "Today: %s",
+			WeekText = "Weekly schedule",
+			AlsoOnText = "Also on %s",
+			EveryText = "Every %s",
+			DaySeparator = ", ",
+			ItemSeparator = ", ",
+			KindText = { Title = "Title", Trail = "Trail", Bubble = "Bubble", Decor = "Decor" } :: { [string]: string },
+			LineSeparator = "  |  ",
+			OwnedText = "Owned",
+			DecorOwnedText = "Owned %d/%d",
+			LevelText = "Lv %d",
+			MaxText = "Max %d",
+			DayPoll = 30,
+			ConfirmWindow = 3,
+		},
+	},
 	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
 	Store = Store,
 	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
@@ -2028,6 +2103,7 @@ local Config = {
 			Lighthouse = "Lighthouse",
 			Dye = "Dye",
 			CoveUpgrade = "CoveUpgrade",
+			Market = "Market",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {

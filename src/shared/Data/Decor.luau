@@ -61,6 +61,14 @@ local function wonder(id: string, name: string, archetype: string, color: string
 	return row
 end
 
+-- Tide Market row (T121): a Fine row whose Source names the market.
+local MARKET_SOURCE = "Tide Market"
+local function market(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
+	local row = fine(id, name, archetype, color, color2, price)
+	row.Source = MARKET_SOURCE
+	return row
+end
+
 local function shells(id: string, name: string, archetype: string, color: string, color2: string, price: number): Row
 	return { Id = id, Name = name, Archetype = archetype, Color = hex(color), Color2 = hex(color2), Shells = price }
 end
@@ -94,6 +102,14 @@ local Decor: { Row } = {
 	wonder("wonder_lighthouse", "Mini Lighthouse", "Lighthouse", "#FFF6E5", "#FF6B5E", 150000),
 	wonder("wonder_carousel", "Tide Carousel", "Carousel", "#FFF4F8", "#FFD86B", 250000),
 	wonder("wonder_gazebo", "Pearl Gazebo", "Gazebo", "#FFF4F8", "#BFD9FF", 400000),
+	-- Tide Market (T121): Fine recolours, bought only through BuyMarket on their weekdays (Data/Market); normal
+	-- piece rules and the copy curve apply.
+	market("market_lantern", "Tide Lantern", "Lantern", "#2E6FD8", "#9FF0D0", 10000),
+	market("market_flag", "Market Flag", "Flag", "#FFF6E5", "#2E6FD8", 15000),
+	market("market_bench", "Sea Glass Bench", "Bench", "#9FE3F5", "#2FB8A6", 20000),
+	market("market_palm", "Twilight Palm", "Palm", "#5E4A32", "#BFA8FF", 30000),
+	market("market_arch", "Opal Arch", "Arch", "#FFF4F8", "#8CCBFF", 60000),
+	market("market_fountain", "Tide Fountain", "Fountain", "#2E6FD8", "#9FF0D0", 100000),
 
 	shells("arch_coral", "Coral Arch", "Arch", "#FF8FA3", "#FFB067", 60),
 	shells("fountain_pearl", "Pearl Fountain", "Fountain", "#FFF4F8", "#8CCBFF", 80),
