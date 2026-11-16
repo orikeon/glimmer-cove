@@ -9,6 +9,8 @@
 -- Glim statues (T116): CommissionStatue buys profile.statues[key] = true (caught keys only, once each, price from
 -- shared/StatueInfo). A slot holding Config.Statues.SlotPrefix .. key shows that statue's pedestal; statues are
 -- not decor pieces (no MaxPieces), each one stands in at most one spot. Curator titles at Config.Statues.Titles.
+-- Decor dyes (T118): DyeDecor recolours the decor row in a spot (profile.decor.Dyes, Config.Dye, paid in pearls,
+-- resets free); the dye is cleared whenever the spot's item changes. Statues are not dyeable.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -50,6 +52,7 @@ local plotOf: { [Player]: PlotService.Plot } = {}
 
 local MAX_PIECES = RULES.MaxPieces
 local STATUES = Config.Statues
+local DYE = Config.Dye
 local COSMETIC_KIND = "Cosmetic"
 
 local cosmeticById: { [string]: { [string]: any } } = {}
@@ -110,7 +113,37 @@ local function decorOf(profile: Profile): { [string]: any }
 	for id, value in changes do
 		owned[id] = if value == false then nil else value
 	end
+	-- T118: Dyes = { [tostring(spot)] = { c1?, c2? } }. Rebuilt clean: only spots holding a decor row keep a dye,
+	-- and only valid palette indexes.
+	local dyes: { [string]: DecorPrice.Dye } = {}
+	if type(d.Dyes) == "table" then
+		for key, value in d.Dyes do
+			local spot = if type(key) == "string" then tonumber(key) else nil
+			if spot == nil or spot % 1 ~= 0 or spot < 1 or spot > SLOT_COUNT or type(value) ~= "table" then
+				continue
+			end
+			if rowById[d.Slots[spot]] == nil then
+				continue
+			end
+			local c1 = if DecorPrice.validDye(value.c1) then value.c1 else nil
+			local c2 = if DecorPrice.validDye(value.c2) then value.c2 else nil
+			if c1 ~= nil or c2 ~= nil then
+				dyes[key] = { c1 = c1, c2 = c2 }
+			end
+		end
+	end
+	d.Dyes = dyes
 	return d
+end
+
+-- Dye of spot `slot` (T118), or nil.
+local function dyeOf(decor: { [string]: any }, slot: number): DecorPrice.Dye?
+	return decor.Dyes[tostring(slot)]
+end
+
+-- The spot's item changed (T118): its dye goes with it.
+local function clearDye(decor: { [string]: any }, slot: number)
+	decor.Dyes[tostring(slot)] = nil
 end
 
 local function piecesOf(decor: { [string]: any }, id: string): number
@@ -257,7 +290,8 @@ local function rebuildSlot(
 	if DecorPrice.isWonder(row) and not DecorPrice.isWonderSpot(i) then
 		return -- T114: never build a Wonder where it does not fit (SetDecor refuses this already)
 	end
-	local model = DecorBuilder.build(row, anchor, folder)
+	local main, accent = DecorPrice.dyedColors(row, dyeOf(decor, i))
+	local model = DecorBuilder.build(row, anchor, folder, { Main = main, Accent = accent })
 	model.Name = name
 end
 
@@ -366,10 +400,12 @@ local function onSet(player: Player, slot: any, id: any)
 			return
 		end
 		decor.Slots[slot] = id
+		clearDye(decor, slot)
 		DecorService.rebuild(player, slot)
 		for i = 1, SLOT_COUNT do
 			if i ~= slot and decor.Slots[i] == id then
 				decor.Slots[i] = ""
+				clearDye(decor, i)
 				DecorService.rebuild(player, i)
 			end
 		end
@@ -394,8 +430,99 @@ local function onSet(player: Player, slot: any, id: any)
 		end
 	end
 	decor.Slots[slot] = id
+	clearDye(decor, slot)
 	DecorService.rebuild(player, slot)
 	StateService.sync(player, STATE_KEY)
+end
+
+-- Dyes (T118) -----------------------------------------------------------------------------------------
+
+-- DyeDecor(slot, which, index): which = DYE.Main / DYE.Accent with a palette index (paid) or DYE.ResetIndex (free
+-- reset of that channel), or DYE.ResetAll with DYE.ResetIndex (free reset of both). Only an unlocked spot holding
+-- a placed decor row (statues are not dyeable); rare colours need their Tide Rank; a pearl / Star Shell row never
+-- gets a reward-only row's exact colour pair (shared/DecorPrice.dyeForbidden).
+local function onDye(player: Player, slot: any, which: any, index: any)
+	if typeof(slot) ~= "number" or slot ~= slot or slot % 1 ~= 0 then
+		return
+	end
+	if typeof(which) ~= "string" or (which ~= DYE.Main and which ~= DYE.Accent and which ~= DYE.ResetAll) then
+		return
+	end
+	if typeof(index) ~= "number" or (index ~= DYE.ResetIndex and not DecorPrice.validDye(index)) then
+		return
+	end
+	if which == DYE.ResetAll and index ~= DYE.ResetIndex then
+		return
+	end
+	if not RateLimit.check(player, "DyeDecor", DYE.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile then
+		return
+	end
+	local available = math.min(StatService.get(player).DecorSlots, SLOT_COUNT)
+	if slot < 1 or slot > available then
+		return
+	end
+	local decor = decorOf(profile)
+	local id = decor.Slots[slot]
+	local row = rowById[id]
+	if row == nil or piecesOf(decor, id) < 1 then
+		return
+	end
+	local current = dyeOf(decor, slot)
+	if which == DYE.ResetAll then
+		if current == nil then
+			return
+		end
+		clearDye(decor, slot)
+		DecorService.rebuild(player, slot)
+		StateService.sync(player, STATE_KEY)
+		return
+	end
+	local nextDye: DecorPrice.Dye = if current then table.clone(current) else {}
+	local value: number? = if index == DYE.ResetIndex then nil else index
+	if which == DYE.Main then
+		if nextDye.c1 == value then
+			return
+		end
+		nextDye.c1 = value
+	else
+		if nextDye.c2 == value then
+			return
+		end
+		nextDye.c2 = value
+	end
+	if value ~= nil then
+		local rank = DecorPrice.dyeRank(value)
+		local have = profile.tideRank
+		if rank > 0 and (if type(have) == "number" then have else 0) < rank then
+			toast(player, string.format(DYE.LockedText, rank), "bad")
+			return
+		end
+	end
+	-- NOTE: a free single-channel reset is checked too, so resetting one channel cannot land on a reward pair.
+	if DecorPrice.dyeForbidden(row, nextDye) then
+		toast(player, DYE.ForbiddenText, "bad")
+		return
+	end
+	if value ~= nil then
+		local price = DecorPrice.dyePrice(row, value)
+		if price == nil then
+			return
+		end
+		if not EconomyService.spendPearls(player, price, Config.Telemetry.Transactions.Dye) then
+			toast(player, DYE.NoPearlsText, "bad")
+			return
+		end
+	end
+	decor.Dyes[tostring(slot)] = if nextDye.c1 == nil and nextDye.c2 == nil then nil else nextDye
+	DecorService.rebuild(player, slot)
+	StateService.sync(player, STATE_KEY)
+	if value ~= nil then
+		toast(player, DYE.DyedText, "good")
+	end
 end
 
 -- Glim statues (T116) --------------------------------------------------------------------------------
@@ -451,7 +578,16 @@ end
 
 local function provide(_player: Player, profile: Profile): any
 	local d = decorOf(profile)
-	return { Owned = table.clone(d.Owned), Slots = table.clone(d.Slots), Statues = table.clone(statuesOf(profile)) }
+	local dyes: { [string]: DecorPrice.Dye } = {}
+	for key, dye in d.Dyes do
+		dyes[key] = table.clone(dye)
+	end
+	return {
+		Owned = table.clone(d.Owned),
+		Slots = table.clone(d.Slots),
+		Statues = table.clone(statuesOf(profile)),
+		Dyes = dyes,
+	}
 end
 
 function DecorService.init()
@@ -471,6 +607,7 @@ function DecorService.start()
 	Remotes.event("BuyDecor").OnServerEvent:Connect(onBuy)
 	Remotes.event("SetDecor").OnServerEvent:Connect(onSet)
 	Remotes.event("CommissionStatue").OnServerEvent:Connect(onCommission)
+	Remotes.event("DyeDecor").OnServerEvent:Connect(onDye)
 
 	DataService.onLoaded(function(player: Player, profile: Profile)
 		if player.Parent ~= Players then

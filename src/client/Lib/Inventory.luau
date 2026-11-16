@@ -8,6 +8,7 @@
 -- The overlay closes itself (once, every connection released) on Back, when the panel closes (panel.close or
 -- another panel opening) and on a tab change. One Inventory per panel: opening a new one closes the old.
 -- Below Config.Panel.InvStackBelow units of width the side panel moves under the grid.
+-- An item's optional Extra(holder) draws custom side content under its lines (T118 dye swatches).
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -41,6 +42,10 @@ export type Item = {
 	Dim: boolean?,
 	Lines: { Line },
 	Actions: { Action },
+	-- Optional custom side content (T118) drawn into a frame under the lines (auto height, full width). Redrawn
+	-- (frame cleared first) only when the selected Id or ExtraKey changes.
+	Extra: ((holder: Frame) -> ())?,
+	ExtraKey: string?,
 }
 export type Opts = { Title: string, SortText: string?, EmptyText: string, SelectedId: string? }
 export type Handle = {
@@ -211,6 +216,11 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 	local linesPad = Instance.new("UIPadding")
 	linesPad.PaddingRight = UDim.new(0, P.ScrollBarThickness)
 	linesPad.Parent = linesList
+	local extraFrame = plainFrame("Extra", linesList)
+	extraFrame.Size = UDim2.fromScale(1, 0)
+	extraFrame.AutomaticSize = Enum.AutomaticSize.Y
+	extraFrame.Visible = false
+	local extraDrawn: string? = nil
 	local actionsFrame = plainFrame("Actions", side)
 	local actionsLayout = Instance.new("UIListLayout")
 	actionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -384,6 +394,18 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 		for i = #lineLabels, #lines + 1, -1 do
 			lineLabels[i]:Destroy()
 			lineLabels[i] = nil
+		end
+
+		local extra = if item then item.Extra else nil
+		local extraId = if item and extra then item.Id .. ICON_KEY_SEP .. (item.ExtraKey or "") else nil
+		extraFrame.LayoutOrder = #lines + 1
+		extraFrame.Visible = extra ~= nil
+		if extraId ~= extraDrawn then
+			extraDrawn = extraId
+			extraFrame:ClearAllChildren()
+			if extra then
+				extra(extraFrame)
+			end
 		end
 
 		local actions: { Action } = if item then item.Actions else {}

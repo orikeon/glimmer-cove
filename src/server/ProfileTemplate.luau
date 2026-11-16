@@ -35,7 +35,8 @@ function ProfileTemplate.new(): Profile
 		sets = {}, -- [setId] = true when claimed
 		cosmetics = { Owned = {}, Equipped = { Title = "", Trail = "", Bubble = "" } },
 		-- Owned: [decorId] = pieces owned (T108; DecorService.decorOf migrates the old [decorId] = true shape).
-		decor = { Owned = {}, Slots = { "", "", "", "", "", "", "", "" } },
+		-- Dyes (T118): [tostring(spot)] = { c1 = paletteIndex?, c2 = paletteIndex? } (Config.Dye), cleared on item change.
+		decor = { Owned = {}, Slots = { "", "", "", "", "", "", "", "" }, Dyes = {} },
 		statues = {}, -- T116: ["species:variant"] = true per commissioned Glim statue (placed via decor Slots)
 		quests = { day = 0, daily = {}, trio = false, week = 0, weekly = { id = "", p = 0, c = false } }, -- daily: { id, p, c }
 		streak = { count = 0, lastDay = 0, weeks = 0 },

@@ -9,6 +9,7 @@
 -- otherwise). Motion is client-only: the carousel top is a Model tagged Motion.SpinTag and the lighthouse lamp a
 -- part tagged Motion.BlinkTag (client/Controllers/CoveVisuals); nothing here animates.
 -- T116: buildStatue makes a Glim statue's primitive pedestal; the client builds the statue Glim on its Top part.
+-- T118: build takes optional Main / Accent colour overrides (decor dyes); statues are never dyed.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -364,13 +365,17 @@ function DecorBuilder.buildStatue(speciesId: string, variantId: string, cframe: 
 	return model
 end
 
+-- Optional colour overrides (T118 dyes): Main / Accent replace the row's Color / Color2.
+export type Colors = { Main: Color3?, Accent: Color3? }
+
 -- Builds the row's archetype standing on `cframe` and parents it to `parent`. Never returns an empty Model:
--- unknown archetypes (or a builder error) yield a single ball in the row's main colour.
-function DecorBuilder.build(row: { [string]: any }, cframe: CFrame, parent: Instance): Model
+-- unknown archetypes (or a builder error) yield a single ball in the row's main colour. `colors` (optional, T118)
+-- overrides the main / accent colour; fixed part colours (lighthouse plinth and lamp, carousel seats) stay.
+function DecorBuilder.build(row: { [string]: any }, cframe: CFrame, parent: Instance, colors: Colors?): Model
 	local model = Instance.new("Model")
 	model.Name = if typeof(row.Id) == "string" then row.Id else "Decor"
-	local main = colorOf(row.Color)
-	local accent = colorOf(row.Color2)
+	local main = colorOf(if colors and colors.Main then colors.Main else row.Color)
+	local accent = colorOf(if colors and colors.Accent then colors.Accent else row.Color2)
 	local archetype = if typeof(row.Archetype) == "string" then row.Archetype else ""
 	local tier = DecorPrice.tierOf(row)
 	local isWonder = tier == RULES.WonderTier

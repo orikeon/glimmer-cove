@@ -3,6 +3,8 @@
 -- displays state; purchases go through BuyUpgrade / BuyDecor, resident changes through SetResident and decor
 -- placement through SetDecor (the server owns the residents list and decor slots). The decor Inventory also lists
 -- Glim statues (T116): place owned ones through SetDecor, commission new ones through CommissionStatue.
+-- Decor dyes (T118): the piece placed in the open spot gets a Dye section (main / accent palette rows) that fires
+-- DyeDecor.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -657,6 +659,7 @@ end
 local DECOR_LEVELS = Config.DecorSlots.Levels
 local DECOR_SLOT_COUNT = #DECOR_LEVELS
 local KIND_DISABLED = "disabled"
+local KIND_ACCENT = "accent" -- Inventory paints unknown kinds in the accent colour (T118 dye reset)
 local DECOR_GROUP_READY = 1 -- free pieces, or the piece placed in this spot
 local DECOR_GROUP_BUY = 2 -- buyable rows, cheapest next piece first (pearl rows before Star Shell rows)
 local DECOR_GROUP_LOCKED = 3 -- buyable rows above the player's level (T113), lowest level first
@@ -745,8 +748,14 @@ local function decorSignature(): string
 		table.insert(parts, StatueInfo.slotId(key))
 	end
 	table.insert(parts, "|")
+	local dyes = stateTable("decor").Dyes
 	for i = 1, DECOR_SLOT_COUNT do
 		table.insert(parts, slotId(slots, i))
+		-- T118: a dye change is a confirmed decor change too.
+		local dye = if type(dyes) == "table" then dyes[tostring(i)] else nil
+		if type(dye) == "table" then
+			table.insert(parts, `{tostring(dye.c1)}/{tostring(dye.c2)}`)
+		end
 	end
 	return table.concat(parts, ",")
 end
@@ -819,6 +828,260 @@ local function buyDecor(id: string, price: number, isPearls: boolean)
 	else
 		Sound.play("ui_error")
 	end
+end
+
+-- Dyes (T118) ------------------------------------------------------------------------------------------
+-- On the piece placed in the open spot: a Dye section (Inventory Extra) with a main and an accent palette row.
+-- The first swatch of each row is the row's own colour (free reset of that channel). Pressing a palette swatch
+-- picks it; the Apply action buys it through DyeDecor (same DecorPrice.dyePrice / dyeForbidden / Tide Rank gates
+-- as the server). Locked rare swatches are dimmed with a lock, and a side line names their Tide Rank.
+
+local DYE = Config.Dye
+local DYE_UI = DYE.Ui
+local PALETTE = DYE.Palette
+local DYE_KEY_SEP = "/"
+
+type DyePick = { slot: number, which: string, index: number }
+local dyePick: DyePick? = nil
+
+-- First normal and first rare palette index (for the price line).
+local DYE_NORMAL_INDEX = 0
+local DYE_RARE_INDEX = 0
+for index = 1, #PALETTE do
+	if DecorPrice.dyeRank(index) > 0 then
+		if DYE_RARE_INDEX == 0 then
+			DYE_RARE_INDEX = index
+		end
+	elseif DYE_NORMAL_INDEX == 0 then
+		DYE_NORMAL_INDEX = index
+	end
+end
+
+-- Dye of spot `slot` from the decor state, or nil.
+local function dyeAt(slot: number): DecorPrice.Dye?
+	local dyes = stateTable("decor").Dyes
+	local raw = if type(dyes) == "table" then dyes[tostring(slot)] else nil
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local c1 = if DecorPrice.validDye(raw.c1) then raw.c1 else nil
+	local c2 = if DecorPrice.validDye(raw.c2) then raw.c2 else nil
+	if c1 == nil and c2 == nil then
+		return nil
+	end
+	return { c1 = c1, c2 = c2 }
+end
+
+local function dyeLocked(index: number): boolean
+	return tideRank() < DecorPrice.dyeRank(index)
+end
+
+-- The spot's dye with `which` set to `index` (DYE.ResetIndex = back to the row colour).
+local function withDye(dye: DecorPrice.Dye?, which: string, index: number): DecorPrice.Dye
+	local nextDye: DecorPrice.Dye = if dye then table.clone(dye) else {}
+	local value: number? = if index == DYE.ResetIndex then nil else index
+	if which == DYE.Main then
+		nextDye.c1 = value
+	else
+		nextDye.c2 = value
+	end
+	return nextDye
+end
+
+local function channelOf(dye: DecorPrice.Dye?, which: string): number
+	local value = if dye == nil then nil elseif which == DYE.Main then dye.c1 else dye.c2
+	return value or DYE.ResetIndex
+end
+
+-- Grid / item icon in the spot's dyed colours. IconKey changes with the colours so the icon is redrawn.
+local function dyedIcon(row: { [string]: any }, dye: DecorPrice.Dye?): (string, (holder: Frame) -> ())
+	local main, accent = DecorPrice.dyedColors(row, dye)
+	local key = row.Id
+	if dye ~= nil and main ~= nil and accent ~= nil then
+		key = row.Id .. DYE_KEY_SEP .. main:ToHex() .. DYE_KEY_SEP .. accent:ToHex()
+	end
+	return key, function(holder: Frame)
+		ItemIcon.glyph(holder, ItemIcon.decorSpec(row.Archetype, main), { Color2 = accent })
+	end
+end
+
+local refreshDecorLater: () -> ()
+
+local function pickDye(slot: number, which: string, index: number)
+	local dye = dyeAt(slot)
+	if index == DYE.ResetIndex then
+		-- Free reset of one channel: no confirmation needed.
+		dyePick = nil
+		if channelOf(dye, which) ~= DYE.ResetIndex then
+			fireDecor("DyeDecor", slot, which, DYE.ResetIndex)
+		end
+		refreshDecorLater()
+		return
+	end
+	if dyeLocked(index) then
+		Sound.play("ui_error")
+		return
+	end
+	if channelOf(dye, which) == index then
+		dyePick = nil
+	else
+		dyePick = { slot = slot, which = which, index = index }
+	end
+	refreshDecorLater()
+end
+
+-- One palette row: Original swatch, then every palette colour.
+local function drawDyeRow(holder: Frame, order: number, slot: number, row: { [string]: any }, which: string, title: string): number
+	local dye = dyeAt(slot)
+	local current = channelOf(dye, which)
+	local pick = dyePick
+	local picked = if pick and pick.slot == slot and pick.which == which then pick.index else nil
+	order += 1
+	Ui.label({
+		Name = "DyeTitle",
+		Text = title,
+		TextColor3 = Ui.colors.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, DYE_UI.LabelHeight),
+		LayoutOrder = order,
+		Parent = holder,
+	})
+	order += 1
+	local rowFrame = Instance.new("Frame")
+	rowFrame.Name = "DyeRow"
+	rowFrame.BackgroundTransparency = 1
+	rowFrame.BorderSizePixel = 0
+	rowFrame.Size = UDim2.fromScale(1, 0)
+	rowFrame.AutomaticSize = Enum.AutomaticSize.Y
+	rowFrame.LayoutOrder = order
+	rowFrame.Parent = holder
+	local grid = Instance.new("UIGridLayout")
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.CellSize = UDim2.fromOffset(DYE_UI.Swatch, DYE_UI.Swatch)
+	grid.CellPadding = UDim2.fromOffset(DYE_UI.SwatchGap, DYE_UI.SwatchGap)
+	grid.Parent = rowFrame
+	-- Room for the selection stroke.
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, DYE_UI.SelectedStroke)
+	pad.PaddingBottom = UDim.new(0, DYE_UI.SelectedStroke)
+	pad.PaddingLeft = UDim.new(0, DYE_UI.SelectedStroke)
+	pad.PaddingRight = UDim.new(0, DYE_UI.SelectedStroke)
+	pad.Parent = rowFrame
+
+	local original = if which == DYE.Main then row.Color else row.Color2
+	for index = DYE.ResetIndex, #PALETTE do
+		local isOriginal = index == DYE.ResetIndex
+		local locked = not isOriginal and dyeLocked(index)
+		local color = if isOriginal
+			then (if typeof(original) == "Color3" then original else Config.DecorShapes.FallbackColor)
+			else PALETTE[index].Color
+		local swatch = Ui.button({
+			Name = if isOriginal then DYE.OriginalText else PALETTE[index].Name,
+			Text = if isOriginal then DYE_UI.OriginalGlyph elseif locked then DYE_UI.LockedGlyph else EMPTY,
+			TextColor3 = P.DarkText,
+			BackgroundColor3 = color,
+			BackgroundTransparency = if locked then DYE_UI.LockedAlpha else 0,
+			Selectable = true,
+			LayoutOrder = index,
+			Parent = rowFrame,
+		})
+		Ui.corner(swatch)
+		local chosen = if picked ~= nil then index == picked else index == current
+		Ui.stroke(
+			swatch,
+			if chosen then Ui.colors.Accent else P.SubText,
+			if chosen then DYE_UI.SelectedStroke else DYE_UI.Stroke
+		)
+		-- The connection dies with the swatch (the Extra frame is cleared on every redraw).
+		swatch.Activated:Connect(function()
+			Sound.play("ui_click")
+			pickDye(slot, which, index)
+		end)
+	end
+	return order
+end
+
+local function drawDye(slot: number, row: { [string]: any }): (holder: Frame) -> ()
+	return function(holder: Frame)
+		local layout = Instance.new("UIListLayout")
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0, DYE_UI.SwatchGap)
+		layout.Parent = holder
+		local order = drawDyeRow(holder, 0, slot, row, DYE.Main, DYE.MainText)
+		drawDyeRow(holder, order, slot, row, DYE.Accent, DYE.AccentText)
+	end
+end
+
+-- Lines, Extra key and actions of the Dye section for `row` placed in `slot`.
+local function dyeSection(slot: number, row: { [string]: any }): ({ Inventory.Line }, string, { Inventory.Action })
+	local dye = dyeAt(slot)
+	local pick = dyePick
+	if pick and pick.slot ~= slot then
+		pick = nil
+	end
+	local lines: { Inventory.Line } = {
+		{ Text = DYE.SectionText, Color = Ui.colors.Text },
+	}
+	local normal = if DYE_NORMAL_INDEX > 0 then DecorPrice.dyePrice(row, DYE_NORMAL_INDEX) else nil
+	local rare = if DYE_RARE_INDEX > 0 then DecorPrice.dyePrice(row, DYE_RARE_INDEX) else nil
+	if normal ~= nil then
+		table.insert(lines, {
+			Text = string.format(DYE.PriceText, Format.number(normal), Format.number(rare or normal)),
+		})
+	end
+	for index = 1, #PALETTE do
+		if dyeLocked(index) then
+			table.insert(lines, {
+				Text = string.format(DYE.RankText, PALETTE[index].Name, DecorPrice.dyeRank(index)),
+				Color = P.SubText,
+			})
+		end
+	end
+
+	local actions: { Inventory.Action } = {}
+	if pick then
+		local which = pick.which
+		local index = pick.index
+		local price = DecorPrice.dyePrice(row, index) or 0
+		local forbidden = DecorPrice.dyeForbidden(row, withDye(dye, which, index))
+		if forbidden then
+			table.insert(lines, { Text = DYE.ForbiddenLine, Color = Ui.colors.Bad })
+		end
+		local ok = not forbidden and not dyeLocked(index) and pearls() >= price
+		table.insert(actions, {
+			Text = string.format(
+				DYE.ApplyText,
+				if which == DYE.Main then DYE.MainShort else DYE.AccentShort,
+				PALETTE[index].Name,
+				Format.number(price)
+			),
+			Kind = if ok then KIND_GOOD else KIND_DISABLED,
+			OnPress = function()
+				fireDecor("DyeDecor", slot, which, index)
+				dyePick = nil
+				refreshDecorLater()
+			end,
+		})
+	end
+	if dye ~= nil then
+		table.insert(actions, {
+			Text = DYE.ResetText,
+			Kind = KIND_ACCENT,
+			OnPress = function()
+				fireDecor("DyeDecor", slot, DYE.ResetAll, DYE.ResetIndex)
+				dyePick = nil
+				refreshDecorLater()
+			end,
+		})
+	end
+	local key = table.concat({
+		tostring(channelOf(dye, DYE.Main)),
+		tostring(channelOf(dye, DYE.Accent)),
+		if pick then pick.which else EMPTY,
+		if pick then tostring(pick.index) else EMPTY,
+		tostring(tideRank()),
+	}, DYE_KEY_SEP)
+	return lines, key, actions
 end
 
 -- Order: rows with free pieces or placed in this spot, then buyable rows by next price (pearls before Star
@@ -970,16 +1233,36 @@ local function decorItems(slot: number): { Inventory.Item }
 			badge = string.format(if isPearls then P.DecorPearlsBadge else P.DecorShellsBadge, Format.number(price))
 		end
 
+		-- T118: the piece in this spot shows its dyed colours and the Dye section.
+		local iconKey: string = id
+		local drawIcon = drawDecor(row)
+		local extra: ((holder: Frame) -> ())? = nil
+		local extraKey: string? = nil
+		if here and pieces >= 1 then
+			iconKey, drawIcon = dyedIcon(row, dyeAt(slot))
+			local dyeLines, key, dyeActions = dyeSection(slot, row)
+			for _, line in dyeLines do
+				table.insert(lines, line)
+			end
+			for _, action in dyeActions do
+				table.insert(actions, action)
+			end
+			extra = drawDye(slot, row)
+			extraKey = key
+		end
+
 		table.insert(items, {
 			Id = id,
 			Name = row.Name,
-			IconKey = id,
-			DrawIcon = drawDecor(row),
+			IconKey = iconKey,
+			DrawIcon = drawIcon,
 			Badge = badge,
 			BadgeColor = badgeColor,
 			Dim = entry.group == DECOR_GROUP_REWARD or entry.group == DECOR_GROUP_LOCKED or blocked ~= nil,
 			Lines = lines,
 			Actions = actions,
+			Extra = extra,
+			ExtraKey = extraKey,
 		})
 	end
 	return items
@@ -1155,11 +1438,13 @@ local function openDecorInventory(slot: number)
 	})
 	decorInv = handle
 	decorInvSlot = slot
+	dyePick = nil
 	-- Back, panel close, tab change or our own close: forget the handle and drop the spot highlight.
 	handle.Frame.Destroying:Once(function()
 		if decorInv == handle then
 			decorInv = nil
 			decorInvSlot = nil
+			dyePick = nil
 			refreshDecor()
 		end
 	end)
@@ -1212,11 +1497,12 @@ refreshDecor = function()
 				Highlight = decorInvSlot == n,
 			})
 		elseif row then
+			local iconKey, drawIcon = dyedIcon(row, dyeAt(n))
 			grid.set(n, {
 				Caption = caption,
 				Label = row.Name,
-				IconKey = row.Id,
-				DrawIcon = drawDecor(row),
+				IconKey = iconKey,
+				DrawIcon = drawIcon,
 				OnPress = open,
 				Highlight = decorInvSlot == n,
 			})
@@ -1255,6 +1541,7 @@ local function queueDecorRefresh()
 		refreshDecor()
 	end)
 end
+refreshDecorLater = queueDecorRefresh
 
 local function onDecorChanged()
 	local sig = decorSignature()
@@ -1355,6 +1642,7 @@ function CovePanel.start()
 	end)
 	State.onChanged("tideRank", function()
 		refreshTide()
+		queueDecorRefresh() -- T118: rare dye colours unlock at Tide Ranks
 	end)
 	refresh()
 

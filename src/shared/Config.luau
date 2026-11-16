@@ -1633,6 +1633,77 @@ local Config = {
 		JournalText = "Statue: %s",
 		JournalSeparator = ", ",
 	},
+	-- Decor dye shop (T118): a pearl sink, cosmetic only (no income, no odds). A placed decor piece (any row,
+	-- Wonders included; statues are not decor rows) takes a palette colour for its main (c1) and/or accent (c2)
+	-- colour. profile.decor.Dyes = { [tostring(spot)] = { c1 = paletteIndex?, c2 = paletteIndex? } }; the dye
+	-- belongs to the spot and is cleared when the spot's item changes. Palette rows with Rank are rare: they need
+	-- that Tide Rank (T115) and cost RareMult times more. Price per change (shared/DecorPrice.dyePrice, always
+	-- pearls) = max(MinPrice, floor(base * PriceFrac)) * (RareMult if rare); base = the row's Pearls (first piece)
+	-- or NoPearlBase for Star Shell / reward-only rows. ResetIndex (0) puts a channel back to the row colour for
+	-- free; Which = ResetAll with ResetIndex resets both channels. A pearl / Star Shell row may never end up with
+	-- exactly the Color / Color2 pair of a reward-only (Set, season, pass) row, unless that pair is its own.
+	Dye = {
+		Palette = {
+			{ Name = "Coral", Color = hex("#FF6B5E") },
+			{ Name = "Sunset", Color = hex("#FF9E5E") },
+			{ Name = "Sand", Color = hex("#F4D9A0") },
+			{ Name = "Lemon", Color = hex("#FFE45C") },
+			{ Name = "Lime", Color = hex("#A8E05F") },
+			{ Name = "Kelp", Color = hex("#5DBB63") },
+			{ Name = "Seafoam", Color = hex("#9FF0D0") },
+			{ Name = "Teal", Color = hex("#2FB8A6") },
+			{ Name = "Sky", Color = hex("#8CCBFF") },
+			{ Name = "Ocean", Color = hex("#2E6FD8") },
+			{ Name = "Midnight", Color = hex("#23406B") },
+			{ Name = "Lavender", Color = hex("#BFA8FF") },
+			{ Name = "Orchid", Color = hex("#C77DFF") },
+			{ Name = "Blush", Color = hex("#FF8FA3") },
+			{ Name = "Shell White", Color = hex("#FFF6E5") },
+			{ Name = "Driftwood", Color = hex("#B9814F") },
+			{ Name = "Gold", Color = hex("#FFC53D"), Rank = 5 },
+			{ Name = "Pearl", Color = hex("#F4F1EC"), Rank = 10 },
+			{ Name = "Neon Teal", Color = hex("#00FFD5"), Rank = 15 },
+		} :: { { Name: string, Color: Color3, Rank: number? } },
+		PriceFrac = 0.1,
+		MinPrice = 1000,
+		RareMult = 3,
+		NoPearlBase = 5000,
+		RateInterval = 0.5,
+		Main = "c1",
+		Accent = "c2",
+		ResetAll = "all",
+		ResetIndex = 0,
+		-- Server toasts (LockedText: %d = Tide Rank).
+		NoPearlsText = "Not enough pearls",
+		LockedText = "Reach Tide Rank %d for this colour",
+		ForbiddenText = "Those colours belong to a special decor",
+		DyedText = "Decor dyed",
+		-- Decor Inventory side panel (CovePanel), on the piece placed in the open spot. A swatch press selects a
+		-- colour; the Apply action buys it. PriceText: %s = normal price, %s = rare price. ApplyText: %s = channel
+		-- name, %s = colour name, %s = price. RankText: %s = colour name, %d = Tide Rank (one line per locked rare).
+		SectionText = "Dye",
+		MainText = "Main colour",
+		AccentText = "Accent colour",
+		MainShort = "main",
+		AccentShort = "accent",
+		PriceText = "Dye: %s pearls (rare %s)",
+		ApplyText = "Dye %s %s: %s",
+		ResetChannelText = "Reset %s (free)",
+		ResetText = "Reset to original (free)",
+		RankText = "%s: Tide Rank %d",
+		ForbiddenLine = "Not allowed: matches a special decor",
+		OriginalText = "Original",
+		Ui = {
+			Swatch = 22,
+			SwatchGap = 4,
+			LabelHeight = 18,
+			SelectedStroke = 3,
+			Stroke = 1,
+			LockedAlpha = 0.65,
+			LockedGlyph = "🔒",
+			OriginalGlyph = "↺",
+		},
+	},
 	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
 	Store = Store,
 	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
@@ -1721,6 +1792,7 @@ local Config = {
 			TideRank = "TideRank",
 			Statue = "Statue",
 			Lighthouse = "Lighthouse",
+			Dye = "Dye",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {
