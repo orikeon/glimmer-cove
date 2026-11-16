@@ -2528,7 +2528,7 @@
         "Boat shed floor: no sunk feet; part caps and MapAudit unchanged (0 cove upgrade findings).",
         "Studio check (manual): walk along every fence side and round each annex with 3+ followers; cycle all clam styles back to default."
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T123",

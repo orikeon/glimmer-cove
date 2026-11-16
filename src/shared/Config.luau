@@ -895,6 +895,10 @@ local Config = {
 	CoveUpgrades = {
 		FolderName = "Upgrades", ColliderName = "Collider", DetailName = "Detail", LampName = "Lamp",
 		ColliderMaterial = "SmoothPlastic", ColliderColor = hex("#FFFFFF"), PlainMaterial = "SmoothPlastic",
+		-- T122: Collider parts sit in ColliderGroup (registered on the server by CoveUpgradeBuilder), which does not
+		-- collide with RayGroup; the client follower ground rays (CoveVisuals.groundAt) cast in RayGroup, so they
+		-- pass through the invisible boxes. Characters stay in Default and still collide with them.
+		ColliderGroup = "CoveCollider", RayGroup = "CoveGroundRay",
 		PartCaps = COVE_UPGRADE_PART_CAPS,
 		-- Build-time check (warn only): studs a part may stick out of its track's area (pad / pool reach / annex).
 		BuildTolerance = 0.05,
@@ -981,7 +985,8 @@ local Config = {
 				PlanterMaterial = "Wood", PlanterColor = hex("#8A5A33"), PlantMaterial = "Neon",
 				PlantColors = { hex("#7CFFC4"), hex("#C77DFF"), hex("#7FD3FF") } :: { Color3 },
 				LampColor = hex("#E9FFF4"), LightRange = 10, LightBrightness = 1 },
-			-- Floor, back and side walls, front pillars + lintel, pitched roof + ridge; detail: boat hull and 2 seats,
+			-- Floor (collides, T122: players stand on it, no sunk feet), back and side walls, front pillars + lintel,
+			-- pitched roof + ridge; detail: boat hull and 2 seats,
 			-- 2 oars, 2 crates, 2 buoys on the side walls, rope coil, night lantern under the lintel.
 			BoatShed = { Floor = Vector3.new(13, 0.3, 9.4), WallHeight = 5, Wall = 0.4, Width = 13.6, Depth = 9.2,
 				-- RoofOverhang 0.3: Depth / 2 + overhang + the tilted slab edge stays inside Annex.Size.Z / 2.
@@ -1005,7 +1010,9 @@ local Config = {
 				gold_sand = { Material = "Sand", Color = hex("#FFD27A"), PathMaterial = "Sandstone", PathColor = hex("#E8935A") },
 			},
 		},
-		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName); mesh textures cleared.
+		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName). Primitive parts are
+		-- restyled flat; a textured clam MeshPart keeps its TextureID (pearl included) and is only tinted in place
+		-- (T122). No extra part is added, so PartCaps.clam stays 0.
 		Clam = {
 			KeepName = "Pearl",
 			Styles = {

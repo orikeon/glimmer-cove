@@ -9,10 +9,12 @@
 --    DetailTag (the client hides it on other players' plots at low graphics);
 --  * pad: the pad part's material / colour plus a flat path strip; clam: the clam visual's material / colour.
 -- Visual parts never collide; invisible Collider boxes stand only where a player could walk into a fence or an
--- annex wall. Pool shape rims (low, like the default rim) and the fountain column / arch pillars collide.
+-- annex wall (in CoveUpgrades.ColliderGroup, ignored by follower ground rays). Pool shape rims (low, like the
+-- default rim), the fountain column / arch pillars and the boat shed floor collide.
 -- Lamps (NightLampTag) are built dark; the client lights them at night. Nothing here animates.
 -- apply() never yields and rebuilds only the tracks whose shown level changed.
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -62,6 +64,25 @@ end
 
 local COLLIDER_STYLE = style(CU.ColliderMaterial, CU.ColliderColor)
 
+-- T122: colliders get their own collision group that ignores the client follower ground-ray group, so followers
+-- never stand on top of an invisible box. Characters (Default group) still collide with it. Registered once here
+-- (groups replicate to clients).
+local colliderGroupReady = false
+do
+	local ok, err = pcall(function()
+		for _, name in { CU.ColliderGroup, CU.RayGroup } do
+			if not PhysicsService:IsCollisionGroupRegistered(name) then
+				PhysicsService:RegisterCollisionGroup(name)
+			end
+		end
+		PhysicsService:CollisionGroupSetCollidable(CU.ColliderGroup, CU.RayGroup, false)
+	end)
+	colliderGroupReady = ok
+	if not ok then
+		warn(`[CoveUpgradeBuilder] collision groups: {tostring(err)}`)
+	end
+end
+
 local function up(y: number): Vector3
 	return Vector3.new(0, y, 0)
 end
@@ -101,6 +122,9 @@ local function collider(parent: Instance, base: CFrame, offset: CFrame, size: Ve
 	part.Name = CU.ColliderName
 	part.Transparency = HIDDEN
 	part.CastShadow = false
+	if colliderGroupReady then
+		part.CollisionGroup = CU.ColliderGroup
+	end
 	return part
 end
 
@@ -462,7 +486,8 @@ BUILDERS.boat_shed = function(model, plotBase)
 	local c = AX.BoatShed
 	local wall = style(c.WallMaterial, c.WallColor)
 	local trim = style(c.TrimMaterial, c.TrimColor)
-	block(model, base, CFrame.new(0, c.Floor.Y / 2, 0), c.Floor, trim)
+	-- Solid floor (T122): players walking in stand on it instead of sinking their feet into it.
+	block(model, base, CFrame.new(0, c.Floor.Y / 2, 0), c.Floor, trim, SOLID)
 	local wallY = c.WallHeight / 2
 	local back = CFrame.new(0, wallY, -(c.Depth / 2 - c.Wall / 2))
 	local backSize = Vector3.new(c.Width, c.WallHeight, c.Wall)
@@ -619,10 +644,30 @@ local function clamParts(plot: Plot): { BasePart }
 	return list
 end
 
+local function textured(part: BasePart): boolean
+	return part:IsA("MeshPart") and part.TextureID ~= ""
+end
+
+-- Tint a textured clam MeshPart in place (T122): Material / Color of the style, TextureID kept, so the textured
+-- shell and its pearl stay readable. No extra part is added (part caps unchanged); restore() brings back the
+-- remembered default look.
+-- NOTE: Roblox draws a MeshPart's Color only where its TextureID is transparent and lays the material over the
+-- texture, so how strongly the tint shows depends on the pearl_clam texture's alpha. A full-colour overlay would
+-- need an extra part (budgeted in PartCaps.clam, a cap change for the designer) or a Studio-authored
+-- SurfaceAppearance; neither is done here.
+local function tintMesh(part: MeshPart, s: Style)
+	remember(part)
+	part.MaterialVariant = ""
+	part.Material = s.Material
+	part.Color = s.Color
+end
+
 local function applyClam(plot: Plot, levelId: string)
 	local s = CU.Clam.Styles[levelId]
 	for _, part in clamParts(plot) do
-		if s then
+		if s and textured(part) then
+			tintMesh(part :: MeshPart, style(s.Material, s.Color))
+		elseif s then
 			restyle(part, style(s.Material, s.Color))
 		else
 			restore(part)

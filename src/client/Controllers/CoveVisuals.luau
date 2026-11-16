@@ -13,6 +13,7 @@
 --  * cove upgrades (T120): annex detail cull on other players' plots, night lamps, cascade water shimmer.
 -- One Heartbeat connection animates residents, followers and decor. Every visual lives in Workspace.CoveVisuals.
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -532,6 +533,23 @@ local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.RespectCanCollide = true
 local rayWorld: Instance? = nil
+-- T122: the ray casts in Config.CoveUpgrades.RayGroup, which the server sets not to collide with the invisible cove
+-- upgrade colliders (ColliderGroup), so followers never land on top of them. Applied once the group has replicated.
+local rayGroupSet = false
+
+local function applyRayGroup()
+	if rayGroupSet then
+		return
+	end
+	local group = Config.CoveUpgrades.RayGroup
+	local ok, registered = pcall(function()
+		return PhysicsService:IsCollisionGroupRegistered(group)
+	end)
+	if ok and registered then
+		rayParams.CollisionGroup = group
+		rayGroupSet = true
+	end
+end
 -- Id of the upcoming Heartbeat step. Signal handlers (spawns) run before that frame's Heartbeat, so a ray stamped
 -- with this id at spawn and the ray of the following step share one frame.
 local stepId = 0
@@ -543,6 +561,7 @@ local function groundAt(x: number, z: number, fromY: number): number
 		rayParams.FilterDescendantsInstances = if world then { world } else {}
 	end
 	if world then
+		applyRayGroup()
 		local hit = Workspace:Raycast(Vector3.new(x, fromY + FL.RayUp, z), Vector3.new(0, -FL.RayDepth, 0), rayParams)
 		if hit then
 			return hit.Position.Y
