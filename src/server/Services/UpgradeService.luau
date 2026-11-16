@@ -71,10 +71,76 @@ local function onBuy(player: Player, id: any)
 	Bus.fire(player, "BuyUpgrade", 1, { Id = id })
 end
 
-function UpgradeService.init() end
+-- Tide Rank (T115) -----------------------------------------------------------------------------------
+-- Pure pearl sink: no StatService.recompute, no Derived stat reads it. Rewards are granted by CosmeticService
+-- on the "TideRank" Bus event (and re-granted on load when missing).
+
+local TIDE = Config.TideRank
+
+function UpgradeService.tideRankOf(profile: { [string]: any }): number
+	local raw = profile.tideRank
+	if type(raw) ~= "number" or raw ~= raw or raw == math.huge then
+		return 0
+	end
+	return math.max(0, math.floor(raw))
+end
+
+function UpgradeService.tideRankCost(rank: number): number
+	return math.floor(TIDE.Base * TIDE.Growth ^ rank + TIDE.Round)
+end
+
+-- True when every Config.Upgrades row is at its Max level.
+function UpgradeService.allMaxed(profile: { [string]: any }): boolean
+	local upgrades = profile.upgrades
+	if type(upgrades) ~= "table" then
+		return false
+	end
+	for _, row in Config.Upgrades do
+		local raw = upgrades[row.Id]
+		if type(raw) ~= "number" or raw < row.Max then
+			return false
+		end
+	end
+	return true
+end
+
+-- BuyTideRank takes no arguments; extra arguments are rejected.
+local function onBuyTideRank(player: Player, ...: any)
+	if select("#", ...) > 0 then
+		return
+	end
+	if not RateLimit.check(player, "BuyTideRank", TIDE.RateInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile then
+		return
+	end
+	if not UpgradeService.allMaxed(profile) then
+		toast(player, TIDE.LockedToast, "bad")
+		return
+	end
+	local rank = UpgradeService.tideRankOf(profile)
+	local cost = UpgradeService.tideRankCost(rank)
+	if not EconomyService.spendPearls(player, cost, Config.Telemetry.Transactions.TideRank) then
+		toast(player, TIDE.NoPearlsText, "bad")
+		return
+	end
+	local newRank = rank + 1
+	profile.tideRank = newRank
+	StateService.sync(player, "tideRank")
+	Bus.fire(player, "TideRank", 1, { Rank = newRank })
+end
+
+function UpgradeService.init()
+	StateService.provide("tideRank", function(_player: Player, profile: { [string]: any }): any
+		return UpgradeService.tideRankOf(profile)
+	end)
+end
 
 function UpgradeService.start()
 	Remotes.event("BuyUpgrade").OnServerEvent:Connect(onBuy)
+	Remotes.event("BuyTideRank").OnServerEvent:Connect(onBuyTideRank)
 end
 
 return UpgradeService

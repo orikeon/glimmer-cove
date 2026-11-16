@@ -1147,6 +1147,38 @@ local Config = {
 	Glims = Glims,
 	Zones = Zones,
 	Upgrades = Upgrades,
+	-- Tide Rank (T115): endless cosmetic rank bought with pearls once every Upgrades row is at Max. Changes no stat.
+	-- Cost of the next rank = floor(Base * Growth ^ tideRank + Round). Rewards: rank -> Reward rows (Cosmetic only),
+	-- granted once when reached and re-granted on load if missing. Star* = the overhead title star (rank >= 1).
+	-- Texts: Name/Rank take %d (rank), RewardText takes %s (cosmetic name).
+	TideRank = {
+		Base = 50000,
+		Growth = 1.4,
+		Round = 0.5,
+		RateInterval = 0.5,
+		MinShownRank = 1,
+		Rewards = {
+			[5] = { { Kind = "Cosmetic", Id = "trail_tide" } },
+			[10] = { { Kind = "Cosmetic", Id = "bubble_tide" } },
+			[15] = { { Kind = "Cosmetic", Id = "title_tide_master" } },
+			[20] = { { Kind = "Cosmetic", Id = "trail_tide_gold" } },
+			[25] = { { Kind = "Cosmetic", Id = "title_tide_legend" } },
+		} :: { [number]: { { [string]: any } } },
+		StarText = "★%d",
+		StarColor = Color3.fromRGB(255, 216, 107),
+		StarSeparator = "  ",
+		NameText = "Tide Rank %d",
+		LineText = "Endless rank: a star on your title, no stat bonus",
+		LockedLine = "Max every upgrade to unlock",
+		LockedButton = "Locked",
+		RankText = "Rank %d",
+		LockedToast = "Max every upgrade first",
+		NoPearlsText = "Not enough pearls",
+		RewardText = "Tide Rank reward: %s",
+		LeaderstatName = "Rank",
+		RewardSource = "tideRank",
+		IconId = "tide_rank",
+	},
 	Tools = Tools, -- tool sidegrades per family (GDD 5.2)
 	Charms = Charms, -- charms with a plus and a minus (GDD 5.3)
 	Icons = Icons, -- UI icon specs (glyph, colour, Assets key suffix) drawn by client/Lib/ItemIcon (T106)
@@ -1597,6 +1629,7 @@ local Config = {
 			Decor = "Decor",
 			Cosmetic = "Cosmetic",
 			Loadout = "Loadout",
+			TideRank = "TideRank",
 		},
 		-- Economy transaction type for Robux purchases (T52), logged with itemSku = the store row Key.
 		Tx = {

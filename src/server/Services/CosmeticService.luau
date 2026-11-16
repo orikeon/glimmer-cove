@@ -8,16 +8,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
+local UpgradeService = require(script.Parent:WaitForChild("UpgradeService"))
 
 type Profile = { [string]: any }
 
 local STATE_KEY = "cosmetics"
 local RULES = Config.CosmeticRules
 local LOOK = Config.CosmeticLook
+local TIDE = Config.TideRank
+local RANK_ATTRIBUTE = "TideRank"
+local TIDE_EVENT = "TideRank"
+local COSMETIC_KIND = "Cosmetic"
 local TITLE_TAG = "TitleTag"
 local TRAIL_NAME = "StyleTrail"
 local TRAIL_A0 = "StyleTrailA0"
@@ -92,7 +98,25 @@ local function clearVisuals(character: Model)
 	end
 end
 
-local function buildTitle(player: Player, token: number, character: Model, row: { [string]: any })
+local function escapeRich(s: string): string
+	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- Title tag text: the equipped title name, prefixed by a small star + Tide Rank when rank >= MinShownRank.
+-- Fixed formats only, no player-typed text.
+local function titleText(row: { [string]: any }?, rank: number): string
+	local name = if row then escapeRich(row.Name :: string) else ""
+	if rank < TIDE.MinShownRank then
+		return name
+	end
+	local star = `<font color="#{TIDE.StarColor:ToHex()}">{string.format(TIDE.StarText, rank)}</font>`
+	if name == "" then
+		return star
+	end
+	return star .. TIDE.StarSeparator .. name
+end
+
+local function buildTitle(player: Player, token: number, character: Model, row: { [string]: any }?, rank: number)
 	local head = character:WaitForChild("Head", LOOK.HeadWait)
 	-- A newer apply may have started while we waited for the head: let that one build its own tag.
 	if applyToken[player] ~= token or character.Parent == nil then
@@ -115,8 +139,9 @@ local function buildTitle(player: Player, token: number, character: Model, row: 
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
-	label.Text = row.Name :: string
-	label.TextColor3 = row.Color :: Color3
+	label.RichText = true
+	label.Text = titleText(row, rank)
+	label.TextColor3 = if row then row.Color :: Color3 else TIDE.StarColor
 	label.Parent = gui
 
 	local stroke = Instance.new("UIStroke")
@@ -157,13 +182,13 @@ local function buildTrail(player: Player, token: number, character: Model, row: 
 	trail.Parent = root
 end
 
-local function applyToCharacter(player: Player, character: Model, titleId: string, trailId: string)
+local function applyToCharacter(player: Player, character: Model, titleId: string, trailId: string, rank: number)
 	local token = (applyToken[player] or 0) + 1
 	applyToken[player] = token
 	clearVisuals(character)
 	local titleRow = rowById[titleId]
-	if titleRow then
-		buildTitle(player, token, character, titleRow)
+	if titleRow or rank >= TIDE.MinShownRank then
+		buildTitle(player, token, character, titleRow, rank)
 	end
 	-- A newer apply may have started while buildTitle waited for the head.
 	if applyToken[player] ~= token or character.Parent == nil then
@@ -184,13 +209,59 @@ local function apply(player: Player)
 	local titleId = equippedId(cosmetics, "Title")
 	local trailId = equippedId(cosmetics, "Trail")
 	local bubbleId = equippedId(cosmetics, "Bubble")
+	local rank = UpgradeService.tideRankOf(profile)
 	player:SetAttribute("Title", titleId)
 	player:SetAttribute("Trail", trailId)
 	player:SetAttribute("Bubble", bubbleId)
+	player:SetAttribute(RANK_ATTRIBUTE, rank)
 	local character = player.Character
 	if character then
-		task.spawn(applyToCharacter, player, character, titleId, trailId)
+		task.spawn(applyToCharacter, player, character, titleId, trailId, rank)
 	end
+end
+
+-- Tide Rank rewards (T115): owns every Cosmetic reward of each reached rank that is not owned yet. Ownership is a
+-- set, so a reward is never duplicated; a missing one (old profile, failed save) is re-granted on load.
+-- announce: toast each newly granted reward (on rank-up, not on load). Returns true when anything was granted.
+local function grantRankRewards(player: Player, profile: Profile, announce: boolean): boolean
+	local rank = UpgradeService.tideRankOf(profile)
+	local owned = cosmeticsOf(profile).Owned
+	local granted = false
+	for need, rewards in TIDE.Rewards do
+		if need > rank then
+			continue
+		end
+		for _, reward in rewards do
+			local id = reward.Id
+			if reward.Kind ~= COSMETIC_KIND or type(id) ~= "string" then
+				continue
+			end
+			local row = rowById[id]
+			if not row or owned[id] == true then
+				continue
+			end
+			owned[id] = true
+			granted = true
+			if announce then
+				toast(player, string.format(TIDE.RewardText, row.Name :: string), "good")
+			end
+		end
+	end
+	return granted
+end
+
+local function onBus(player: Player, event: string, _amount: number, _ctx: { [string]: any }?)
+	if event ~= TIDE_EVENT then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile then
+		return
+	end
+	if grantRankRewards(player, profile, true) then
+		StateService.sync(player, STATE_KEY)
+	end
+	apply(player)
 end
 
 -- Ownership and remotes -----------------------------------------------------------------------------
@@ -279,9 +350,13 @@ end
 function CosmeticService.start()
 	Remotes.event("BuyCosmetic").OnServerEvent:Connect(onBuy)
 	Remotes.event("EquipCosmetic").OnServerEvent:Connect(onEquip)
-	DataService.onLoaded(function(player: Player, _profile: Profile)
+	DataService.onLoaded(function(player: Player, profile: Profile)
+		if grantRankRewards(player, profile, false) then
+			StateService.sync(player, STATE_KEY)
+		end
 		apply(player)
 	end)
+	Bus.on(onBus)
 	Players.PlayerAdded:Connect(hookPlayer)
 	for _, player in Players:GetPlayers() do
 		hookPlayer(player)

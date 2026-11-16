@@ -17,6 +17,7 @@ function ProfileTemplate.new(): Profile
 		xp = 0,
 		level = 1,
 		upgrades = { bucket = 0, scoop = 0, stride = 0, pool = 0, clam = 0 },
+		tideRank = 0, -- T115: cosmetic rank bought after every upgrade is maxed; no stat effect
 		glims = {}, -- ["species:variant"] = times caught
 		residents = {}, -- array of keys, "" = empty
 		pendingPearls = 0,

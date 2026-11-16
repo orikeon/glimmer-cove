@@ -52,6 +52,8 @@ local Cosmetics: { Row } = {
 	title("title_ringmaster", "Ringmaster", "#FFE45C", "Tide Fair premium"),
 	title("title_harvester", "Harvester", "#FFC53D", "Star Harvest"),
 	title("title_star_gatherer", "Star Gatherer", "#C77DFF", "Star Harvest premium"),
+	title("title_tide_master", "Tide Master", "#3EC6D8", "Tide Rank 15"),
+	title("title_tide_legend", "Tide Legend", "#FFD86B", "Tide Rank 25"),
 
 	trail("trail_sea", "Sea Breeze", "#3EC6D8", "#FFFFFF", 40, ""),
 	trail("trail_coral", "Coral Ribbon", "#FF8FA3", "#FFB067", 40, ""),
@@ -76,6 +78,8 @@ local Cosmetics: { Row } = {
 	trail("trail_fair_gold", "Fair Gold", "#FFC53D", "#2FB8A6", nil, "Tide Fair premium"),
 	trail("trail_harvest", "Harvest Light", "#FFC53D", "#C77DFF", nil, "Star Harvest"),
 	trail("trail_harvest_gold", "Harvest Gold", "#FFF1A8", "#FFC53D", nil, "Star Harvest premium"),
+	trail("trail_tide", "Tide Current", "#1F8FB8", "#9BF0FF", nil, "Tide Rank 5"),
+	trail("trail_tide_gold", "Golden Tide", "#FFD86B", "#1F8FB8", nil, "Tide Rank 20"),
 
 	bubble("bubble_mint", "Mint", "#9BFFD0", 30, ""),
 	bubble("bubble_rose", "Rose", "#FF9EC4", 30, ""),
@@ -87,7 +91,8 @@ local Cosmetics: { Row } = {
 	bubble("bubble_moonpearl", "Moonpearl", "#BFD9FF", nil, "Pearl Moon premium"),
 	bubble("bubble_fair", "Fairground", "#2FB8A6", nil, "Tide Fair premium"),
 	bubble("bubble_harvest", "Harvest", "#FFC53D", nil, "Star Harvest premium"),
-	bubble("bubble_premium", "Premium", "#E8F6FF", nil, "Roblox Premium"),
+	bubble("bubble_tide", "Tide", "#2AA7D6", nil, "Tide Rank 10"),
+	bubble("bubble_premium","Premium", "#E8F6FF", nil, "Roblox Premium"),
 }
 
 return Cosmetics

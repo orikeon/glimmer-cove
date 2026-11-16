@@ -22,6 +22,7 @@ Remotes.ServerEvents = table.freeze({
 -- Client to server RemoteEvents.
 Remotes.ClientEvents = table.freeze({
 	"BuyUpgrade",
+	"BuyTideRank",
 	"SetResident",
 	"GoHome",
 	"VisitCove",

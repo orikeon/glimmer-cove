@@ -12,9 +12,10 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
+local UpgradeService = require(script.Parent:WaitForChild("UpgradeService"))
 
 type Profile = { [string]: any }
-type Stats = { Level: IntValue, Glims: IntValue }
+type Stats = { Level: IntValue, Glims: IntValue, Rank: IntValue }
 
 local ProgressService = {}
 
@@ -126,6 +127,7 @@ local function createLeaderstats(player: Player, profile: Profile)
 	if existing then
 		existing.Level.Value = levelOf(profile)
 		existing.Glims.Value = glimCount(profile)
+		existing.Rank.Value = UpgradeService.tideRankOf(profile)
 		return
 	end
 	local folder = Instance.new("Folder")
@@ -138,12 +140,17 @@ local function createLeaderstats(player: Player, profile: Profile)
 	glimsValue.Name = "Glims"
 	glimsValue.Value = glimCount(profile)
 	glimsValue.Parent = folder
+	-- Tide Rank (T115): shown only, no global leaderboard (GDD 16).
+	local rankValue = Instance.new("IntValue")
+	rankValue.Name = Config.TideRank.LeaderstatName
+	rankValue.Value = UpgradeService.tideRankOf(profile)
+	rankValue.Parent = folder
 	folder.Parent = player
-	leaderstats[player] = { Level = levelValue, Glims = glimsValue }
+	leaderstats[player] = { Level = levelValue, Glims = glimsValue, Rank = rankValue }
 end
 
 local function onBus(player: Player, event: string, _amount: number, _ctx: { [string]: any }?)
-	if event ~= "LevelUp" and event ~= "Discover" then
+	if event ~= "LevelUp" and event ~= "Discover" and event ~= "TideRank" then
 		return
 	end
 	local stats = leaderstats[player]
@@ -153,6 +160,8 @@ local function onBus(player: Player, event: string, _amount: number, _ctx: { [st
 	end
 	if event == "LevelUp" then
 		stats.Level.Value = levelOf(profile)
+	elseif event == "TideRank" then
+		stats.Rank.Value = UpgradeService.tideRankOf(profile)
 	else
 		stats.Glims.Value = glimCount(profile)
 	end

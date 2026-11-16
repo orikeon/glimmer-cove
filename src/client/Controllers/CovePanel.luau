@@ -34,10 +34,15 @@ type UpgradeRow = {
 	base: number,
 	growth: number,
 	frame: Frame,
+	name: TextLabel,
+	line: TextLabel,
 	level: TextLabel,
 	buy: TextButton,
 	lastLevel: number?,
 }
+
+local TIDE = Config.TideRank
+local tideRow: UpgradeRow? = nil
 
 local CovePanel = {}
 
@@ -68,7 +73,72 @@ local function costOf(row: UpgradeRow, level: number): number
 	return math.floor(row.base * row.growth ^ level + 0.5)
 end
 
+-- Tide Rank (T115) ------------------------------------------------------------------------------------
+local function tideRank(): number
+	local v = State.get("tideRank")
+	if type(v) ~= "number" or v ~= v or v == math.huge then
+		return 0
+	end
+	return math.max(0, math.floor(v))
+end
+
+local function tideCost(rank: number): number
+	return math.floor(TIDE.Base * TIDE.Growth ^ rank + TIDE.Round)
+end
+
+local function allMaxed(): boolean
+	for _, data in Config.Upgrades do
+		local row = data :: any
+		if levelOf(row.Id, row.Max) < row.Max then
+			return false
+		end
+	end
+	return true
+end
+
+local function setBuyLook(buy: TextButton, text: string, enabled: boolean, affordable: boolean)
+	buy.Text = text
+	buy.Active = enabled
+	buy.AutoButtonColor = enabled
+	buy.BackgroundColor3 = if enabled and affordable then Ui.colors.Good else P.Disabled
+	buy.TextColor3 = if enabled and affordable then P.DarkText else Ui.colors.Text
+end
+
+-- Last row of the Upgrades tab: shown locked with a hint until every upgrade is maxed.
+local function refreshTide()
+	local row = tideRow
+	if not row then
+		return
+	end
+	local rank = tideRank()
+	row.name.Text = string.format(TIDE.NameText, rank)
+	row.level.Text = string.format(TIDE.RankText, rank)
+	if allMaxed() then
+		local cost = tideCost(rank)
+		row.line.Text = TIDE.LineText
+		setBuyLook(row.buy, Format.number(cost), true, pearls() >= cost)
+	else
+		row.line.Text = TIDE.LockedLine
+		setBuyLook(row.buy, TIDE.LockedButton, false, false)
+	end
+	local last = row.lastLevel
+	if last ~= nil and rank > last then
+		Sound.play("ui_confirm")
+		Ui.pop(row.frame)
+	end
+	row.lastLevel = rank
+end
+
+local function onBuyTide()
+	if allMaxed() and pearls() >= tideCost(tideRank()) then
+		Remotes.event("BuyTideRank"):FireServer()
+	else
+		Sound.play("ui_error")
+	end
+end
+
 local function refresh()
+	refreshTide()
 	local have = pearls()
 	for _, row in rows do
 		local level = levelOf(row.id, row.max)
@@ -110,7 +180,13 @@ local function onBuy(row: UpgradeRow)
 	end
 end
 
-local function buildRow(list: ScrollingFrame, index: number, data: { [string]: any }): UpgradeRow
+-- onActivate: Buy handler; nil = BuyUpgrade for this row.
+local function buildRow(
+	list: ScrollingFrame,
+	index: number,
+	data: { [string]: any },
+	onActivate: (() -> ())?
+): UpgradeRow
 	local height = Panel.rowHeight()
 	local frame = Panel.row(list, height)
 	frame.Name = data.Id
@@ -143,14 +219,14 @@ local function buildRow(list: ScrollingFrame, index: number, data: { [string]: a
 	info.ClipsDescendants = true
 	info.Parent = frame
 
-	Ui.label({
+	local nameLabel = Ui.label({
 		Name = "Name",
 		Text = data.Name,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
 		Parent = info,
 	})
-	Ui.label({
+	local lineLabel = Ui.label({
 		Name = "Line",
 		Text = data.Line,
 		TextColor3 = P.SubText,
@@ -180,12 +256,18 @@ local function buildRow(list: ScrollingFrame, index: number, data: { [string]: a
 		base = data.Base,
 		growth = data.Growth,
 		frame = frame,
+		name = nameLabel,
+		line = lineLabel,
 		level = level,
 		buy = buy,
 		lastLevel = nil,
 	}
 	buy.Activated:Connect(function()
-		onBuy(row)
+		if onActivate then
+			onActivate()
+		else
+			onBuy(row)
+		end
 	end)
 	return row
 end
@@ -1048,6 +1130,15 @@ function CovePanel.init()
 	for i, data in Config.Upgrades do
 		table.insert(rows, buildRow(list, i, data :: any))
 	end
+	-- Tide Rank row (T115): last in the list. Max/Base/Growth are unused by refreshTide but keep the row shape.
+	tideRow = buildRow(list, #Config.Upgrades + 1, {
+		Id = TIDE.IconId,
+		Name = string.format(TIDE.NameText, 0),
+		Line = TIDE.LockedLine,
+		Max = math.huge,
+		Base = TIDE.Base,
+		Growth = TIDE.Growth,
+	}, onBuyTide)
 
 	buildPoolTab(panel.addTab(POOL_TAB))
 	buildDecorTab(panel.addTab(DECOR_TAB))
@@ -1074,6 +1165,9 @@ function CovePanel.start()
 	end)
 	State.onChanged("pearls", function()
 		refresh()
+	end)
+	State.onChanged("tideRank", function()
+		refreshTide()
 	end)
 	refresh()
 
