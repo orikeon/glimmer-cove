@@ -502,7 +502,9 @@ end
 -- a Spring phase (falling into / rising out of a Spring low).
 type SweepPhase = { Name: string, Start: number, Dur: number, Spring: boolean }
 
--- Crossing time (s) and peak waterline speed (studs/s) of one zone area in one phase.
+-- Crossing time (s) and peak waterline speed (studs/s) of one zone area in one phase. InBand (T123): the
+-- area's sample line reaches the plateau band (highest surface >= Tide.Curve.BandBottom - Blend); only those
+-- areas are checked against Limit, the band-weighted curve deliberately rushes the level below the band.
 export type SweepStat = {
 	Owner: string,
 	Piece: number,
@@ -511,6 +513,7 @@ export type SweepStat = {
 	Crossing: number,
 	Peak: number,
 	Limit: number,
+	InBand: boolean,
 }
 
 local function isSpring(cycle: number): boolean
@@ -589,6 +592,8 @@ function MapAudit.sweepStats(): { SweepStat }
 	for i, p in phases do
 		levels[i] = phaseLevels(p)
 	end
+	local curve = Config.Tide.Curve
+	local bandFloor = curve.BandBottom - curve.Blend
 	local out: { SweepStat } = {}
 	for _, zone in Config.Zones do
 		for index, area in zone.Areas do
@@ -596,6 +601,11 @@ function MapAudit.sweepStats(): { SweepStat }
 				continue
 			end
 			local line = areaLine(area)
+			local top = -math.huge
+			for _, y in line do
+				top = math.max(top, y)
+			end
+			local inBand = top >= bandFloor
 			for i, p in phases do
 				local dry: { number } = {}
 				for k, level in levels[i] do
@@ -626,6 +636,7 @@ function MapAudit.sweepStats(): { SweepStat }
 					Crossing = crossing,
 					Peak = peak,
 					Limit = if p.Spring then audit.TideSpringMaxSpeed else audit.TideMaxSpeed,
+					InBand = inBand,
 				})
 			end
 		end
@@ -652,10 +663,11 @@ end
 -- Tide sweep check (T77): a 'sweep' finding per zone area / phase whose peak waterline speed exceeds the
 -- limit (From = crossing seconds, To = peak speed, Drop = limit), and a 'band' finding when
 -- Config.Tide.Curve.BandTop / BandBottom drift more than Audit.Tolerance from the highest / lowest slab top.
+-- Areas entirely below the plateau band (InBand false, T123) are not speed-checked.
 function MapAudit.sweep(): { Finding }
 	local out: { Finding } = {}
 	for _, s in MapAudit.sweepStats() do
-		if s.Peak > s.Limit then
+		if s.InBand and s.Peak > s.Limit then
 			table.insert(out, {
 				Kind = KIND_SWEEP,
 				Owner = s.Owner,
@@ -1035,7 +1047,7 @@ function MapAudit.report(): number
 	for _, s in MapAudit.sweepStats() do
 		print(
 			string.format(
-				"%s tide %s#%d %s %s: crossing %.1f s, peak %.1f studs/s (limit %.1f)",
+				"%s tide %s#%d %s %s: crossing %.1f s, peak %.1f studs/s (limit %.1f)%s",
 				LOG_PREFIX,
 				s.Owner,
 				s.Piece,
@@ -1043,7 +1055,8 @@ function MapAudit.report(): number
 				s.Phase,
 				s.Crossing,
 				s.Peak,
-				s.Limit
+				s.Limit,
+				if s.InBand then "" else " (below band, not checked)"
 			)
 		)
 	end
