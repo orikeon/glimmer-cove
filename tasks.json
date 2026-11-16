@@ -2309,7 +2309,7 @@
         "grid.set with no Action removes/hides any Action strip from a previous state; the icon is not left with an empty gap.",
         "Studio check (manual): open each of the five tabs on desktop and phone emulator, press an occupied slot, the inventory opens."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
