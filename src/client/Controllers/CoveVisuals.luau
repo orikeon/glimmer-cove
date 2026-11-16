@@ -10,6 +10,7 @@
 --    their pivot at graphics level >= SpinMinQuality when near the camera; parts tagged BlinkTag (the Wonder
 --    lighthouse lamp) blink. These are local CFrame / light writes on server-built decor; the server never animates.
 --  * Glim statues (T116): a statue-painted GlimBuilder model on every pedestal Top tagged Config.Statues.Tag.
+--  * cove upgrades (T120): annex detail cull on other players' plots, night lamps, cascade water shimmer.
 -- One Heartbeat connection animates residents, followers and decor. Every visual lives in Workspace.CoveVisuals.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -23,6 +24,7 @@ local Format = require(Shared:WaitForChild("Format"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local StatueInfo = require(Shared:WaitForChild("StatueInfo"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
+local WorldClock = require(Shared:WaitForChild("WorldClock"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
@@ -1017,6 +1019,234 @@ local function startStatues()
 	end
 end
 
+-- Cove upgrades (T120) -----------------------------------------------------------------------
+-- The server builds the shown upgrade levels into each plot (World/CoveUpgradeBuilder); here, client only:
+--  * annex detail Models (DetailTag) on OTHER players' plots are hidden below DetailMinQuality (local Transparency,
+--    lights off), like the kelp detail cull; the owner always sees their own;
+--  * night lamps (NightLampTag) switch to LampNightMaterial + PointLight at night, LampDayMaterial by day;
+--  * water parts (ShimmerTag, cascade pool) wave their Transparency by +-Shimmer.Amplitude near the camera at
+--    graphics >= Shimmer.MinQuality.
+
+local CU = Config.CoveUpgrades
+local SHIMMER = CU.Shimmer
+local LAMP_DAY = material(CU.LampDayMaterial)
+local LAMP_NIGHT = material(CU.LampNightMaterial)
+local HIDDEN_ALPHA = 1
+
+type Detail = { conns: { RBXScriptConnection }, plot: Model? }
+type Shimmer = { base: number, phase: number }
+
+local details: { [Instance]: Detail } = {}
+local hiddenParts: { [BasePart]: number } = {} -- part -> its own Transparency while hidden
+local lamps: { [BasePart]: boolean } = {}
+local shimmers: { [BasePart]: Shimmer } = {}
+local shimmerCount = 0
+local lampsNight = false
+local shimmerOn = false
+
+-- The CovePlot model holding `inst`, or nil.
+local function plotOf(inst: Instance): Model?
+	local node = inst.Parent
+	while node ~= nil do
+		if node:IsA("Model") and CollectionService:HasTag(node, TAG) then
+			return node
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
+local function applyLamp(part: BasePart)
+	local lit = lampsNight and hiddenParts[part] == nil
+	part.Material = if lampsNight then LAMP_NIGHT else LAMP_DAY
+	local light = part:FindFirstChildOfClass("PointLight")
+	if light then
+		light.Enabled = lit
+	end
+end
+
+local function detailHidden(d: Detail): boolean
+	local plot = d.plot
+	if plot ~= nil and plot:GetAttribute("OwnerUserId") == localPlayer.UserId then
+		return false
+	end
+	return Quality.level() < CU.DetailMinQuality
+end
+
+local function setPartHidden(part: BasePart, hide: boolean)
+	local saved = hiddenParts[part]
+	if hide and saved == nil then
+		hiddenParts[part] = part.Transparency
+		part.Transparency = HIDDEN_ALPHA
+	elseif not hide and saved ~= nil then
+		hiddenParts[part] = nil
+		part.Transparency = saved
+	end
+	if lamps[part] then
+		applyLamp(part)
+	end
+end
+
+local function applyDetail(inst: Instance, d: Detail)
+	local hide = detailHidden(d)
+	for _, p in inst:GetDescendants() do
+		if p:IsA("BasePart") then
+			setPartHidden(p, hide)
+		end
+	end
+end
+
+local function untrackDetail(inst: Instance)
+	local d = details[inst]
+	if d == nil then
+		return
+	end
+	details[inst] = nil
+	for _, c in d.conns do
+		c:Disconnect()
+	end
+	for _, p in inst:GetDescendants() do
+		if p:IsA("BasePart") then
+			setPartHidden(p, false)
+		end
+	end
+end
+
+local function trackDetail(inst: Instance)
+	if details[inst] ~= nil then
+		return
+	end
+	local d: Detail = { conns = {}, plot = plotOf(inst) }
+	details[inst] = d
+	table.insert(
+		d.conns,
+		inst.DescendantAdded:Connect(function(p: Instance)
+			if p:IsA("BasePart") then
+				setPartHidden(p, detailHidden(d))
+			end
+		end)
+	)
+	local plot = d.plot
+	if plot then
+		table.insert(
+			d.conns,
+			plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+				applyDetail(inst, d)
+			end)
+		)
+	end
+	-- Destroyed with its track Model on a rebuild: the tag-removed signal does not always fire for that.
+	table.insert(
+		d.conns,
+		inst.Destroying:Connect(function()
+			untrackDetail(inst)
+		end)
+	)
+	applyDetail(inst, d)
+end
+
+local function trackLamp(inst: Instance)
+	if inst:IsA("BasePart") then
+		lamps[inst] = true
+		applyLamp(inst)
+	end
+end
+
+local function untrackLamp(inst: Instance)
+	if inst:IsA("BasePart") then
+		lamps[inst] = nil
+	end
+end
+
+local function trackShimmer(inst: Instance)
+	if not inst:IsA("BasePart") or shimmers[inst] ~= nil then
+		return
+	end
+	shimmerCount += 1
+	shimmers[inst] = { base = inst.Transparency, phase = shimmerCount * SHIMMER.PhaseStep }
+end
+
+local function untrackShimmer(inst: Instance)
+	if not inst:IsA("BasePart") then
+		return
+	end
+	local s = shimmers[inst]
+	if s then
+		shimmers[inst] = nil
+		inst.Transparency = s.base
+	end
+end
+
+local function refreshLamps()
+	local night = WorldClock.isNight()
+	if night == lampsNight then
+		return
+	end
+	lampsNight = night
+	for part in lamps do
+		applyLamp(part)
+	end
+end
+
+local function refreshUpgradeQuality()
+	for inst, d in details do
+		applyDetail(inst, d)
+	end
+	local on = Quality.level() >= SHIMMER.MinQuality
+	if on ~= shimmerOn then
+		shimmerOn = on
+		if not on then
+			for part, s in shimmers do
+				part.Transparency = s.base
+			end
+		end
+	end
+end
+
+local function stepShimmer(now: number)
+	if not shimmerOn or next(shimmers) == nil then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else nil
+	for part, s in shimmers do
+		if eye ~= nil and (part.Position - eye).Magnitude > SHIMMER.MaxDistance then
+			continue
+		end
+		local wave = SHIMMER.Amplitude * math.sin(now * SHIMMER.Speed + s.phase)
+		part.Transparency = math.clamp(s.base + wave, 0, 1)
+	end
+end
+
+local function watchTag(tag: string, add: (Instance) -> (), remove: (Instance) -> ())
+	CollectionService:GetInstanceAddedSignal(tag):Connect(add)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(remove)
+	for _, inst in CollectionService:GetTagged(tag) do
+		add(inst)
+	end
+end
+
+local function startCoveUpgrades()
+	lampsNight = WorldClock.isNight()
+	shimmerOn = Quality.level() >= SHIMMER.MinQuality
+	watchTag(CU.NightLampTag, trackLamp, untrackLamp)
+	watchTag(CU.DetailTag, trackDetail, untrackDetail)
+	watchTag(CU.ShimmerTag, trackShimmer, untrackShimmer)
+	local ok, err = pcall(function()
+		local settings = UserSettings():GetService("UserGameSettings")
+		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshUpgradeQuality)
+	end)
+	if not ok then
+		warn(`[CoveVisuals] cove upgrade graphics level changes not watched: {tostring(err)}`)
+	end
+	task.spawn(function()
+		while started do
+			refreshLamps()
+			task.wait(CU.LampCheckInterval)
+		end
+	end)
+end
+
 -- Animation (single Heartbeat) ---------------------------------------------------------------
 
 local function stepFollowers(pe: PlayerEntry, now: number, alpha: number, sid: number)
@@ -1087,6 +1317,7 @@ local function step(dt: number)
 		stepFollowers(pe, now, alpha, sid)
 	end
 	stepDecor(now)
+	stepShimmer(now)
 end
 
 function CoveVisuals.start()
@@ -1110,6 +1341,7 @@ function CoveVisuals.start()
 
 	startDecorMotion()
 	startStatues()
+	startCoveUpgrades()
 	heartbeat = RunService.Heartbeat:Connect(step)
 
 	task.spawn(function()

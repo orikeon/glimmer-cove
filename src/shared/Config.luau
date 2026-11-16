@@ -44,7 +44,7 @@ local COVE_ANCHORS: { Vector3 } = {
 }
 local COVE_CLAM = Vector3.new(5, 4, 5)
 local COVE_SIGN_BOARD = Vector3.new(6, 2.4, 0.3)
--- Plot origins (T119 layout, see Config.Cove); listed here so the part budget below can count the plots.
+-- Plot origins (T119 layout, see Config.Cove); listed here next to the T120 cove layout constants.
 local COVE_CENTERS: { Vector3 } = {
 	Vector3.new(-81, 6, -62), Vector3.new(-27, 6, -62), Vector3.new(27, 6, -62), Vector3.new(81, 6, -62),
 	Vector3.new(-81, 6, -124), Vector3.new(-27, 6, -124), Vector3.new(27, 6, -124), Vector3.new(81, 6, -124),
@@ -66,8 +66,11 @@ local COVE_BACK_STRIP = 12 -- studs of pad depth behind local Z PadMin.Z + COVE_
 -- Worst-case BaseParts per plot and track (T120, colliders included); Pad = the path strip (the pad itself is
 -- only recoloured), Clam = 0 (the clam visual is only recoloured).
 local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 0 }
--- World + Nodes BaseParts before the cove upgrades (GDD 8 budget; T82 kelp raise: 1400 -> 1605).
-local WORLD_PARTS_BASE = 1605
+-- Part budget (GDD 8) as fixed declared numbers, deliberately NOT derived from COVE_UPGRADE_PART_CAPS, so
+-- MapAudit.coveUpgrades can verify the caps against it: base 1400, T82 kelp raise +205, T120 cove allowance +568.
+local WORLD_PARTS_GDD = 1400
+local WORLD_PARTS_KELP_RAISE = 205
+local WORLD_PARTS_COVE_UPGRADES = 568
 
 export type FenceRun = { A: Vector3, B: Vector3 }
 export type FenceLayout = { Runs: { FenceRun }, Corners: { Vector3 }, GapPosts: { Vector3 }, MidPosts: { Vector3 } }
@@ -100,14 +103,6 @@ local function fenceLayout(): FenceLayout
 		GapPosts = { frontGapL, frontGapR, backGapL, backGapR },
 		MidPosts = mids,
 	}
-end
-
-local function coveUpgradePartsPerPlot(): number
-	local n = 0
-	for _, cap in COVE_UPGRADE_PART_CAPS do
-		n += cap
-	end
-	return n
 end
 
 -- Decor footprints (studs, square): every non-Wonder decor stays within DECOR_MAX_FOOTPRINT (Grand rows are
@@ -580,10 +575,12 @@ local Config = {
 		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
 		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
 		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
-		-- T120: + worst case of the cove upgrades: 8 plots x (fence 24 + pool 16 + annex 30 + pad 1 + clam 0 = 71)
-		-- = 568, 1605 -> 2173 (CoveUpgrades.PartCaps; MapAudit.coveUpgrades reports it).
-		BaseWorldParts = WORLD_PARTS_BASE,
-		MaxWorldParts = WORLD_PARTS_BASE + coveUpgradePartsPerPlot() * #COVE_CENTERS,
+		-- T120: + a declared cove upgrade allowance of 568 (sized for 8 plots x (fence 24 + pool 16 + annex 30 +
+		-- pad 1 + clam 0 = 71)), 1605 -> 2173. The allowance is a fixed number, not summed from
+		-- CoveUpgrades.PartCaps: MapAudit.coveUpgrades flags it when the caps x plots outgrow it.
+		BaseWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE,
+		CoveUpgradeParts = WORLD_PARTS_COVE_UPGRADES,
+		MaxWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE + WORLD_PARTS_COVE_UPGRADES,
 		BudgetCheckDelay = 15, -- seconds after WorldService.start before the part budget is counted
 		BudgetRecheckDebounce = 10, -- seconds: node spawns after the first count trigger at most one recount per window
 	},
@@ -876,7 +873,8 @@ local Config = {
 		ShownAttributePrefix = "Upgrade_",
 		RateInterval = 0.4, ShowOnBuy = true,
 		DetailTag = "CoveAnnexDetail", DetailMinQuality = 4,
-		NightLampTag = "CoveNightLamp", LampDayMaterial = "SmoothPlastic", LampNightMaterial = "Neon",
+		-- LampCheckInterval: client seconds between two day / night checks of the lamps.
+		NightLampTag = "CoveNightLamp", LampDayMaterial = "SmoothPlastic", LampNightMaterial = "Neon", LampCheckInterval = 1,
 		ShimmerTag = "CoveShimmer",
 		Shimmer = { Amplitude = 0.12, Speed = 2.2, PhaseStep = 1.7, MinQuality = 4, MaxDistance = 200 },
 		-- Fence ring (layout at the top of this file). Thickness = collider / audit footprint across a run.
@@ -889,8 +887,8 @@ local Config = {
 			-- 12 square posts + 6 woven panels.
 			WovenFence = { PostHeight = 3.2, PostSize = 0.7, PanelHeight = 2.4, PanelBottom = 0.3, PanelThickness = 0.3,
 				PostMaterial = "Wood", PostColor = hex("#8A5A33"), PanelMaterial = "Fabric", PanelColor = hex("#D9B77E") },
-			-- 6 wall runs + a coral knob on all 12 post points.
-			CoralWall = { Height = 2.6, Thickness = 0.8, Knob = Vector3.new(1.6, 1.2, 1.6),
+			-- 6 wall runs + a coral knob on all 12 post points (Knob X/Z <= 2 * Inset so corner knobs stay on the pad).
+			CoralWall = { Height = 2.6, Thickness = 0.8, Knob = Vector3.new(1.2, 1, 1.2),
 				WallMaterial = "Limestone", WallColor = hex("#FF9EAE"), KnobMaterial = "Pebble", KnobColor = hex("#FF6F8A") },
 			-- 8 posts (corners, gap ends) + 6 rails + a night lamp on each of the 4 gap posts.
 			PearlRail = { PostHeight = 3.2, PostDiameter = 0.5, RailHeight = 2.9, RailDiameter = 0.35, Lamp = 0.9,
@@ -957,7 +955,8 @@ local Config = {
 			-- Floor, back and side walls, front pillars + lintel, pitched roof + ridge; detail: boat hull and 2 seats,
 			-- 2 oars, 2 crates, 2 buoys on the side walls, rope coil, night lantern under the lintel.
 			BoatShed = { Floor = Vector3.new(13, 0.3, 9.4), WallHeight = 5, Wall = 0.4, Width = 13.6, Depth = 9.2,
-				Pillar = 0.8, Lintel = Vector3.new(13.6, 1, 0.6), RoofPitch = 25, RoofOverhang = 0.4, RoofWidth = 14,
+				-- RoofOverhang 0.3: Depth / 2 + overhang + the tilted slab edge stays inside Annex.Size.Z / 2.
+				Pillar = 0.8, Lintel = Vector3.new(13.6, 1, 0.6), RoofPitch = 25, RoofOverhang = 0.3, RoofWidth = 14,
 				RoofThickness = 0.35, Ridge = 0.5, Hull = Vector3.new(3.2, 1.4, 7), HullLift = 0.9,
 				Seat = Vector3.new(2.8, 0.25, 0.8), SeatZ = 1.6, Oar = Vector3.new(0.25, 0.15, 4), OarX = 4.6, OarTilt = 70,
 				Crate = 1.6, CrateX = 4.8, CrateZ = -2.8, Buoy = 1.2, BuoyY = 3, CoilHeight = 0.4, CoilDiameter = 1.4,

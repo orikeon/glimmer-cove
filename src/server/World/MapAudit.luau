@@ -3,7 +3,9 @@
 -- platform edge with an exposed side, overlapping platforms, uncovered sea floor, wrongly tilted slabs and
 -- creased wide twisted ramps (T74), valleys between slabs of different tilt direction (T76), and the tide
 -- sweep (T77): peak waterline speed across every zone area and the tide curve band vs the slab extremes, and
--- the cove pad layout (T119): pads inside the island, apart from each other and clear of hub props.
+-- the cove pad layout (T119): pads inside the island, apart from each other and clear of hub props, and the cove
+-- upgrades (T120): fence / annex / pool shape / pad path clear of decor anchors, clam, sign, spawn and the delivery
+-- path, inside the pad, and the worst-case part budget.
 -- Creates no Instances and never yields. Ridge rule (T76, Data/Zones header): every slab descends away from the
 -- Z -60 ridge, in the direction Config.World.SeawardByZone gives its zone (default "+Z").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -791,6 +793,201 @@ function MapAudit.pads(): { Finding }
 	return out
 end
 
+-- Cove upgrades (T120) ------------------------------------------------------------------------
+-- A pure check in local plot coordinates (every plot shares the layout): the worst-case footprint of each upgrade
+-- piece (fence runs at their widest level, the annex area, the pool shape reach, the pad path) against the decor
+-- anchor footprints (Wonder size on Wonder spots), the clam, the sign, the spawn circle and the delivery path, plus
+-- the pad / back strip bounds and the worst-case part budget.
+
+type Circle = { X: number, Z: number, R: number }
+type Shape = { Name: string, Rect: Rect?, Circle: Circle? }
+
+local KIND_COVE = "CoveUpgrade"
+local KIND_COVE_BUDGET = "CoveBudget"
+local EDGE_BOUNDS = "Bounds"
+local EDGE_PARTS = "Parts"
+
+local function rectShape(name: string, at: Vector3, size: Vector3): Shape
+	return { Name = name, Rect = footprint(at, size) }
+end
+
+local function circleShape(name: string, at: Vector3, radius: number): Shape
+	return { Name = name, Circle = { X = at.X, Z = at.Z, R = radius } }
+end
+
+-- Clear distance from `rect` to `circle` (< 0: they overlap).
+local function rectCircleGap(rect: Rect, circle: Circle): number
+	local dx = math.max(rect.MinX - circle.X, 0, circle.X - rect.MaxX)
+	local dz = math.max(rect.MinZ - circle.Z, 0, circle.Z - rect.MaxZ)
+	if dx == 0 and dz == 0 then
+		return -circle.R
+	end
+	return math.sqrt(dx * dx + dz * dz) - circle.R
+end
+
+local function shapeGap(a: Shape, b: Shape): number
+	local ar, br, ac, bc = a.Rect, b.Rect, a.Circle, b.Circle
+	if ar and br then
+		return gap(ar, br)
+	elseif ar and bc then
+		return rectCircleGap(ar, bc)
+	elseif ac and br then
+		return rectCircleGap(br, ac)
+	elseif ac and bc then
+		return math.sqrt((ac.X - bc.X) ^ 2 + (ac.Z - bc.Z) ^ 2) - ac.R - bc.R
+	end
+	return math.huge
+end
+
+-- Widest half-width across a fence run over every fence level (posts, walls, knobs, lamps, the collider).
+local function fenceHalfWidth(): number
+	local F = Config.CoveUpgrades.Fence
+	local widths = {
+		F.Thickness,
+		F.RopePosts.PostDiameter,
+		F.WovenFence.PostSize,
+		F.WovenFence.PanelThickness,
+		F.CoralWall.Thickness,
+		F.CoralWall.Knob.X,
+		F.CoralWall.Knob.Z,
+		F.PearlRail.PostDiameter,
+		F.PearlRail.Lamp,
+	}
+	local widest = 0
+	for _, w in widths do
+		widest = math.max(widest, w)
+	end
+	return widest / 2
+end
+
+-- Upgrade pieces: { track id, worst-case X/Z footprint }.
+local function coveUpgradePieces(): { { Track: string, Shape: Shape } }
+	local C = Config.Cove
+	local CU = Config.CoveUpgrades
+	local list: { { Track: string, Shape: Shape } } = {}
+	local hw = fenceHalfWidth()
+	for i, run in CU.Fence.Layout.Runs do
+		local rect: Rect = {
+			MinX = math.min(run.A.X, run.B.X) - hw,
+			MaxX = math.max(run.A.X, run.B.X) + hw,
+			MinZ = math.min(run.A.Z, run.B.Z) - hw,
+			MaxZ = math.max(run.A.Z, run.B.Z) + hw,
+		}
+		table.insert(list, { Track = "fence", Shape = { Name = `fence{i}`, Rect = rect } })
+	end
+	table.insert(list, { Track = "annex", Shape = rectShape("annex", CU.Annex.Center, CU.Annex.Size) })
+	table.insert(list, { Track = "pool", Shape = circleShape("pool", C.Local.Pool, CU.Pool.Reach) })
+	local pad = CU.Pad
+	local fromZ = C.Local.Pool.Z + CU.Pool.Reach
+	local pathAt = Vector3.new(pad.PathX, 0, (fromZ + C.PadMax.Z) / 2)
+	table.insert(list, {
+		Track = "pad",
+		Shape = rectShape("path", pathAt, Vector3.new(pad.PathWidth, 0, C.PadMax.Z - fromZ)),
+	})
+	return list
+end
+
+-- Everything an upgrade piece must not overlap. The delivery path runs from the pad front to the pool rim.
+local function coveObstacles(): { Shape }
+	local C = Config.Cove
+	local CU = Config.CoveUpgrades
+	local S = Config.DecorShapes
+	local wonder: { [number]: boolean } = {}
+	for _, spot in Config.DecorRules.WonderSpots do
+		wonder[spot] = true
+	end
+	local list: { Shape } = {}
+	for i, anchor in C.Anchors do
+		local side = if wonder[i] then S.WonderFootprint else S.MaxFootprint
+		table.insert(list, rectShape(`decor{i}`, anchor, Vector3.new(side, 0, side)))
+	end
+	table.insert(list, rectShape("clam", C.Local.Clam, C.Clam))
+	-- The sign is its post (a circle around the sign point) plus the board, which CoveBuilder.buildSign hangs on the
+	-- +Z face of the post: Z from SignPostDiameter / 2 to SignPostDiameter / 2 + SignBoard.Z past the post centre.
+	local postRadius = C.SignPostDiameter / 2
+	table.insert(list, circleShape("signPost", C.Local.Sign, postRadius))
+	local boardAt = C.Local.Sign + Vector3.new(0, 0, postRadius + C.SignBoard.Z / 2)
+	table.insert(list, rectShape("signBoard", boardAt, C.SignBoard))
+	table.insert(list, circleShape("spawn", C.Local.Spawn, CU.Audit.SpawnRadius))
+	local rimZ = C.Local.Pool.Z + CU.Pool.Reach
+	local deliveryAt = Vector3.new(C.Local.Spawn.X, 0, (rimZ + C.PadMax.Z) / 2)
+	table.insert(list, rectShape("delivery", deliveryAt, Vector3.new(CU.Audit.DeliveryWidth, 0, C.PadMax.Z - rimZ)))
+	return list
+end
+
+-- Worst-case cove upgrade BaseParts on every plot (summed from CoveUpgrades.PartCaps), and the fixed allowance
+-- Config.Perf declares for them (independent of the caps, so a cap raise past it is caught here).
+function MapAudit.coveUpgradeParts(): (number, number)
+	local perPlot = 0
+	for _, cap in Config.CoveUpgrades.PartCaps do
+		perPlot += cap
+	end
+	return perPlot * #Config.Cove.Centers, Config.Perf.CoveUpgradeParts
+end
+
+function MapAudit.coveUpgrades(): { Finding }
+	local out: { Finding } = {}
+	local C = Config.Cove
+	local CU = Config.CoveUpgrades
+	local eps = W.SeamEpsilon
+	local function add(piece: number, edge: string, from: number, to: number, other: string?)
+		table.insert(out, {
+			Kind = KIND_COVE,
+			Owner = PAD_OWNER,
+			Piece = piece,
+			Edge = edge,
+			From = from,
+			To = to,
+			Drop = to - from,
+			Other = other,
+		})
+	end
+	local padBounds: Rect = { MinX = C.PadMin.X, MaxX = C.PadMax.X, MinZ = C.PadMin.Z, MaxZ = C.PadMax.Z }
+	local annexBounds: Rect = { MinX = C.PadMin.X, MaxX = C.PadMax.X, MinZ = C.PadMin.Z, MaxZ = C.PadMin.Z + CU.Annex.BackStrip }
+	local obstacles = coveObstacles()
+	for i, piece in coveUpgradePieces() do
+		local shape = piece.Shape
+		-- Inside the pad (annex: inside the back strip); margin < 0 = sticks out.
+		local bounds = if piece.Track == "annex" then annexBounds else padBounds
+		local r = shape.Rect
+		if r == nil then
+			local c = shape.Circle :: Circle
+			r = footprint(Vector3.new(c.X, 0, c.Z), Vector3.one * 2 * c.R)
+		end
+		assert(r, "cove upgrade piece without a shape")
+		local margin = math.min(r.MinX - bounds.MinX, bounds.MaxX - r.MaxX, r.MinZ - bounds.MinZ, bounds.MaxZ - r.MaxZ)
+		if margin < -eps then
+			add(i, EDGE_BOUNDS, margin, 0, `{piece.Track}/{shape.Name}`)
+		end
+		for _, o in obstacles do
+			-- The pool is where the delivery path and the pad path lead: touching it is the point.
+			if o.Name == "delivery" and (piece.Track == "pool" or piece.Track == "pad") then
+				continue
+			end
+			if o.Name == "spawn" and piece.Track == "pad" then
+				continue -- the flat path runs under the spawn point by design
+			end
+			local g = shapeGap(shape, o)
+			if g < -eps then
+				add(i, `{piece.Track}/{shape.Name}`, g, 0, o.Name)
+			end
+		end
+	end
+	local worst, allowance = MapAudit.coveUpgradeParts()
+	if worst > allowance then
+		table.insert(out, {
+			Kind = KIND_COVE_BUDGET,
+			Owner = PAD_OWNER,
+			Piece = #C.Centers,
+			Edge = EDGE_PARTS,
+			From = worst,
+			To = allowance,
+			Drop = worst - allowance,
+		})
+	end
+	return out
+end
+
 function MapAudit.run(): { Finding }
 	local all: { Finding } = {}
 	for _, part in
@@ -802,6 +999,7 @@ function MapAudit.run(): { Finding }
 			MapAudit.creases(),
 			MapAudit.sweep(),
 			MapAudit.pads(),
+			MapAudit.coveUpgrades(),
 		}
 	do
 		table.move(part, 1, #part, #all + 1, all)
@@ -849,6 +1047,11 @@ function MapAudit.report(): number
 			)
 		)
 	end
+	-- Cove upgrade part budget (T120): worst case for every plot maxed vs the Config.Perf raise.
+	local worst, allowance = MapAudit.coveUpgradeParts()
+	print(
+		`{LOG_PREFIX} cove upgrades worst case {worst} parts for {#Config.Cove.Centers} plots (allowance {allowance}, base {Config.Perf.BaseWorldParts}, MaxWorldParts {Config.Perf.MaxWorldParts})`
+	)
 	if n > 0 then
 		warn(`{LOG_PREFIX} {n} findings`)
 	else

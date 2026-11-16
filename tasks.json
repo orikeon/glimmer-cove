@@ -2487,7 +2487,7 @@
         "Worst-case part count for 8 maxed plots is reported and within Config budget.",
         "Studio check (manual): buy and show every level on one plot, walk in and out, deliver a bucket, place decor in all 8 spots."
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T121",

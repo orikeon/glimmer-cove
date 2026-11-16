@@ -5,6 +5,8 @@
 -- Glim statues (T116): place owned ones through SetDecor, commission new ones through CommissionStatue.
 -- Decor dyes (T118): the piece placed in the open spot gets a Dye section (main / accent palette rows) that fires
 -- DyeDecor.
+-- Upgrade cove tab (T120): one row per cove upgrade track; Buy fires BuyCoveUpgrade, the Look Inventory fires
+-- ShowCoveUpgrade (purely visual plot upgrades, server-checked).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -1595,6 +1597,350 @@ local function buildDecorTab(body: Frame)
 	local list = Panel.list(content)
 	decorGrid = SlotGrid.new(list, { Count = DECOR_SLOT_COUNT, LayoutOrder = 1 })
 end
+
+-- Upgrade cove tab (T120) -----------------------------------------------------------------------
+-- A hint line over one row per Config.CoveUpgradeTracks track: [shown look icon][track name / showing + next]
+-- [Look][Buy]. Buy fires BuyCoveUpgrade (next level in order); Look opens an Inventory of the track's looks
+-- (default + every level) where an owned look is shown through ShowCoveUpgrade and the next level can be bought.
+-- The server checks order, price and ownership; the client only mirrors state.cove.
+
+local CU_UI = Config.CoveUpgrades.Ui
+local COVE_TAB = CU_UI.TabName
+local COVE_DEFAULT_ID = "default" -- Inventory item Id of the default look (level id "")
+local COVE_ICON_PREFIX = "cove_"
+
+type CoveTrack = typeof(Config.CoveUpgradeTracks[1])
+type CoveLevel = typeof(Config.CoveUpgradeTracks[1].Levels[1])
+type CoveRow = {
+	track: CoveTrack,
+	frame: Frame,
+	icon: Frame,
+	iconKey: string?,
+	line: TextLabel,
+	buy: TextButton,
+	lastOwned: number?,
+	lastShown: number?,
+}
+
+local coveRows: { CoveRow } = {}
+local coveInv: Inventory.Handle? = nil
+local coveInvTrack: CoveTrack? = nil
+local coveQueued = false
+local coveConfirmUntil = 0
+
+-- Owned level count (0..#Levels) of `track` from state.cove.
+local function coveOwned(track: CoveTrack): number
+	local cove = stateTable("cove")
+	local owned = if type(cove.owned) == "table" then cove.owned else {}
+	local n = owned[track.Id]
+	if type(n) ~= "number" or n ~= n then
+		return 0
+	end
+	return math.clamp(math.floor(n), 0, #track.Levels)
+end
+
+-- Index (1..#Levels) of the shown level, 0 = the default look.
+local function coveShownIndex(track: CoveTrack): number
+	local cove = stateTable("cove")
+	local shown = if type(cove.shown) == "table" then cove.shown else {}
+	local id = shown[track.Id]
+	if type(id) ~= "string" or id == EMPTY then
+		return 0
+	end
+	for i, level in track.Levels do
+		if level.Id == id and i <= coveOwned(track) then
+			return i
+		end
+	end
+	return 0
+end
+
+local function coveLevelName(track: CoveTrack, index: number): string
+	local level = track.Levels[index]
+	return if level then level.Name else track.DefaultName
+end
+
+local function coveSpec(track: CoveTrack, index: number): ItemIcon.IconSpec
+	local level = track.Levels[index]
+	if level then
+		return { Glyph = level.Glyph, Color = level.Color, Key = `{COVE_ICON_PREFIX}{track.Id}_{level.Id}` }
+	end
+	return { Glyph = track.DefaultGlyph, Color = track.DefaultColor, Key = `{COVE_ICON_PREFIX}{track.Id}_{COVE_DEFAULT_ID}` }
+end
+
+local function fireCove(remote: string, ...: any)
+	coveConfirmUntil = os.clock() + CU_UI.ConfirmWindow
+	Remotes.event(remote):FireServer(...)
+end
+
+local function buyCove(track: CoveTrack)
+	local level = track.Levels[coveOwned(track) + 1]
+	if level == nil or pearls() < level.Pearls then
+		Sound.play("ui_error")
+		return
+	end
+	fireCove("BuyCoveUpgrade", track.Id)
+end
+
+local function showCove(track: CoveTrack, index: number)
+	if index > coveOwned(track) or index == coveShownIndex(track) then
+		Sound.play("ui_error")
+		return
+	end
+	local level = track.Levels[index]
+	fireCove("ShowCoveUpgrade", track.Id, if level then level.Id else EMPTY)
+end
+
+-- One Inventory item per look of `track`: the default (index 0) then every level in order.
+local function coveItems(track: CoveTrack): { Inventory.Item }
+	local owned = coveOwned(track)
+	local shown = coveShownIndex(track)
+	local have = pearls()
+	local items: { Inventory.Item } = {}
+	for index = 0, #track.Levels do
+		local level: CoveLevel? = track.Levels[index]
+		local spec = coveSpec(track, index)
+		local isOwned = index <= owned
+		local lines: { Inventory.Line } = { { Text = if level then level.Line else track.DefaultLine } }
+		local badge: string
+		local badgeColor: Color3? = nil
+		local action: Inventory.Action
+		if index == shown then
+			badge = CU_UI.ShownBadge
+			badgeColor = Ui.colors.Good
+			action = { Text = CU_UI.ShownText, Kind = KIND_DISABLED }
+		elseif isOwned then
+			badge = if level then CU_UI.OwnedBadge else CU_UI.DefaultBadge
+			action = {
+				Text = CU_UI.ShowText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					showCove(track, index)
+				end,
+			}
+		else
+			local price = if level then level.Pearls else 0
+			badge = string.format(CU_UI.PriceBadge, Format.number(price))
+			if index == owned + 1 then
+				action = {
+					Text = string.format(CU_UI.BuyText, Format.number(price)),
+					Kind = if have >= price then KIND_GOOD else KIND_DISABLED,
+					OnPress = function()
+						buyCove(track)
+					end,
+				}
+			else
+				action = {
+					Text = string.format(CU_UI.LockedText, coveLevelName(track, index - 1)),
+					Kind = KIND_DISABLED,
+				}
+			end
+		end
+		if level then
+			table.insert(lines, {
+				Text = if isOwned then CU_UI.OwnedText else string.format(CU_UI.PriceText, Format.number(level.Pearls)),
+				Color = if isOwned then Ui.colors.Good else P.SubText,
+			})
+		end
+		table.insert(items, {
+			Id = if level then level.Id else COVE_DEFAULT_ID,
+			Name = coveLevelName(track, index),
+			IconKey = spec.Key,
+			DrawIcon = function(holder: Frame)
+				ItemIcon.glyph(holder, spec)
+			end,
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Dim = not isOwned,
+			Lines = lines,
+			Actions = { action },
+		})
+	end
+	return items
+end
+
+local function closeCoveInventory()
+	local inv = coveInv
+	if inv then
+		inv.close()
+	end
+end
+
+local function openCoveInventory(track: CoveTrack)
+	local shown = track.Levels[coveShownIndex(track)]
+	local handle = Inventory.open(CovePanel.panel, {
+		Title = string.format(CU_UI.InvTitle, track.Name),
+		EmptyText = CU_UI.InvEmpty,
+		SelectedId = if shown then shown.Id else COVE_DEFAULT_ID,
+	})
+	coveInv = handle
+	coveInvTrack = track
+	handle.Frame.Destroying:Once(function()
+		if coveInv == handle then
+			coveInv = nil
+			coveInvTrack = nil
+		end
+	end)
+	handle.setItems(coveItems(track))
+end
+
+local function refreshCove()
+	local have = pearls()
+	local pressed = os.clock() <= coveConfirmUntil
+	local confirm = false
+	for _, row in coveRows do
+		local track = row.track
+		local owned = coveOwned(track)
+		local shown = coveShownIndex(track)
+		local spec = coveSpec(track, shown)
+		if row.iconKey ~= spec.Key then
+			row.iconKey = spec.Key
+			ItemIcon.clear(row.icon)
+			ItemIcon.glyph(row.icon, spec)
+		end
+		local nextLevel = track.Levels[owned + 1]
+		local text = string.format(CU_UI.ShowingText, coveLevelName(track, shown))
+		if nextLevel then
+			text ..= string.format(CU_UI.NextText, nextLevel.Name)
+			setBuyLook(row.buy, Format.number(nextLevel.Pearls), true, have >= nextLevel.Pearls)
+		else
+			text ..= CU_UI.AllOwnedText
+			setBuyLook(row.buy, CU_UI.MaxText, false, false)
+		end
+		row.line.Text = text
+		-- Our own Buy / Show landed (state changed within ConfirmWindow of the press): pop on a buy, confirm sound.
+		local last, lastShown = row.lastOwned, row.lastShown
+		if pressed and last ~= nil and (owned ~= last or shown ~= lastShown) then
+			confirm = true
+			if owned > last then
+				Ui.pop(row.frame)
+			end
+		end
+		row.lastOwned = owned
+		row.lastShown = shown
+	end
+	if confirm then
+		coveConfirmUntil = 0
+		Sound.play("ui_confirm")
+	end
+	local inv, track = coveInv, coveInvTrack
+	if inv and track then
+		inv.setItems(coveItems(track))
+	end
+end
+
+-- Several state keys often change in one patch: coalesce them into one refresh.
+local function queueCoveRefresh()
+	if coveQueued then
+		return
+	end
+	coveQueued = true
+	task.defer(function()
+		coveQueued = false
+		refreshCove()
+	end)
+end
+
+local function buildCoveRow(list: ScrollingFrame, index: number, track: CoveTrack): CoveRow
+	local height = Panel.rowHeight()
+	local frame = Panel.row(list, height)
+	frame.Name = track.Id
+	frame.LayoutOrder = index
+
+	-- Fixed-width columns from the right edge: [inset][Buy][inset][Look][inset]; the info column fills the rest.
+	local buyWidth = math.max(P.BuyButtonWidth, P.ButtonMin.X)
+	local lookWidth = math.max(CU_UI.LookButtonWidth, P.ButtonMin.X)
+	local buttonHeight = height - P.RowInset * 2
+	local rightArea = P.RowInset + buyWidth + P.RowInset + lookWidth + P.RowInset
+
+	local iconSide = math.max(0, buttonHeight)
+	local icon = Instance.new("Frame")
+	icon.Name = "Icon"
+	icon.BackgroundTransparency = 1
+	icon.BorderSizePixel = 0
+	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
+	icon.Size = UDim2.fromOffset(iconSide, iconSide)
+	icon.Parent = frame
+	local infoLeft = P.RowInset + iconSide + P.RowTextPad
+
+	local info = Instance.new("Frame")
+	info.Name = "Info"
+	info.BackgroundTransparency = 1
+	info.BorderSizePixel = 0
+	info.Position = UDim2.fromOffset(infoLeft, 0)
+	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
+	info.ClipsDescendants = true
+	info.Parent = frame
+
+	Ui.label({
+		Name = "Name",
+		Text = track.Name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
+		Parent = info,
+	})
+	local line = Ui.label({
+		Name = "Line",
+		Text = "",
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
+		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
+		Parent = info,
+	})
+
+	local look = Panel.button(frame, CU_UI.LookText, Vector2.new(lookWidth, buttonHeight))
+	look.Name = "Look"
+	look.AnchorPoint = Vector2.new(1, 0.5)
+	look.Position = UDim2.new(1, -(buyWidth + P.RowInset * 2), 0.5, 0)
+	look.Activated:Connect(function()
+		openCoveInventory(track)
+	end)
+
+	local buy = Panel.button(frame, "", Vector2.new(buyWidth, buttonHeight))
+	buy.Name = "Buy"
+	buy.AnchorPoint = Vector2.new(1, 0.5)
+	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	buy.Activated:Connect(function()
+		buyCove(track)
+	end)
+
+	return {
+		track = track,
+		frame = frame,
+		icon = icon,
+		iconKey = nil,
+		line = line,
+		buy = buy,
+		lastOwned = nil,
+		lastShown = nil,
+	}
+end
+
+local function buildCoveTab(body: Frame)
+	local hint = Ui.label({
+		Name = "Hint",
+		Text = CU_UI.HintText,
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, CU_UI.HintHeight),
+		Parent = body,
+	})
+	Ui.hintText(hint)
+
+	local content = Instance.new("Frame")
+	content.Name = "Content"
+	content.BackgroundTransparency = 1
+	content.BorderSizePixel = 0
+	content.Position = UDim2.fromOffset(0, CU_UI.HintHeight + P.Pad)
+	content.Size = UDim2.new(1, 0, 1, -(CU_UI.HintHeight + P.Pad))
+	content.Parent = body
+	local list = Panel.list(content)
+	for i, track in Config.CoveUpgradeTracks do
+		table.insert(coveRows, buildCoveRow(list, i, track))
+	end
+end
+
 function CovePanel.init()
 	local panel = Panel.create({ Name = "Cove", Title = "Your Cove", Tabs = { UPGRADES_TAB } })
 	CovePanel.panel = panel
@@ -1616,17 +1962,20 @@ function CovePanel.init()
 
 	buildPoolTab(panel.addTab(POOL_TAB))
 	buildDecorTab(panel.addTab(DECOR_TAB))
+	buildCoveTab(panel.addTab(COVE_TAB))
 	panel.setTab(POOL_TAB)
-	-- Every open starts on the Pool tab's slot grid (and the Decor tab's slot grid); both inventories also close
+	-- Every open starts on the Pool tab's slot grid (and the Decor tab's slot grid); the inventories also close
 	-- themselves on panel close / tab change.
 	panel.onOpen(function()
 		panel.setTab(POOL_TAB)
 		closeInventory()
 		closeDecorInventory()
+		closeCoveInventory()
 	end)
 	updatePoolHeader()
 	refreshPool()
 	refreshDecor()
+	refreshCove()
 end
 
 function CovePanel.start()
@@ -1659,6 +2008,9 @@ function CovePanel.start()
 	State.onChanged("level", queueDecorRefresh)
 	State.onChanged("glims", queueDecorRefresh) -- T116: newly caught keys can be commissioned as statues
 	lastDecorSig = decorSignature()
+
+	State.onChanged("cove", queueCoveRefresh) -- T120
+	State.onChanged("pearls", queueCoveRefresh)
 end
 
 return CovePanel
