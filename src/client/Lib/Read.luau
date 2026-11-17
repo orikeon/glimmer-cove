@@ -4,6 +4,7 @@
 --   num(v, default?)  number and not NaN, else default (0). +-inf passes, like the panel copies.
 --   tbl(v)            table, else a new empty table.
 --   str(v, default?)  string, else default ("").
+--   positiveInt(v)    true for a whole number > 0 (NaN / +-inf rejected); a marketplace id, Id 0 = disabled.
 -- Differing copy (keep it local when that panel switches over): CatchFx.num also rejects +-inf.
 local Read = {}
 
@@ -17,6 +18,10 @@ end
 
 function Read.str(v: any, default: string?): string
 	return if type(v) == "string" then v else (default or "")
+end
+
+function Read.positiveInt(v: any): boolean
+	return type(v) == "number" and v == v and v > 0 and v % 1 == 0
 end
 
 return Read

@@ -18,6 +18,7 @@ local WorldMods = require(Shared:WaitForChild("WorldMods"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -50,25 +51,13 @@ local tickToken = 0
 local rebuildQueued = false
 local started = false
 
--- Safe readers --------------------------------------------------------------------------------------
-
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
-
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
-
-local function validId(id: any): boolean
-	return type(id) == "number" and id == id and id > 0 and id % 1 == 0
-end
+local tbl = Read.tbl
 
 -- Status ---------------------------------------------------------------------------------------------
 
 local function statusText(): string
 	local parts: { string } = {}
-	local left = num(tbl(State.get("boosts")).PearlUntil) - os.time()
+	local left = Read.num(tbl(State.get("boosts")).PearlUntil) - os.time()
 	if left > 0 then
 		table.insert(parts, `Tide Snack active: {Format.time(left)}`)
 	end
@@ -112,28 +101,27 @@ local function textLine(parent: GuiObject, name: string, text: string, y: number
 	return label
 end
 
-local function promptPass(id: number)
-	if not validId(id) then
+-- Opens a Roblox prompt for an enabled id only (Id 0 never reaches MarketplaceService); `what` names it in the warning.
+local function prompt(id: number, what: string, open: (number) -> ())
+	if not Read.positiveInt(id) then
 		return
 	end
-	local ok, err = pcall(function()
-		MarketplaceService:PromptGamePassPurchase(localPlayer, id)
-	end)
+	local ok, err = pcall(open, id)
 	if not ok then
-		warn(`[StorePanel] pass prompt failed: {tostring(err)}`)
+		warn(`[StorePanel] {what} prompt failed: {tostring(err)}`)
 	end
 end
 
-local function promptProduct(id: number)
-	if not validId(id) then
-		return
-	end
-	local ok, err = pcall(function()
-		MarketplaceService:PromptProductPurchase(localPlayer, id)
+local function promptPass(id: number)
+	prompt(id, "pass", function(passId: number)
+		MarketplaceService:PromptGamePassPurchase(localPlayer, passId)
 	end)
-	if not ok then
-		warn(`[StorePanel] product prompt failed: {tostring(err)}`)
-	end
+end
+
+local function promptProduct(id: number)
+	prompt(id, "product", function(productId: number)
+		MarketplaceService:PromptProductPurchase(localPlayer, productId)
+	end)
 end
 
 -- Builds one card: name, price, every Contents line, optional extra lines, then the button.
@@ -169,7 +157,7 @@ local function card(list: ScrollingFrame, order: number, row: Row, extra: { stri
 	button.Name = "Action"
 	button.AnchorPoint = Vector2.new(1, 1)
 	button.Position = UDim2.new(1, -P.RowInset, 1, -P.RowInset)
-	if ownedText == nil and validId(row.Id) then
+	if ownedText == nil and Read.positiveInt(row.Id) then
 		button.BackgroundColor3 = Ui.colors.Good
 		button.TextColor3 = P.DarkText
 		local id = row.Id

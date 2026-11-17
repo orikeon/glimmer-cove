@@ -4,8 +4,8 @@
 -- Each helper reproduces the copies it replaces exactly. Copies that DIFFER and must keep their own version:
 --   levelOf: Util.levelOf only checks `type(level) == "number"` (the Loadout / Mastery / Progress / Stat body);
 --            Util.finiteLevelOf also rejects NaN / inf levels (the Login / Quest / Season body).
---   validId: LoadoutService's was Util.isString (any string up to MaxStringLen); MonetizationService's (and
---            SocialService's userId check) is Util.isInt(v, 1) (positive integer).
+--   Id checks: LoadoutService's id check is Util.isString (any string up to MaxStringLen); positive-integer id
+--            checks (MonetizationService ids, SocialService's userId check) are Util.isInt(v, 1).
 --   Non-empty id checks (`#id == 0 or #id > MaxStringLen`) in Cosmetic / Decor / Plot / Quest / Set / Season /
 --   Upgrade are Util.isId.
 --   num: Util.num keeps +-inf (only NaN / non-numbers fall back), unlike Util.finite; MasteryService.num (default 0,

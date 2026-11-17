@@ -131,10 +131,8 @@ end
 
 local toast = Util.toaster("MonetizationService")
 
-local function validId(id: any): boolean
-	return type(id) == "number" and id == id and id > 0 and id % 1 == 0
-end
-
+-- Marketplace ids and UserIds are checked with Util.isInt(id, 1) (a positive whole number), so a disabled
+-- row's Id 0 is never valid.
 local function rowByKey(rows: { Row }, key: string): Row?
 	for _, row in rows do
 		if row.Key == key then
@@ -144,13 +142,13 @@ local function rowByKey(rows: { Row }, key: string): Row?
 	return nil
 end
 
--- Only enabled rows (Id ~= 0) can ever match a marketplace id.
+-- Only enabled rows (Id ~= 0) can ever match: a valid id is never 0.
 local function rowById(rows: { Row }, id: any): Row?
-	if not validId(id) then
+	if not Util.isInt(id, 1) then
 		return nil
 	end
 	for _, row in rows do
-		if row.Id ~= 0 and row.Id == id then
+		if row.Id == id then
 			return row
 		end
 	end
@@ -179,7 +177,7 @@ end
 
 local function adProductId(): number
 	local row = rowByKey(PRODUCTS, ADS.ProductKey)
-	return if row and validId(row.Id) then row.Id else 0
+	return if row and Util.isInt(row.Id, 1) then row.Id else 0
 end
 
 local function adsEnabled(): boolean
@@ -231,7 +229,7 @@ end
 local function checkAllPasses(player: Player)
 	local changed = false
 	for _, row in PASSES do
-		if not validId(row.Id) then
+		if not Util.isInt(row.Id, 1) then
 			continue -- disabled: never call MarketplaceService with id 0
 		end
 		if ownedOf(player)[row.Key] then
@@ -276,7 +274,7 @@ end
 
 -- Telemetry only: grants happen in processReceipt. See the NOTE above onPassPurchaseFinished.
 local function onProductPromptFinished(userId: number, productId: number, _isPurchased: boolean)
-	if not validId(userId) then
+	if not Util.isInt(userId, 1) then
 		return
 	end
 	local player = Players:GetPlayerByUserId(userId)
@@ -399,7 +397,7 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 		if not row then
 			return notYet
 		end
-		if not validId(info.PlayerId) or info.PurchaseId == nil then
+		if not Util.isInt(info.PlayerId, 1) or info.PurchaseId == nil then
 			return notYet
 		end
 		local player = Players:GetPlayerByUserId(info.PlayerId)
@@ -432,8 +430,12 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 				return notYet
 			end
 			if not grantOk then
-				-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice.
+				-- NOTE: the grant failed part-way; the receipt stays recorded so it is never applied twice. The record
+				-- (and any partial effect) is saved now so another server sees it too; this call is not confirmed, the
+				-- redelivery finds the record, skips the grant and confirms after the save below.
 				warn(`[MonetizationService] grant failed for {purchaseId}: {tostring(granted)}`)
+				DataService.save(player)
+				return notYet
 			elseif row.Key == ADS.ProductKey and adPending(player) then
 				-- Rewarded-ad grant, not a Store purchase: consume the record and keep it out of the Store funnel.
 				pendingAd[player] = nil
