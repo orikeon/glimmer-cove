@@ -147,6 +147,13 @@
       "budget": 8000
     },
     {
+      "name": "pearl_clam_shell",
+      "kind": "mesh",
+      "source": "studio",
+      "spec": "pearl_clam without the pearl, used for clam skins",
+      "fallback": "one flattened Ball Part shell painted in the skin Material / Color with a Neon Ball pearl #FFFFFF 1.6 studs"
+    },
+    {
       "name": "seabed_deep",
       "kind": "material",
       "source": "studio",

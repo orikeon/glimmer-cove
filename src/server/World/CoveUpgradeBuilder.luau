@@ -7,19 +7,22 @@
 --  * pool: a pool shape inside the default rim reach; the round rim / water are hidden while it shows;
 --  * annex: one building in the back strip (Config.CoveUpgrades.Annex); its props sit in a Detail Model tagged
 --    DetailTag (the client hides it on other players' plots at low graphics);
---  * pad: the pad part's material / colour plus a flat path strip; clam: the clam visual's material / colour
---    (flat, texture cleared) plus one pearl ball on a styled mesh clam (T124).
+--  * pad: the pad part's material / colour plus a flat path strip; clam (T125): the default clam visual is only
+--    hidden (never restyled) and a skin is built in its place: the pearl-less Clam.SkinMesh (or a primitive shell
+--    while it has no MeshId) in the skin material / colour plus one pearl ball.
 -- Visual parts never collide; invisible Collider boxes stand only where a player could walk into a fence or an
 -- annex wall (in CoveUpgrades.ColliderGroup, ignored by follower ground rays). Pool shape rims (low, like the
 -- default rim), the fountain column / arch pillars and the boat shed floor collide.
 -- Lamps (NightLampTag) are built dark; the client lights them at night. Nothing here animates.
--- apply() never yields and rebuilds only the tracks whose shown level changed.
+-- apply() never yields (the clam skin mesh loads in its own task) and rebuilds only the tracks whose shown level
+-- changed.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local MeshFactory = require(Shared:WaitForChild("MeshFactory"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 local CoveBuilder = require(script.Parent:WaitForChild("CoveBuilder"))
 
@@ -552,7 +555,7 @@ for levelId in PAD.Styles do
 	BUILDERS[levelId] = padPath(levelId)
 end
 
--- Restyled default parts (pad, rim, pool water, clam visual) -------------------------------------------------
+-- Restyled default parts (pad, rim, pool water) ---------------------------------------------------------------
 
 type Saved = {
 	Material: Enum.Material,
@@ -564,7 +567,9 @@ type Saved = {
 	Texture: string?,
 }
 
-local saved: { [BasePart]: Saved } = setmetatable({}, { __mode = "k" }) :: any
+-- T125: a plain (strong) table. A weak-keyed table lost entries while the part still existed (an Instance's Lua
+-- proxy is not a strong reference), so restore() found nothing. Entries are removed again in restore().
+local saved: { [BasePart]: Saved } = {}
 
 local function remember(part: BasePart)
 	if saved[part] then
@@ -586,6 +591,7 @@ local function restore(part: BasePart)
 	if not s then
 		return
 	end
+	saved[part] = nil
 	part.Material = s.Material
 	part.MaterialVariant = s.Variant
 	part.Color = s.Color
@@ -629,84 +635,6 @@ local function applyPool(plot: Plot, levelId: string)
 	end
 	plot.Rim.CanCollide = false
 	plot.Rim.CanQuery = false
-end
-
-local function clamParts(plot: Plot): { BasePart }
-	local list: { BasePart } = {}
-	local visual = plot.Clam:FindFirstChild("Visual")
-	if visual == nil then
-		return list
-	end
-	for _, d in visual:GetDescendants() do
-		if d:IsA("BasePart") and d.Name ~= CU.Clam.KeepName then
-			table.insert(list, d)
-		end
-	end
-	return list
-end
-
-local PEARL_STYLE = style(CU.Clam.PearlMaterial, CU.Clam.PearlColor)
-
--- T124: a styled mesh clam is restyled flat (texture cleared, pearl included), so ONE separate pearl ball goes
--- into the clam track Model (FolderName / clam) at the visual pivot + Clam.PearlOffset. The primitive fallback has
--- its own KeepName pearl and gets none. The Model is replaced on every call (never more than one ball) and is
--- destroyed with the track on every rebuild / reset.
-local function clamPearl(plot: Plot, show: boolean)
-	local folder = plot.Model:FindFirstChild(CU.FolderName)
-	if folder then
-		local old = folder:FindFirstChild(TRACK_CLAM)
-		while old do
-			old:Destroy()
-			old = folder:FindFirstChild(TRACK_CLAM)
-		end
-	end
-	local visual = plot.Clam:FindFirstChild("Visual")
-	if not show or visual == nil or not visual:IsA("Model") then
-		return
-	end
-	if visual:FindFirstChild(CU.Clam.KeepName, true) ~= nil then
-		return
-	end
-	local at = visual:GetPivot() * CFrame.new(CU.Clam.PearlOffset)
-	local model = Instance.new("Model")
-	model.Name = TRACK_CLAM
-	model.WorldPivot = at
-	local pearl = Geometry.ball(at.Position, uniform(C.ClamPearl), PEARL_STYLE, model, GHOST)
-	pearl.Name = CU.Clam.KeepName
-	pearl.CastShadow = false
-	if folder == nil then
-		local created = Instance.new("Folder")
-		created.Name = CU.FolderName
-		created.Parent = plot.Model
-		folder = created
-	end
-	model.Parent = folder
-end
-
-local function applyClam(plot: Plot, levelId: string)
-	local s = CU.Clam.Styles[levelId]
-	for _, part in clamParts(plot) do
-		if s then
-			restyle(part, style(s.Material, s.Color))
-		else
-			restore(part)
-		end
-	end
-	clamPearl(plot, s ~= nil)
-end
-
--- The clam visual is built in its own task (CoveBuilder): restyle it when it arrives.
-local clamHooked: { [Model]: boolean } = {}
-
-local function hookClam(plot: Plot)
-	if clamHooked[plot.Model] then
-		return
-	end
-	clamHooked[plot.Model] = true
-	plot.Clam.ChildAdded:Connect(function()
-		local shown = plot.Model:GetAttribute(CU.ShownAttributePrefix .. TRACK_CLAM)
-		applyClam(plot, if type(shown) == "string" then shown else DEFAULT)
-	end)
 end
 
 -- Build-time checks (warn only) ---------------------------------------------------------------------------------
@@ -791,13 +719,160 @@ local function folderOf(plot: Plot): Instance
 	return folder :: Instance
 end
 
-local function buildTrack(plot: Plot, trackId: string, levelId: string)
-	local folder = folderOf(plot)
+local function clearTrack(plot: Plot, trackId: string)
+	local folder = plot.Model:FindFirstChild(CU.FolderName)
+	if folder == nil then
+		return
+	end
 	local old = folder:FindFirstChild(trackId)
 	while old do
 		old:Destroy()
 		old = folder:FindFirstChild(trackId)
 	end
+end
+
+-- Clam skins (T125) -------------------------------------------------------------------------------------------------
+-- The default clam Visual (CoveBuilder: textured pearl_clam or the primitive fallback) is never restyled: while a
+-- skin shows, its BaseParts are only made invisible (original Transparency kept in Clam.HiddenAttr on each part).
+-- The skin itself lives in the clam track Model (FolderName / clam), destroyed on every rebuild and reset.
+
+local CLAM = CU.Clam
+local VISUAL_NAME = "Visual" -- CoveBuilder's name for the default clam visual
+local PEARL_STYLE = style(CLAM.PearlMaterial, CLAM.PearlColor)
+
+local function clamVisual(plot: Plot): Instance?
+	return plot.Clam:FindFirstChild(VISUAL_NAME)
+end
+
+-- Hide (true) or show (false) the default clam Visual; only Transparency changes.
+local function hideDefaultClam(plot: Plot, hide: boolean)
+	local visual = clamVisual(plot)
+	if visual == nil then
+		return
+	end
+	for _, d in visual:GetDescendants() do
+		if not d:IsA("BasePart") then
+			continue
+		end
+		local original = d:GetAttribute(CLAM.HiddenAttr)
+		if hide then
+			if type(original) ~= "number" then
+				d:SetAttribute(CLAM.HiddenAttr, d.Transparency)
+			end
+			d.Transparency = HIDDEN
+		elseif type(original) == "number" then
+			d.Transparency = original
+			d:SetAttribute(CLAM.HiddenAttr, nil)
+		end
+	end
+end
+
+-- Ground point under the clam (the invisible anchor part stands on it, CoveBuilder).
+local function clamGround(plot: Plot): Vector3
+	return plot.Clam.Position - up(plot.Clam.Size.Y / 2)
+end
+
+-- Pivot for the skin mesh: the default Visual's pivot when it is the mesh clam (same place and size); otherwise
+-- (Visual not built yet, or the primitive fallback whose pivot sits on the ground) where CoveBuilder centres the
+-- mesh clam: on the ground under the anchor, lifted by half the built height.
+local function skinPivot(plot: Plot, height: number): CFrame
+	local visual = clamVisual(plot)
+	if visual ~= nil and visual:IsA("Model") and visual:FindFirstChildWhichIsA("MeshPart", true) ~= nil then
+		return visual:GetPivot()
+	end
+	return CFrame.new(clamGround(plot) + up(height / 2))
+end
+
+-- Fills `model` with the skin: SkinMesh painted flat in the style + ONE pearl ball. May yield (mesh load).
+local function buildClamSkin(model: Model, plot: Plot, s: Style)
+	local mesh, builtSize = MeshFactory.build(CLAM.SkinMesh, C.Clam, { Anchored = true, CanCollide = false, UseTexture = false })
+	local pearlAt: CFrame
+	if mesh then
+		local pivot = skinPivot(plot, if builtSize then builtSize.Y else C.Clam.Y)
+		mesh:PivotTo(pivot)
+		for _, d in mesh:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.MaterialVariant = ""
+				d.Material = s.Material
+				d.Color = s.Color
+			end
+		end
+		mesh.Name = CLAM.ShellName
+		mesh.Parent = model
+		model.WorldPivot = pivot
+		pearlAt = pivot * CFrame.new(CLAM.PearlOffset)
+	else
+		-- No SkinMesh MeshId yet: one flattened shell (Cove.ClamShell) on the ground with the pearl half sunk into
+		-- it, as CoveBuilder's fallback, so every skin shows and stays within PartCaps.clam = 2.
+		local ground = clamGround(plot)
+		local shell = C.ClamShell
+		Geometry.ball(ground + up(shell.Y / 2), shell, s, model, GHOST).Name = CLAM.ShellName
+		model.WorldPivot = CFrame.new(ground)
+		pearlAt = CFrame.new(ground + up(shell.Y))
+	end
+	local pearl = Geometry.ball(pearlAt.Position, uniform(C.ClamPearl), PEARL_STYLE, model, GHOST)
+	pearl.Name = CLAM.PearlName
+	pearl.CastShadow = false
+end
+
+-- Build generation per plot: a skin finished after a newer apply / reset is thrown away (never two skins).
+local clamGen: { [Model]: number } = {}
+
+local function applyClam(plot: Plot, levelId: string)
+	local gen = (clamGen[plot.Model] or 0) + 1
+	clamGen[plot.Model] = gen
+	clearTrack(plot, TRACK_CLAM)
+	local entry = CLAM.Styles[levelId]
+	if entry == nil then
+		hideDefaultClam(plot, false)
+		return
+	end
+	local s = style(entry.Material, entry.Color)
+	-- MeshFactory may yield on the first load; apply() must not, so the skin is built in its own task.
+	task.spawn(function()
+		local model = Instance.new("Model")
+		model.Name = TRACK_CLAM
+		local ok, err = pcall(buildClamSkin, model, plot, s)
+		if clamGen[plot.Model] ~= gen or plot.Model.Parent == nil then
+			model:Destroy()
+			return
+		end
+		if not ok then
+			warn(`[CoveUpgradeBuilder] {levelId} failed on plot {plot.Index}: {tostring(err)}`)
+			model:Destroy()
+			hideDefaultClam(plot, false) -- never leave a plot without a visible clam
+			return
+		end
+		clearTrack(plot, TRACK_CLAM)
+		hideDefaultClam(plot, true)
+		model.Parent = folderOf(plot)
+		audit(plot, TRACK_CLAM, model)
+	end)
+end
+
+-- The default Visual is built in its own task (CoveBuilder): when it arrives, re-apply the shown skin (hides it
+-- and aligns the skin to its pivot).
+local clamHooked: { [Model]: boolean } = {}
+
+local function hookClam(plot: Plot)
+	if clamHooked[plot.Model] then
+		return
+	end
+	clamHooked[plot.Model] = true
+	plot.Clam.ChildAdded:Connect(function(child)
+		if child.Name ~= VISUAL_NAME then
+			return
+		end
+		local shown = plot.Model:GetAttribute(CU.ShownAttributePrefix .. TRACK_CLAM)
+		if type(shown) == "string" and CLAM.Styles[shown] ~= nil then
+			applyClam(plot, shown)
+		end
+	end)
+end
+
+local function buildTrack(plot: Plot, trackId: string, levelId: string)
+	local folder = folderOf(plot)
+	clearTrack(plot, trackId)
 	if trackId == TRACK_PAD then
 		applyPad(plot, levelId)
 	elseif trackId == TRACK_POOL then
@@ -805,6 +880,7 @@ local function buildTrack(plot: Plot, trackId: string, levelId: string)
 	elseif trackId == TRACK_CLAM then
 		hookClam(plot)
 		applyClam(plot, levelId)
+		return
 	end
 	local builder = BUILDERS[levelId]
 	if levelId == DEFAULT or builder == nil then

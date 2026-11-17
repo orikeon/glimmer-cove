@@ -101,6 +101,12 @@ local Meshes: {[string]: MeshInfo} = {
 			{ Name = "body_geom", Key = "pearl_clam__body_geom", Size = Vector3.new(4.12, 4, 3.73), CFrame = CFrame.new(0.00015068, -0.0061989, -0.0056572, 1, 0, 0, 0, 1, 0, 0, 0, 1) },
 		},
 	},
+	["pearl_clam_shell"] = {
+		BoundingBox = Vector3.new(4.12, 4, 3.73),
+		Parts = {
+			{ Name = "body_geom", Key = "pearl_clam_shell__body_geom", Size = Vector3.new(4.12, 4, 3.73), CFrame = CFrame.new(0.00015068, -0.0061989, -0.0056572, 1, 0, 0, 0, 1, 0, 0, 0, 1) },
+		},
+	},
 	["shell_node"] = {
 		BoundingBox = Vector3.new(2.25, 2, 2.3),
 		Parts = {

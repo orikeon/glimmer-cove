@@ -93,14 +93,15 @@ local COVE_ANNEX_CENTER = Vector3.new(0, 0, -28)
 local COVE_ANNEX_SIZE = Vector3.new(14, 0, 10)
 local COVE_BACK_STRIP = 12 -- studs of pad depth behind local Z PadMin.Z + COVE_BACK_STRIP (the T119 extra depth)
 -- Worst-case BaseParts per plot and track (T120, colliders included); Pad = the path strip (the pad itself is
--- only recoloured), Clam = 1 (the clam visual is only recoloured; T124: + one pearl ball on a styled mesh clam).
-local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 1 }
+-- only recoloured), Clam = 2 (T125: the skin = the pearl-less skin mesh part, or one flattened primitive shell
+-- while it has no MeshId, + one pearl ball; the default clam visual is only hidden, never restyled).
+local COVE_UPGRADE_PART_CAPS: { [string]: number } = { fence = 24, pool = 16, annex = 30, pad = 1, clam = 2 }
 -- Part budget (GDD 8) as fixed declared numbers, deliberately NOT derived from COVE_UPGRADE_PART_CAPS, so
 -- MapAudit.coveUpgrades can verify the caps against it: base 1400, T82 kelp raise +205, T120 cove allowance +568,
--- T124 +8 (clam pearl ball) = 576.
+-- T124 +8 (clam pearl ball), T125 +8 (clam skin shell part) = 584 (8 plots x 73).
 local WORLD_PARTS_GDD = 1400
 local WORLD_PARTS_KELP_RAISE = 205
-local WORLD_PARTS_COVE_UPGRADES = 576
+local WORLD_PARTS_COVE_UPGRADES = 584
 
 export type FenceRun = { A: Vector3, B: Vector3 }
 export type FenceLayout = { Runs: { FenceRun }, Corners: { Vector3 }, GapPosts: { Vector3 }, MidPosts: { Vector3 } }
@@ -1011,13 +1012,18 @@ local Config = {
 				gold_sand = { Material = "Sand", Color = hex("#FFD27A"), PathMaterial = "Sandstone", PathColor = hex("#E8935A") },
 			},
 		},
-		-- Clam styles: Material / Color of every clam visual part except the pearl (KeepName); mesh textures and
-		-- MaterialVariants cleared (flat restyle, T124 reverts the T122 in-place tint, which an opaque texture hid).
-		-- A styled mesh clam (no KeepName part inside) gets ONE pearl ball (Cove.ClamPearl diameter, PearlMaterial /
-		-- PearlColor = CoveBuilder's fallback pearl look) at the clam visual pivot + PearlOffset (studs, the
-		-- visual's local space; tune in Studio so it sits in the open shell). PartCaps.clam = 1 for that ball.
+		-- Clam skins (T125, replaces T124's restyle): the default clam Visual (CoveBuilder) is never recoloured or
+		-- retextured; while a skin shows its BaseParts are only hidden (Transparency 1, the original Transparency kept
+		-- in the HiddenAttr attribute on each part and put back from it). The skin is built into the clam track
+		-- Model: SkinMesh (pearl_clam without the pearl, Cove.Clam size, no texture) at the default Visual's pivot,
+		-- every part in the style's Material / Color, plus ONE pearl ball (PearlName, Cove.ClamPearl diameter,
+		-- PearlMaterial / PearlColor) at the skin pivot + PearlOffset (studs, skin local space; retune in Studio so it
+		-- sits in the shell). Without a SkinMesh MeshId the skin is one flattened Cove.ClamShell ball + the pearl
+		-- half sunk into it (CoveBuilder's fallback look). PartCaps.clam = 2.
 		Clam = {
-			KeepName = "Pearl",
+			SkinMesh = "pearl_clam_shell",
+			HiddenAttr = "SkinHiddenTransparency",
+			ShellName = "Shell", PearlName = "Pearl",
 			PearlMaterial = "Neon", PearlColor = hex("#FFFFFF"),
 			PearlOffset = Vector3.new(0, 0.2, 0.4),
 			Styles = {

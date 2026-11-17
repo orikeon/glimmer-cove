@@ -85,6 +85,7 @@ local IDS: {[string]: string} = {
 	["horizon_atoll__body_geom_texture"] = "rbxassetid://80201465244245",
 	["horizon_islet__body_geom_mesh"] = "rbxassetid://116267949422186",
 	["horizon_islet__body_geom_texture"] = "rbxassetid://121620630685687",
+	["pearl_clam_shell__body_geom_mesh"] = "rbxassetid://115201307528824",
 	-- IDS-END
 }
 

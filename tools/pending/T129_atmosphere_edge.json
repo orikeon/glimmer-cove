@@ -1,0 +1,15 @@
+{
+  "id": "T-NEXT",
+  "title": "Atmosphere tuned to hide the streaming edge (Studio live-tune hook), horizon islands stay readable",
+  "description": "Runs together with / right after the streaming task (radius 512). Roblox facts: with an Atmosphere in Lighting the old Lighting.FogStart / FogEnd / FogColor are ignored, and fog never stops rendering; only streaming removes far parts. So the 'draw distance fog' is the Atmosphere: Config.Lighting.Atmosphere = { Density 0.22, Offset 0.1, Color #CFEFFF, Decay #9ED8F0, Glare 0.2, Haze 1.2 } (LightingService.ensureAtmosphere). Goal: kelp / props appearing at ~450-512 studs read as faded into haze, while the client-only horizon islands at 550-950 studs (Horizon.luau, never streamed) stay soft silhouettes (memory/GDD: user wants them visible). These are visual numbers only Reign can judge, so this task adds a Studio live-tune hook instead of guessing final values.\n\nChanges:\n1. LightingService: in Studio only (RunService:IsStudio()), mirror the Atmosphere values onto Workspace attributes AtmosDensity, AtmosOffset, AtmosHaze, AtmosGlare (names in Config.Lighting.AtmosTuneAttrs) at init, and apply any attribute change to the Atmosphere live (GetAttributeChangedSignal). On a live server nothing of this runs. Atmosphere replicates, so changing the attribute on the server (Studio command bar in Server view, or the Properties panel) updates every client.\n2. Starting values to try (Config.Lighting.Atmosphere): Density 0.28, Offset 0.15, Haze 1.6; keep Color / Decay / Glare. Leave a comment that Reign confirms the final numbers in Studio, day and night.\n3. Do not use Lighting.FogStart/FogEnd anywhere; do not add a second Atmosphere; do not touch Horizon, Clouds, Bloom, Grade.\n\nOut of scope: streaming settings (separate task), Horizon layout or materials, graphics-quality tiers.",
+  "files": [
+    "src/server/Services/LightingService.luau",
+    "src/shared/Config.luau"
+  ],
+  "acceptance": [
+    "LightingService keeps --!strict; tune hook only under RunService:IsStudio(); no FogStart/FogEnd writes.",
+    "Config.Lighting.Atmosphere holds the new starting values; attribute names live in Config.Lighting.AtmosTuneAttrs.",
+    "Studio: changing workspace attribute AtmosDensity (server side) changes the haze on the client within a second, without restart.",
+    "Reign's visual check, day and night, graphics 10: from the hub the far kelp edge appears inside haze (no hard pop), horizon islands still read as silhouettes."
+  ]
+}

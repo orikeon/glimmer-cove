@@ -2584,6 +2584,42 @@
         "Studio check (manual, after Reign sets the MeshId): cycle every clam skin and back to default twice; tune PearlOffset so the pearl sits in the shell."
       ],
       "status": "pending"
+    },
+    {
+      "id": "T126",
+      "title": "Streaming: radius 512 + Opportunistic, persistent ground silhouette, details stream out",
+      "description": "Why (Studio measurements 2026-11-17, OPTIMIZATION_PLAN.md 5b/5c): the game is GPU-bound by triangles, not by part count (1842 parts, ~50-100 draw calls). At graphics 10 the engine render distance is 1600 studs, so from the hub the client draws the whole map incl. all 310 kelp stalks: hub 437k scene tris (65k at graphics 1), kelp 700k, GPU 24 ms. default.project.json has StreamingTargetRadius 800 while the walled map is only ~730 x 535 studs, so streaming currently never removes anything.\n\nChanges:\n1. default.project.json Workspace properties: StreamingTargetRadius 512, StreamingMinRadius 160, StreamOutBehavior Opportunistic (keep StreamingEnabled true, FallenPartsDestroyHeight unchanged). Add a one-line note in GDD-independent form to Config.Perf comments (StreamRadius 512 documented, not read by code).\n2. Persistent ground silhouette so the far edge of the map never disappears: big, cheap walkable geometry stays on every client.\n   - ZoneBuilder.build: put the walkable pieces (everything buildPiece creates: slabs, ramps, wedges, fills, columns, quads) into a child Model named Config.Perf.GroundModelName (\"Ground\") of the Zone_<id> folder, ModelStreamingMode = Persistent. Decorators keep parenting kelp, rocks, coral, mesas' decor etc. into the Zone_<id> folder itself (not into Ground), so they stream normally. Check every ZoneBuilder / Props / decorator caller that looks pieces up by parent (FindFirstChild on the zone folder, GetChildren loops, MapAudit/MapProbe/PropProbe/SpawnService raycast params or filters) and make them search the Ground model too; behaviour must stay identical.\n   - WorldService.init: the Hub folder content (sea floor, walls, island, plaza, spawn) goes into a Model \"Ground\" under Hub with ModelStreamingMode Persistent (same rule).\n   - WorldService.buildLighthouse: the Lighthouse model gets ModelStreamingMode Persistent (landmark visible from everywhere; EventBanner.findLamp and LighthouseService rely on it).\n   - Cove plots are already Persistent (CoveBuilder line ~138): leave as is.\n3. Everything else (kelp, rocks, coral, hub palms/lanterns/rocks in HubDecor, node anchors) streams with the radius. Do not make them Persistent.\n4. Client audit (read, fix only if broken): CoveVisuals.applyRayGroup / groundAt (Workspace.World filter: ground near the player is always within StreamingMinRadius), KelpDetail (already handles stream-in via tag + DescendantAdded), EventBanner.findLamp (lighthouse now persistent), Tutorial.nearestShell (Shell Flats is within 512 of the spawn; if no node is streamed in it must just wait, not error), NodeVisuals (only draws within 220). Any client code that assumes a far World part exists must handle nil.\n5. Part budget print (WorldService.checkPartBudget) unchanged; the server still holds every part.\n\nOut of scope: Atmosphere values (T129, separate), any mesh or visual change, Horizon (client-only, never streamed), CoveVisuals/NodeVisuals animation.",
+      "files": [
+        "default.project.json",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Services/WorldService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched .luau keeps --!strict; task.* only; no new magic numbers in logic (Ground model name in Config.Perf).",
+        "default.project.json: StreamingEnabled true, StreamingTargetRadius 512, StreamingMinRadius 160, StreamOutBehavior Opportunistic.",
+        "Zone walkable pieces, Hub ground pieces and the Lighthouse live in Models with ModelStreamingMode Persistent; kelp, rocks, coral, HubDecor props and nodes are not Persistent.",
+        "Studio (Play): [MapAudit] OK 0 findings, [MapProbe] holes 0 / surface 0 / void 0 / zfight 0, [WorldService] Part budget unchanged (1842 +- nodes), no new warnings or errors.",
+        "Studio, graphics 10, standing at the hub: Render Stats (Shift+F2) Scene triangles clearly lower than 437k; from the far corner of Coral Terraces the floors of Kelp / Mangrove are still visible (persistent), only kelp / props on the far side are missing.",
+        "Glims, shells, bubbles, cove residents, lighthouse beam (Glow Hour) and tutorial arrows behave as before."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T127",
+      "title": "Atmosphere tuned to hide the streaming edge (Studio live-tune hook), horizon islands stay readable",
+      "description": "Runs together with / right after the streaming task (radius 512). Roblox facts: with an Atmosphere in Lighting the old Lighting.FogStart / FogEnd / FogColor are ignored, and fog never stops rendering; only streaming removes far parts. So the 'draw distance fog' is the Atmosphere: Config.Lighting.Atmosphere = { Density 0.22, Offset 0.1, Color #CFEFFF, Decay #9ED8F0, Glare 0.2, Haze 1.2 } (LightingService.ensureAtmosphere). Goal: kelp / props appearing at ~450-512 studs read as faded into haze, while the client-only horizon islands at 550-950 studs (Horizon.luau, never streamed) stay soft silhouettes (memory/GDD: user wants them visible). These are visual numbers only Reign can judge, so this task adds a Studio live-tune hook instead of guessing final values.\n\nChanges:\n1. LightingService: in Studio only (RunService:IsStudio()), mirror the Atmosphere values onto Workspace attributes AtmosDensity, AtmosOffset, AtmosHaze, AtmosGlare (names in Config.Lighting.AtmosTuneAttrs) at init, and apply any attribute change to the Atmosphere live (GetAttributeChangedSignal). On a live server nothing of this runs. Atmosphere replicates, so changing the attribute on the server (Studio command bar in Server view, or the Properties panel) updates every client.\n2. Starting values to try (Config.Lighting.Atmosphere): Density 0.28, Offset 0.15, Haze 1.6; keep Color / Decay / Glare. Leave a comment that Reign confirms the final numbers in Studio, day and night.\n3. Do not use Lighting.FogStart/FogEnd anywhere; do not add a second Atmosphere; do not touch Horizon, Clouds, Bloom, Grade.\n\nOut of scope: streaming settings (separate task), Horizon layout or materials, graphics-quality tiers.",
+      "files": [
+        "src/server/Services/LightingService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "LightingService keeps --!strict; tune hook only under RunService:IsStudio(); no FogStart/FogEnd writes.",
+        "Config.Lighting.Atmosphere holds the new starting values; attribute names live in Config.Lighting.AtmosTuneAttrs.",
+        "Studio: changing workspace attribute AtmosDensity (server side) changes the haze on the client within a second, without restart.",
+        "Reign's visual check, day and night, graphics 10: from the hub the far kelp edge appears inside haze (no hard pop), horizon islands still read as silhouettes."
+      ],
+      "status": "pending"
     }
   ]
 }

@@ -2562,6 +2562,48 @@
         "Studio check (manual): cycle default -> pearl -> moon -> gold -> default on one plot; adjust PearlOffset if the pearl floats or sinks."
       ],
       "status": "done"
+    },
+    {
+      "id": "T125",
+      "title": "Clam skins on a separate pearl-less mesh: never mutate the default clam, fix lost texture on return to default",
+      "description": "Runs AFTER T124 and replaces T124's clam approach (T124 stays in history). Studio 2026-11-16 (Reign): T124's glowing pearl ball does not line up with the pearl of the pearl_clam mesh, and after default -> any clam skin -> default the default clam has lost its texture.\nCause of the lost texture (read the code): CoveUpgradeBuilder keeps the original look of restyled parts in `saved = setmetatable({}, { __mode = \"k\" })`. Roblox Instance keys in a weak table can be collected while the Instance still exists (the Lua proxy is not a strong reference), so restore() later finds no entry and leaves TextureID \"\" and the skin colour. The same table backs pad style and pool shape restore, so those can fail the same way.\nNew approach (Reign provides a second mesh: the clam shell WITHOUT the pearl):\n1. Asset: add a mesh entry `pearl_clam_shell` to meshes.json + src/shared/Meshes.luau (same shape as `pearl_clam`: one part `body_geom`, BoundingBox / Size of the new mesh; until Reign gives real numbers copy pearl_clam's) and Assets keys `pearl_clam_shell__body_geom_mesh` (placeholder, empty / absent so MeshFactory.has returns false) and no texture. Add a `pearl_clam_shell` row to assets.json (kind mesh, source studio, spec 'pearl_clam without the pearl, used for clam skins'). Config.CoveUpgrades.Clam.SkinMesh = \"pearl_clam_shell\". Reign fills the id with `python tools/set_mesh_id.py pearl_clam_shell body_geom <MeshId> --size X Y Z`.\n2. Never mutate the default clam: CoveBuilder's default Visual (textured pearl_clam or the primitive fallback) keeps its MeshId / TextureID / Material / Color. While a skin is shown it is only hidden: set Transparency 1 on its BaseParts with the original Transparency stored as an attribute on each part (Config.CoveUpgrades.Clam.HiddenAttr), and put it back from that attribute when the default is shown. No weak table for this.\n3. Skin visual: built into the clam track Model (FolderName / 'clam'): MeshFactory.build(Clam.SkinMesh, Config.Cove.Clam, { Anchored = true, CanCollide = false, UseTexture = false }) pivoted to the default Visual's pivot (same place and size), every part painted with the skin's Material + Color (Clam.Styles), plus ONE Neon pearl ball (Cove.ClamPearl diameter, Clam.PearlMaterial / PearlColor) at the skin pivot + Clam.PearlOffset (retune PearlOffset for the new mesh in Studio). If the skin mesh is missing (no id yet) fall back to two primitive shell halves + pearl like CoveBuilder's fallback, so skins always show. The clam track Model is destroyed on every rebuild and on reset, so there is never more than one skin / pearl.\n4. Remove T124's restyle of clam parts (applyClam no longer calls restyle / restore on the default Visual) and T124's separate clamPearl path; hookClam still re-applies the shown skin when the default Visual arrives later (hide it, align the skin to its pivot).\n5. Fix the shared restore store: `saved` becomes a normal (strong) table, entries removed in restore(); pad and pool restore keep working (default -> style -> default restores TextureID / Material / Color / Transparency / collision exactly).\n6. Part budget: PartCaps.clam 1 -> 2 (skin mesh part + pearl; the primitive fallback skin must also fit in 2, e.g. one flattened shell ball + pearl, or raise the cap to 3 and say so), WORLD_PARTS_COVE_UPGRADES 576 -> 584 (8 x 73) or 592 with cap 3; update the comments; MapAudit worst case must equal the allowance.\nOut of scope: other tracks' looks, making the mesh (Reign does it in Blender / Studio).",
+      "files": [
+        "src/server/World/CoveUpgradeBuilder.luau",
+        "src/shared/Config.luau",
+        "src/shared/Assets.luau",
+        "src/shared/Meshes.luau",
+        "meshes.json",
+        "assets.json"
+      ],
+      "acceptance": [
+        "Touched Luau files keep --!strict; task.* only; mesh name, attribute name, PearlOffset and looks live in Config / Assets / meshes data.",
+        "The default clam Visual is never recoloured or retextured: default -> pearl -> moon -> gold -> default leaves the textured default clam exactly as it was built (only its Transparency toggles, restored from the per-part attribute).",
+        "Each skin shows the pearl-less mesh (or the primitive fallback while no MeshId is set) in the skin Material / Color with exactly one Neon pearl ball; never more than one skin Model per plot; reset on owner leave restores the default.",
+        "`saved` is no longer a weak table; pad style and pool shape still restore their defaults exactly.",
+        "PartCaps.clam and the cove upgrade allowance updated together; MapAudit 0 findings and 'worst case N parts ... allowance N'.",
+        "Studio check (manual, after Reign sets the MeshId): cycle every clam skin and back to default twice; tune PearlOffset so the pearl sits in the shell."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T126",
+      "title": "Streaming: radius 512 + Opportunistic, persistent ground silhouette, details stream out",
+      "description": "Why (Studio measurements 2026-11-17, OPTIMIZATION_PLAN.md 5b/5c): the game is GPU-bound by triangles, not by part count (1842 parts, ~50-100 draw calls). At graphics 10 the engine render distance is 1600 studs, so from the hub the client draws the whole map incl. all 310 kelp stalks: hub 437k scene tris (65k at graphics 1), kelp 700k, GPU 24 ms. default.project.json has StreamingTargetRadius 800 while the walled map is only ~730 x 535 studs, so streaming currently never removes anything.\n\nChanges:\n1. default.project.json Workspace properties: StreamingTargetRadius 512, StreamingMinRadius 160, StreamOutBehavior Opportunistic (keep StreamingEnabled true, FallenPartsDestroyHeight unchanged). Add a one-line note in GDD-independent form to Config.Perf comments (StreamRadius 512 documented, not read by code).\n2. Persistent ground silhouette so the far edge of the map never disappears: big, cheap walkable geometry stays on every client.\n   - ZoneBuilder.build: put the walkable pieces (everything buildPiece creates: slabs, ramps, wedges, fills, columns, quads) into a child Model named Config.Perf.GroundModelName (\"Ground\") of the Zone_<id> folder, ModelStreamingMode = Persistent. Decorators keep parenting kelp, rocks, coral, mesas' decor etc. into the Zone_<id> folder itself (not into Ground), so they stream normally. Check every ZoneBuilder / Props / decorator caller that looks pieces up by parent (FindFirstChild on the zone folder, GetChildren loops, MapAudit/MapProbe/PropProbe/SpawnService raycast params or filters) and make them search the Ground model too; behaviour must stay identical.\n   - WorldService.init: the Hub folder content (sea floor, walls, island, plaza, spawn) goes into a Model \"Ground\" under Hub with ModelStreamingMode Persistent (same rule).\n   - WorldService.buildLighthouse: the Lighthouse model gets ModelStreamingMode Persistent (landmark visible from everywhere; EventBanner.findLamp and LighthouseService rely on it).\n   - Cove plots are already Persistent (CoveBuilder line ~138): leave as is.\n3. Everything else (kelp, rocks, coral, hub palms/lanterns/rocks in HubDecor, node anchors) streams with the radius. Do not make them Persistent.\n4. Client audit (read, fix only if broken): CoveVisuals.applyRayGroup / groundAt (Workspace.World filter: ground near the player is always within StreamingMinRadius), KelpDetail (already handles stream-in via tag + DescendantAdded), EventBanner.findLamp (lighthouse now persistent), Tutorial.nearestShell (Shell Flats is within 512 of the spawn; if no node is streamed in it must just wait, not error), NodeVisuals (only draws within 220). Any client code that assumes a far World part exists must handle nil.\n5. Part budget print (WorldService.checkPartBudget) unchanged; the server still holds every part.\n\nOut of scope: Atmosphere values (T129, separate), any mesh or visual change, Horizon (client-only, never streamed), CoveVisuals/NodeVisuals animation.",
+      "files": [
+        "default.project.json",
+        "src/server/World/ZoneBuilder.luau",
+        "src/server/Services/WorldService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched .luau keeps --!strict; task.* only; no new magic numbers in logic (Ground model name in Config.Perf).",
+        "default.project.json: StreamingEnabled true, StreamingTargetRadius 512, StreamingMinRadius 160, StreamOutBehavior Opportunistic.",
+        "Zone walkable pieces, Hub ground pieces and the Lighthouse live in Models with ModelStreamingMode Persistent; kelp, rocks, coral, HubDecor props and nodes are not Persistent.",
+        "Studio (Play): [MapAudit] OK 0 findings, [MapProbe] holes 0 / surface 0 / void 0 / zfight 0, [WorldService] Part budget unchanged (1842 +- nodes), no new warnings or errors.",
+        "Studio, graphics 10, standing at the hub: Render Stats (Shift+F2) Scene triangles clearly lower than 437k; from the far corner of Coral Terraces the floors of Kelp / Mangrove are still visible (persistent), only kelp / props on the far side are missing.",
+        "Glims, shells, bubbles, cove residents, lighthouse beam (Glow Hour) and tutorial arrows behave as before."
+      ],
+      "status": "pending"
     }
   ]
 }
