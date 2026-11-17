@@ -125,11 +125,8 @@ local function rewardContributor(player: Player)
 	EconomyService.grantAll(player, L.Rewards, SOURCE_LIGHTHOUSE)
 	local profile = DataService.get(player)
 	if profile then
-		if type(profile.stats) ~= "table" then
-			profile.stats = { catches = 0, delivered = 0, lit = 0 }
-		end
-		local lit = profile.stats.lit
-		profile.stats.lit = (if finite(lit) then lit else 0) + 1
+		local stats = Util.statsOf(profile)
+		stats.lit = (if finite(stats.lit) then stats.lit else 0) + 1
 		StateService.sync(player, "counts")
 	end
 	Bus.fire(player, "LighthouseLit", 1)
@@ -205,10 +202,7 @@ end
 
 -- profile.stats with a numeric donations field (repairs old or broken shapes in place).
 local function statsOf(profile: { [string]: any }): { [string]: any }
-	if type(profile.stats) ~= "table" then
-		profile.stats = { catches = 0, delivered = 0, lit = 0, donations = 0 }
-	end
-	local stats = profile.stats
+	local stats = Util.statsOf(profile)
 	if not finite(stats.donations) or stats.donations < 0 then
 		stats.donations = 0
 	end

@@ -214,14 +214,12 @@ function CatchService.tryCatch(player: Player, node: Node): boolean
 	if type(profile.glims) ~= "table" then
 		profile.glims = {}
 	end
-	if type(profile.stats) ~= "table" then
-		profile.stats = { catches = 0, delivered = 0, lit = 0 }
-	end
+	local stats = Util.statsOf(profile)
 	local before = num(profile.glims[key], 0)
 	local isNew = before == 0
 	local count = before + 1
 	profile.glims[key] = count
-	profile.stats.catches = num(profile.stats.catches, 0) + 1
+	stats.catches = num(stats.catches, 0) + 1
 
 	-- XP (GDD 3.4).
 	local family = zone.Family

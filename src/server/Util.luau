@@ -81,6 +81,15 @@ function Util.finiteLevelOf(profile: { [string]: any }): number
 	return if Util.finite(profile.level) then profile.level else 1
 end
 
+-- Repairs profile.stats to a table (a missing one starts as { catches, delivered, lit } = 0) and returns it
+-- (Catch / Cove / Lighthouse).
+function Util.statsOf(profile: { [string]: any }): { [string]: any }
+	if type(profile.stats) ~= "table" then
+		profile.stats = { catches = 0, delivered = 0, lit = 0 }
+	end
+	return profile.stats
+end
+
 export type OwnedEquipped = { Owned: { [string]: any }, Equipped: { [any]: any } }
 
 -- Repairs profile[key] to a table with Owned and Equipped tables (GDD 12.9) and returns it

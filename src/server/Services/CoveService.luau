@@ -30,7 +30,6 @@ local RATE_SET_RESIDENT = "SetResident"
 local RATE_CLAM = "clam"
 local SOURCE_CLAM = "clam"
 local SOURCE_DELIVER = "deliver"
-local SOURCE_OFFLINE = "offline"
 local SECONDS_PER_MINUTE = 60
 local EMPTY = ""
 
@@ -197,10 +196,8 @@ local function deliverItems(player: Player, silent: boolean)
 	local paid = math.floor(pearls)
 	EconomyService.addPearls(player, pearls, SOURCE_DELIVER)
 
-	if type(profile.stats) ~= "table" then
-		profile.stats = { catches = 0, delivered = 0, lit = 0 }
-	end
-	profile.stats.delivered = num(profile.stats.delivered, 0) + #items
+	local stats = Util.statsOf(profile)
+	stats.delivered = num(stats.delivered, 0) + #items
 
 	Bus.fire(player, "Deliver", #items, { Points = points, Pearls = paid })
 	if full then

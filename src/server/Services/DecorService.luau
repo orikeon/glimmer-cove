@@ -225,8 +225,7 @@ function DecorService.own(player: Player, id: string)
 		return
 	end
 	local decor = decorOf(profile)
-	local before = piecesOf(decor, id)
-	if before >= 1 then
+	if piecesOf(decor, id) >= 1 then
 		return
 	end
 	decor.Owned[id] = 1
@@ -475,7 +474,7 @@ local function onDye(player: Player, slot: any, which: any, index: any)
 	if not Util.isInt(slot) then
 		return
 	end
-	if typeof(which) ~= "string" or (which ~= DYE.Main and which ~= DYE.Accent and which ~= DYE.ResetAll) then
+	if which ~= DYE.Main and which ~= DYE.Accent and which ~= DYE.ResetAll then
 		return
 	end
 	if typeof(index) ~= "number" or (index ~= DYE.ResetIndex and not DecorPrice.validDye(index)) then
