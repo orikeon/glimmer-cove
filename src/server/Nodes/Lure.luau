@@ -9,13 +9,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Glims = require(Shared:WaitForChild("Data"):WaitForChild("Glims"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
-local Services = script.Parent.Parent:WaitForChild("Services")
+local ServerRoot = script.Parent.Parent
+local Util = require(ServerRoot:WaitForChild("Util"))
+local Services = ServerRoot:WaitForChild("Services")
 local CatchService = require(Services:WaitForChild("CatchService"))
 -- StatService requires only DataService / StateService, so a top-level require does not cycle.
 local StatService = require(Services:WaitForChild("StatService"))
 
 local ACTION_TEXT = "Scoop"
-local ROOT_NAME = "HumanoidRootPart"
 local CHARMED_ATTR = "Charmed"
 -- T84: where the Chime rang (Vector3) and who rang it (UserId, 0 = unknown); the client faces the ringer.
 local CHARM_FROM_ATTR = "CharmFrom"
@@ -158,9 +159,8 @@ end
 local function updateInRange(state: LureState, position: Vector3, radius: number, now: number)
 	local inRange = inRangeSince(state)
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = if character then character:FindFirstChild(ROOT_NAME) else nil
-		if root and root:IsA("BasePart") and (root.Position - position).Magnitude <= radius then
+		local root = Util.rootOf(player)
+		if root and (root.Position - position).Magnitude <= radius then
 			if not inRange[player] then
 				inRange[player] = now
 			end
@@ -172,9 +172,8 @@ end
 
 local function anyPlayerNear(position: Vector3, radius: number): boolean
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = if character then character:FindFirstChild(ROOT_NAME) else nil
-		if root and root:IsA("BasePart") then
+		local root = Util.rootOf(player)
+		if root then
 			local offset = root.Position - position
 			if Vector2.new(offset.X, offset.Z).Magnitude <= radius then
 				return true
@@ -182,6 +181,11 @@ local function anyPlayerNear(position: Vector3, radius: number): boolean
 		end
 	end
 	return false
+end
+
+-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
+local function spawnService(): any
+	return require(Services:WaitForChild("SpawnService")) :: any
 end
 
 function Lure.create(node: Node)
@@ -259,13 +263,11 @@ function Lure.step(node: Node, _dt: number)
 		return
 	end
 
-	-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
-	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
+	local SpawnService = spawnService()
 	local point: Vector3? = SpawnService.randomPoint(node.Area, L.SafeDistance, ZoneUtil.nodeHalfHeight(Lure.Kind), Lure.Kind)
 	if point then
-		-- randomPoint already rests the Glim on the downward map ray at the new X/Z, the same height a fresh
-		-- spawn gets (T71). moveTo writes it together with the RestY attribute; the old Position + settle pair
-		-- kept the old spot's RestY and so carried the height difference over as an offset.
+		-- randomPoint already rests the Glim on the map at the new X/Z, the same height a fresh spawn gets (T71);
+		-- moveTo writes it together with the RestY attribute.
 		SpawnService.moveTo(node, point)
 	end
 	state.NearSince = nil
@@ -288,8 +290,7 @@ local function approach(node: Node, origin: Vector3)
 		return
 	end
 	local direction = flat / distance
-	-- Lazy require: SpawnService requires this module at start, so a top-level require would cycle.
-	local SpawnService = require(script.Parent.Parent.Services.SpawnService) :: any
+	local SpawnService = spawnService()
 	for _, length in { step, step / 2 } do
 		local target = position + direction * length
 		local point: Vector3? = SpawnService.restPointFor(node, target.X, target.Z)

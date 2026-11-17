@@ -62,6 +62,22 @@ local CatchService = {}
 local buckets: { [Player]: { BucketItem } } = {}
 local lastFullToast: { [Player]: number } = {}
 local lastLevelToast: { [Player]: number } = {}
+-- Nodes whose catch is in progress (set and cleared inside one tryCatch call, so it never grows).
+local claiming: { [Node]: boolean } = {}
+-- Second half of tryCatch (after the node is claimed); assigned below.
+local commit: (
+	Player,
+	Node,
+	Profile,
+	BasePart,
+	GlimInfo.SpeciesRow,
+	GlimInfo.RarityRow,
+	string,
+	string,
+	string,
+	StatService.Derived,
+	{ BucketItem }
+) -> boolean
 
 local function defaultToolMods(_player: Player, _family: string): ToolMods
 	return {
@@ -166,7 +182,7 @@ function CatchService.tryCatch(player: Player, node: Node): boolean
 		return false
 	end
 	-- 2. node alive
-	if not node or not node.Alive then
+	if not node or not node.Alive or claiming[node] then
 		return false
 	end
 	-- 3. distance from the server-side character root
@@ -209,6 +225,34 @@ function CatchService.tryCatch(player: Player, node: Node): boolean
 	local speciesId = row.Id
 	local variantId = node.VariantId or Roll.variant(row)
 	local key = GlimInfo.key(speciesId, variantId)
+
+	-- Claim the node before the first yield (Bus listeners run inside addXp): from the Alive/claim check above to
+	-- here nothing yields, so a concurrent tryCatch on the same node returns false. Consume stays after the fallible
+	-- work, so an error still leaves the node alive; the claim is released on every path and the error re-raised.
+	claiming[node] = true
+	local ok, result = pcall(commit, player, node, profile, root, row, rarity, speciesId, variantId, key, derived, bucket)
+	claiming[node] = nil
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
+commit = function(
+	player: Player,
+	node: Node,
+	profile: Profile,
+	root: BasePart,
+	row: GlimInfo.SpeciesRow,
+	rarity: GlimInfo.RarityRow,
+	speciesId: string,
+	variantId: string,
+	key: string,
+	derived: StatService.Derived,
+	bucket: { BucketItem }
+): boolean
+	local zone = node.Zone
+	local area = node.Area
 
 	-- Journal.
 	if type(profile.glims) ~= "table" then

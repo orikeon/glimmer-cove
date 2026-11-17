@@ -19,16 +19,7 @@ local StatService = require(script.Parent:WaitForChild("StatService"))
 local CatchService = require(script.Parent:WaitForChild("CatchService"))
 local SpawnService = require(script.Parent:WaitForChild("SpawnService"))
 
-type AbilityRow = {
-	Id: string,
-	Name: string,
-	Cooldown: number,
-	SpeedAdd: number?,
-	Duration: number?,
-	Radius: number?,
-	Velocity: number?,
-}
-
+-- A Config.Abilities row, or the same row scaled by tool mods (AbilityService.numbers).
 export type Numbers = {
 	Id: string,
 	Name: string,
@@ -38,6 +29,8 @@ export type Numbers = {
 	Radius: number?,
 	Velocity: number?,
 }
+
+type AbilityRow = Numbers
 
 type LureModule = { charm: (node: any, seconds: number, origin: Vector3?, userId: number?) -> () }
 
@@ -73,9 +66,13 @@ end
 
 local rootOf = Util.rootOf
 
+-- profile.level when it is a number, else 0 (unlike Util.levelOf, which defaults to 1).
+local function levelOrZero(profile: { [string]: any }): number
+	return if type(profile.level) == "number" then profile.level else 0
+end
+
 local function isUnlocked(profile: { [string]: any }, family: string): boolean
-	local level = if type(profile.level) == "number" then profile.level else 0
-	return level >= ZoneUtil.unlockLevelOfFamily(family)
+	return levelOrZero(profile) >= ZoneUtil.unlockLevelOfFamily(family)
 end
 
 -- Base row of Config.Abilities[family] scaled by the player's tool mods (only fields the row has).
@@ -107,7 +104,7 @@ end
 
 -- max(family) = min(Max, Base + count of Levels[family] entries <= profile.level).
 function AbilityService.maxCharges(profile: { [string]: any }, family: string): number
-	local level = if type(profile.level) == "number" then profile.level else 0
+	local level = levelOrZero(profile)
 	local count = 0
 	local levels = CHARGES.Levels[family]
 	if levels then
@@ -203,11 +200,9 @@ local function chime(player: Player, root: BasePart, zoneId: string, radius: num
 		return
 	end
 	local origin = root.Position
+	-- nodesInZone returns alive nodes only, and charm never removes a node.
 	for _, node in SpawnService.nodesInZone(zoneId) do
-		if node.Kind ~= GLIM_KIND or not node.Alive then
-			continue
-		end
-		if (node.Part.Position - origin).Magnitude <= radius then
+		if node.Kind == GLIM_KIND and (node.Part.Position - origin).Magnitude <= radius then
 			local ok, err = pcall(behaviour.charm, node, duration, origin, player.UserId)
 			if not ok then
 				warn(`[AbilityService] charm failed: {tostring(err)}`)

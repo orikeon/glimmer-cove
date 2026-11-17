@@ -57,7 +57,7 @@ function Util.num(value: any, default: number): number
 	return if type(value) == "number" and value == value then value else default
 end
 
--- The character's HumanoidRootPart when it is a BasePart, else nil (Ability / Catch / Cove).
+-- The character's HumanoidRootPart when it is a BasePart, else nil (Ability / Catch / Cove / Spawn, Nodes Bubble / Lure).
 function Util.rootOf(player: Player): BasePart?
 	local character = player.Character
 	if not character then

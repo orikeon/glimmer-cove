@@ -11,9 +11,11 @@ local KelpLayout = require(Shared:WaitForChild("KelpLayout"))
 local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ZonesData = require(Shared:WaitForChild("Data"):WaitForChild("Zones"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
-local Roll = require(script.Parent.Parent:WaitForChild("Roll"))
-local Geometry = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Geometry"))
-local ZoneBuilder = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("ZoneBuilder"))
+local ServerRoot = script.Parent.Parent
+local Roll = require(ServerRoot:WaitForChild("Roll"))
+local Util = require(ServerRoot:WaitForChild("Util"))
+local Geometry = require(ServerRoot:WaitForChild("World"):WaitForChild("Geometry"))
+local ZoneBuilder = require(ServerRoot:WaitForChild("World"):WaitForChild("ZoneBuilder"))
 
 type ZoneRow = ZonesData.Zone
 type AreaRow = ZonesData.Area
@@ -51,7 +53,6 @@ type AreaState = {
 
 local TAG = "GlimNode"
 local FOLDER_NAME = "Nodes"
-local ROOT_NAME = "HumanoidRootPart"
 local TIER_GLOW = "Glow"
 local TIER_PLAIN = "Plain"
 local STATE_IDLE = "Idle"
@@ -68,7 +69,7 @@ local folder: Folder? = nil
 local nextId = 0
 
 local function loadBehaviours()
-	local nodesFolder = script.Parent.Parent:FindFirstChild("Nodes")
+	local nodesFolder = ServerRoot:FindFirstChild("Nodes")
 	local cache: { [string]: Behaviour | false } = {}
 	for _, zone in Config.Zones do
 		local catchType = zone.CatchType
@@ -128,13 +129,17 @@ end
 local function rootPositions(): { Vector3 }
 	local out: { Vector3 } = {}
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = if character then character:FindFirstChild(ROOT_NAME) else nil
-		if root and root:IsA("BasePart") then
+		local root = Util.rootOf(player)
+		if root then
 			table.insert(out, root.Position)
 		end
 	end
 	return out
+end
+
+-- True when X/Z lies inside the area rect shrunk by `inset` studs on every side (0 = the rect itself).
+local function inRect(area: AreaRow, x: number, z: number, inset: number): boolean
+	return x >= area.MinX + inset and x <= area.MaxX - inset and z >= area.MinZ + inset and z <= area.MaxZ - inset
 end
 
 -- Half height of the visual drawn for an area's nodes (anchor cube when the area has no behaviour).
@@ -146,12 +151,9 @@ local function areaHalfHeight(area: AreaRow): number
 	return Config.Spawn.AnchorSize / 2
 end
 
--- Surface ray (T71). Replaces the T70 safety net, which started only RayHeight above the node and ended at the
--- planned floor: it could only LIFT, and when the real ground was lower (or the ray began inside a rock / mesa,
--- or ran before the decorators existed) it hit nothing and returned silently, so floating and buried nodes
--- were never corrected or reported. Now: only the built map (Geometry.root, CanCollide parts; nodes live in
--- Workspace.Nodes, players and the client-only water are never in it), from RayStartHeight above the designed
--- ground through the whole map, and the node rests on whatever it hits, up or down.
+-- Surface ray (T71): only the built map (Geometry.root, CanCollide parts; nodes live in Workspace.Nodes, players
+-- and the client-only water are never in it), from RayStartHeight above the designed ground through the whole
+-- map, and the node rests on whatever it hits, up or down.
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.RespectCanCollide = true
@@ -205,10 +207,9 @@ export type Footprint = {
 
 -- Footprint ring (T72): the surface ray (SpawnService.surfaceAt) at the centre, at Config.Spawn.FootRays points
 -- on a circle of `radius` and at FootRays points on a circle of radius * Config.Spawn.InnerRingFraction (rotated
--- half a step to fill the gaps).
--- A node's flat-bottomed visual of that radius must clear the HIGHEST of these hits; T71 sampled only the centre,
--- so on any slope the uphill half sank into the ground / a rock flank.
-local function footprintRays(x: number, z: number, radius: number): Footprint
+-- half a step to fill the gaps). A node's flat-bottomed visual of that radius must clear the HIGHEST of these hits.
+-- Public read-only (NodeAudit uses the exact same sampling as the spawner).
+function SpawnService.footprint(x: number, z: number, radius: number): Footprint
 	local rays = Config.Spawn.FootRays
 	local step = 2 * math.pi / rays
 	local fp: Footprint = {
@@ -249,11 +250,7 @@ local function footprintRays(x: number, z: number, radius: number): Footprint
 	end
 	return fp
 end
-
--- Public read-only access to the footprint ring (NodeAudit uses the exact same sampling as the spawner).
-function SpawnService.footprint(x: number, z: number, radius: number): Footprint
-	return footprintRays(x, z, radius)
-end
+local footprintRays = SpawnService.footprint
 
 -- Ring slope (T72): (highest - lowest ring hit) over the ring diameter; 0 when nothing was hit.
 local function footprintSlope(fp: Footprint): number
@@ -363,6 +360,14 @@ local function allNodes(): { Node }
 	return out
 end
 
+-- Nodes a new point keeps MinSpacing from: every node for seabed areas, else the area's own nodes.
+local function spacingPool(area: AreaRow, state: AreaState?): { Node }
+	if area.Seabed == true then
+		return allNodes()
+	end
+	return if state then state.Nodes else {}
+end
+
 -- Minimum rise (T86): true when a Bubble resting at restY still has at least Config.Bubble.MinRise studs to rise
 -- from its spawn height (restY + StartLift) to TopY. The ONE rule every Bubble candidate goes through.
 function SpawnService.bubbleRiseOk(restY: number): boolean
@@ -470,13 +475,7 @@ local function stalksFor(zone: ZoneRow, area: AreaRow): { KelpLayout.Stalk }
 	end
 	local list: { KelpLayout.Stalk } = {}
 	for _, stalk in KelpLayout.forZone(zone) do
-		if
-			not stalk.Detail
-			and stalk.X >= area.MinX
-			and stalk.X <= area.MaxX
-			and stalk.Z >= area.MinZ
-			and stalk.Z <= area.MaxZ
-		then
+		if not stalk.Detail and inRect(area, stalk.X, stalk.Z, 0) then
 			table.insert(list, stalk)
 		end
 	end
@@ -486,10 +485,8 @@ end
 
 -- Anchor centre at a random point of the area (T72): the footprint ring (footprintRays at the kind's foot
 -- radius) must hit no decor, every ring ray must hit the map, and the ring slope must stay within
--- Config.Spawn.MaxSlopeDeg; the node then rests on the highest ring hit (footprintRest). On the <= 1.5 deg slabs
--- where node areas lie that floats at most R*tan(1.5 deg) ~0.05 studs, and the steep ramps that made the T70
--- footprint maximum float 0.6 - 1.2 studs are now rejected outright. halfHeight defaults to the area's node kind;
--- kind (addition, T72) defaults to the area's node kind and picks the foot radius.
+-- Config.Spawn.MaxSlopeDeg; the node then rests on the highest ring hit (footprintRest). halfHeight defaults to
+-- the area's node kind; kind defaults to the area's node kind and picks the foot radius.
 -- T82: in Kelp-archetype zones, with probability Kelp.Hide.Chance, first up to Hide.Attempts candidates beside a
 -- non-Detail stalk (shy Glims hide in the kelp; the Lure dart gets the same preference); every candidate goes
 -- through the same checkPoint. When none passes, the uniform loop runs unchanged.
@@ -502,8 +499,7 @@ function SpawnService.randomPoint(
 	local S = Config.Spawn
 	local state = stateByArea[area]
 	local zoneId = if state then state.Zone.Id else area.Id
-	local seabed = area.Seabed == true
-	local others: { Node } = if seabed then allNodes() elseif state then state.Nodes else {}
+	local others = spacingPool(area, state)
 	local roots = if minDistanceFromPlayers then rootPositions() else {}
 	local half = halfHeight or areaHalfHeight(area)
 	local nodeKind = kind or (if state then state.Behaviour.Kind else nil)
@@ -520,7 +516,7 @@ function SpawnService.randomPoint(
 				local x = stalk.X + math.cos(angle) * distance
 				local z = stalk.Z + math.sin(angle) * distance
 				-- A spot beside a stalk near the area edge may fall outside the area: skip it, nodes stay in their area.
-				if x >= area.MinX and x <= area.MaxX and z >= area.MinZ and z <= area.MaxZ then
+				if inRect(area, x, z, 0) then
 					local point =
 						checkPoint(area, zoneId, x, z, radius, half, others, roots, minDistanceFromPlayers, nodeKind)
 					if point then
@@ -550,13 +546,11 @@ function SpawnService.restPointFor(node: Node, x: number, z: number): Vector3?
 		return nil
 	end
 	local area = node.Area
-	if x < area.MinX or x > area.MaxX or z < area.MinZ or z > area.MaxZ then
+	if not inRect(area, x, z, 0) then
 		return nil
 	end
-	local state = stateByArea[area]
-	local pool: { Node } = if area.Seabed == true then allNodes() elseif state then state.Nodes else {}
 	local others: { Node } = {}
-	for _, other in pool do
+	for _, other in spacingPool(area, stateByArea[area]) do
 		if other ~= node then
 			table.insert(others, other)
 		end
@@ -579,10 +573,6 @@ end
 export type NearStats = { Near: number, Fallback: number }
 local nearStats: { [string]: NearStats } = {}
 
-local function inRect(area: AreaRow, x: number, z: number, inset: number): boolean
-	return x >= area.MinX + inset and x <= area.MaxX - inset and z >= area.MinZ + inset and z <= area.MaxZ - inset
-end
-
 local function flatDistance(a: Vector3, b: Vector3): number
 	local dx, dz = a.X - b.X, a.Z - b.Z
 	return math.sqrt(dx * dx + dz * dz)
@@ -597,7 +587,7 @@ function SpawnService.nearPlayerPoint(area: AreaRow, root: Vector3): Vector3?
 	local N = Config.Bubble.NearPlayer
 	local state = stateByArea[area]
 	local zoneId = if state then state.Zone.Id else area.Id
-	local others: { Node } = if area.Seabed == true then allNodes() elseif state then state.Nodes else {}
+	local others = spacingPool(area, state)
 	local nodeKind = if state then state.Behaviour.Kind else KIND_BUBBLE
 	local half = areaHalfHeight(area)
 	local radius = ZoneUtil.nodeFootRadius(nodeKind)
@@ -640,16 +630,13 @@ local function pickNearRoot(state: AreaState): Vector3?
 	local best: { Vector3 } = {}
 	local bestCount = math.huge
 	for _, player in Players:GetPlayers() do
+		local root = Util.rootOf(player)
 		local character = player.Character
-		if not character then
+		local humanoid = if root and character then character:FindFirstChildOfClass("Humanoid") else nil
+		if not root or not humanoid or humanoid.Health <= 0 then
 			continue
 		end
-		local root = character:FindFirstChild(ROOT_NAME)
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if not (root and root:IsA("BasePart")) or not humanoid or humanoid.Health <= 0 then
-			continue
-		end
-		local position = (root :: BasePart).Position
+		local position = root.Position
 		if not inRect(area, position.X, position.Z, 0) then
 			continue
 		end
