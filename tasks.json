@@ -2704,7 +2704,7 @@
         "Output shows [LoadProbe] lines with t=+ timestamps for: milestones, each HubDecor model's first sight (parts count, distance), each MeshPart's MeshId/TextureID fetch status and its change, any Transparency/LocalTransparencyModifier/Size/Parent change, model removal or re-creation, quality level and camera context, MARK presses, and a summary.",
         "No behaviour change in Studio or live: same loading screen, same timings."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
