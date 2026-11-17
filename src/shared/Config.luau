@@ -614,6 +614,11 @@ local Config = {
 		MaxWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE + WORLD_PARTS_COVE_UPGRADES,
 		BudgetCheckDelay = 15, -- seconds after WorldService.start before the part budget is counted
 		BudgetRecheckDebounce = 10, -- seconds: node spawns after the first count trigger at most one recount per window
+		-- T126: Workspace streaming lives in default.project.json (StreamingTargetRadius 512, StreamingMinRadius 160,
+		-- StreamOutBehavior Opportunistic); documented here only, not read by code. Walkable pieces of every zone and
+		-- the hub sit in a child Model of this name with ModelStreamingMode Persistent (the map silhouette never
+		-- streams out); decor (kelp, rocks, coral, mesas, hub props) and nodes stream with the radius.
+		GroundModelName = "Ground",
 	},
 
 	Loading = {

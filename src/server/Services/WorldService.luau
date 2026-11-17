@@ -42,12 +42,12 @@ local function tagPiece(part: BasePart)
 	CollectionService:AddTag(part, W.PieceTag)
 end
 
-local function buildSeaFloor(parent: Folder)
+local function buildSeaFloor(parent: Instance)
 	local s = W.SeaFloor
 	tagPiece(Geometry.slab(s.MinX, s.MaxX, s.MinZ, s.MaxZ, s.Top, s.Top - s.Thickness, SEABED, parent))
 end
 
-local function buildWalls(parent: Folder)
+local function buildWalls(parent: Instance)
 	local s, t = W.SeaFloor, W.WallThickness
 	local bottom = s.Top - s.Thickness
 	local top = bottom + W.WallHeight
@@ -65,7 +65,7 @@ local function buildWalls(parent: Folder)
 	end
 end
 
-local function buildIsland(parent: Folder)
+local function buildIsland(parent: Instance)
 	local i, k = W.Island, W.Skirt
 	local island = Geometry.slab(i.MinX, i.MaxX, i.MinZ, i.MaxZ, i.Top, i.Bottom, GRASS, parent)
 	island.Name = "Island"
@@ -85,13 +85,13 @@ end
 
 -- T68: the plaza (beach slab at the island's south edge) is sunk into the island, its top flush with the
 -- ground (no side edge shows), instead of standing Thickness above it.
-local function buildPlaza(parent: Folder)
+local function buildPlaza(parent: Instance)
 	local p = W.Plaza
 	local top = surfaceY((p.MinX + p.MaxX) / 2, (p.MinZ + p.MaxZ) / 2)
 	Geometry.slab(p.MinX, p.MaxX, p.MinZ, p.MaxZ, top, top - p.Thickness, SAND, parent).Name = "Plaza"
 end
 
-local function buildSpawn(parent: Folder)
+local function buildSpawn(parent: Instance)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "SpawnLocation"
 	spawn.Size = W.SpawnSize
@@ -113,6 +113,8 @@ local function buildLighthouse(parent: Folder)
 	local model = Instance.new("Model")
 	model.Name = "Lighthouse"
 	model.WorldPivot = CFrame.new(L.Position)
+	-- T126: landmark visible from everywhere; EventBanner.findLamp and LighthouseService rely on it existing.
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 
 	-- Rock base
 	local baseTop = L.Position.Y + L.BaseHeight
@@ -249,7 +251,8 @@ end
 local builtZones: { { zone: any, folder: Folder } } = {}
 
 function WorldService.init()
-	local hub = Geometry.folder("Hub")
+	-- T126: hub ground (sea floor, walls, island, plaza, spawn) in the persistent Ground model under Hub.
+	local hub = ZoneBuilder.groundModel(Geometry.folder("Hub"))
 	buildSeaFloor(hub)
 	buildWalls(hub)
 	buildIsland(hub)

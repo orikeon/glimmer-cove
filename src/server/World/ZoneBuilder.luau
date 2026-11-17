@@ -179,7 +179,7 @@ local function buildTwisted(
 	c: { Vector3 },
 	style: Geometry.Style,
 	style2: Geometry.Style?,
-	folder: Folder
+	folder: Instance
 ): boolean
 	local W = Config.World
 	local run, across = ZoneUtil.rectFrame(c)
@@ -233,7 +233,7 @@ end
 -- out to the ridge and a wedge from the ridge down to the far edge: both exactly FillInset under the surface
 -- at the strip's far side, inside the footprint, nothing below the sea floor top. Skin as in buildTwisted.
 -- Returns false when the quad is not such a hip.
-local function buildHip(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Folder): boolean
+local function buildHip(zoneId: string, c: { Vector3 }, style: Geometry.Style, folder: Instance): boolean
 	local W = Config.World
 	local eps, sea, inset = W.SeamEpsilon, W.SeaFloor.Top, W.FillInset
 	local run, across = ZoneUtil.rectFrame(c)
@@ -299,7 +299,7 @@ local function buildSolidQuad(
 	corners: { Vector3 },
 	style: Geometry.Style,
 	style2: Geometry.Style?,
-	folder: Folder
+	folder: Instance
 )
 	if buildHip(zoneId, corners, style, folder) or buildTwisted(zoneId, piece, corners, style, style2, folder) then
 		return
@@ -319,7 +319,7 @@ end
 
 -- Corners come from ZoneUtil.pieceCorners (snapped onto slab tops there, T59/T60):
 -- c1 = from+side, c2 = to+side, c3 = to-side, c4 = from-side.
-local function buildRamp(zoneId: string, piece: any, corners: { Vector3 }, width: number, style: Geometry.Style, folder: Folder)
+local function buildRamp(zoneId: string, piece: any, corners: { Vector3 }, width: number, style: Geometry.Style, folder: Instance)
 	local c1, c2, c3, c4 = corners[1], corners[2], corners[3], corners[4]
 	local eps = Config.World.SeamEpsilon
 	if math.abs(c1.Y - c4.Y) <= eps and math.abs(c2.Y - c3.Y) <= eps then
@@ -336,7 +336,7 @@ local function buildRamp(zoneId: string, piece: any, corners: { Vector3 }, width
 	end
 end
 
-local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Folder)
+local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Instance)
 	local style = Geometry.style(piece.Material, piece.Color, piece.Variant)
 	if piece.Kind == SLAB then
 		local minX, maxX, minZ, maxZ = piece.MinX, piece.MaxX, piece.MinZ, piece.MaxZ
@@ -374,11 +374,29 @@ local function buildPiece(zone: ZoneRow, index: number, piece: any, folder: Fold
 	warn(`[ZoneBuilder] {zone.Id}: piece {index} ({tostring(piece.Kind)}) is invalid, skipped`)
 end
 
--- Builds only the walkable primitive pieces (never yields; safe from init).
+-- Persistent ground silhouette (T126): the child Model Config.Perf.GroundModelName of `parent` (created on first
+-- use) with ModelStreamingMode Persistent, so big walkable geometry never streams out on any client. Callers
+-- find pieces by tag or as descendants of Workspace.World, so the extra level changes no lookup.
+function ZoneBuilder.groundModel(parent: Instance): Model
+	local name = Config.Perf.GroundModelName
+	local found = parent:FindFirstChild(name)
+	if found and found:IsA("Model") then
+		return found
+	end
+	local model = Instance.new("Model")
+	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	model.Parent = parent
+	return model
+end
+
+-- Builds only the walkable primitive pieces (never yields; safe from init). The pieces go into the zone
+-- folder's persistent Ground model; decorators get the zone folder itself, so their props stream normally.
 function ZoneBuilder.build(zone: ZoneRow): Folder
 	local folder = Geometry.folder("Zone_" .. zone.Id)
+	local ground = ZoneBuilder.groundModel(folder)
 	for index, piece in zone.Pieces do
-		buildPiece(zone, index, piece, folder)
+		buildPiece(zone, index, piece, ground)
 	end
 	builtZones[zone.Id] = true
 	return folder

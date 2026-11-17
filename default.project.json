@@ -34,8 +34,9 @@
       "$ignoreUnknownInstances": true,
       "$properties": {
         "StreamingEnabled": true,
-        "StreamingTargetRadius": 800,
-        "StreamingMinRadius": 128,
+        "StreamingTargetRadius": 512,
+        "StreamingMinRadius": 160,
+        "StreamOutBehavior": "Opportunistic",
         "FallenPartsDestroyHeight": -400
       }
     }
