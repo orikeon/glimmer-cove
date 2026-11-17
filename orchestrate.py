@@ -97,7 +97,11 @@ def claude(role: str, prompt: str, max_turns: int = 40, model: str | None = None
     except json.JSONDecodeError:
         sys.exit(f"cannot parse claude output:\n{proc.stdout[:2000]}\n{proc.stderr[:2000]}")
     if data.get("is_error"):
-        sys.exit(f"claude error: {data.get('result')}")
+        sub, turns = data.get("subtype"), data.get("num_turns")
+        if sub == "error_max_turns":
+            sys.exit(f"claude error: [{role}] hit max_turns={max_turns} after {turns} turns "
+                     f"(raise the task's \"max_turns\" field or split the task)")
+        sys.exit(f"claude error ({sub}, {turns} turns): {data.get('result')}")
     cost = data.get("total_cost_usd") or 0.0
     total_cost += cost
     print(f"[{role}] done (${cost:.3f}, total ${total_cost:.3f})", flush=True)
@@ -298,7 +302,7 @@ def run_task(task: dict, escalate: bool) -> bool:
         )
         if feedback:
             coder_prompt += f"\nREVIEWER FEEDBACK FROM THE PREVIOUS ROUND (fix all of it):\n{feedback}\n"
-        claude("coder", coder_prompt)
+        claude("coder", coder_prompt, max_turns=int(task.get("max_turns", 40)))
 
         git("add", "-A")
         diff = git("diff", "--cached")
