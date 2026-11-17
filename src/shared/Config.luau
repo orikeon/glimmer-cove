@@ -635,8 +635,9 @@ local Config = {
 		-- T130: HubDecorTag: CollectionService tag on every hub palm / lantern post / rock Model (ModelStreamingMode
 		-- Atomic); the screen waits until a tagged model's pivot is within PropMatchRadius studs (horizontal) of each
 		-- Config.World Palms/Lanterns/Rocks position inside NearRadius of the character.
-		StreamMaxSeconds = 12, StreamTimeout = 8, NearRadius = 160,
-		HubReadyAttr = "HubDecorReady", HubReadyWait = 10, WorldRootName = "World",
+		-- T133: HubReadyWait 10 -> 14 and StreamMaxSeconds 12 -> 14 so the hub wait fits inside the stream cap.
+		StreamMaxSeconds = 14, StreamTimeout = 8, NearRadius = 160,
+		HubReadyAttr = "HubDecorReady", HubReadyWait = 14, WorldRootName = "World",
 		HubDecorTag = "HubDecor", PropMatchRadius = 6,
 		NearPropsFrac = 0.5, -- part of NearShare filled by the hub props arriving; the rest by preload + queue drain
 		StreamRequestFrac = 0.5, -- part of StreamShare shown once the first stream request returned

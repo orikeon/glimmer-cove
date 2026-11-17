@@ -270,33 +270,99 @@ function WorldService.init()
 	end
 end
 
--- Hub prop models built so far (T130); read after decorateHub for the build log, also when it failed midway.
+-- Hub prop models built so far (T130); read after decorateHub for the build log, also when some failed.
 local hubDecorBuilt = 0
 
+-- One hub job (T133): `build` receives a `visible` callback it must call once the prop is parented (it may keep
+-- working afterwards, e.g. the lantern collider probe). `counted`: whether it is a streamed hub prop in the log.
+type HubJob = { name: string, counted: boolean, build: (visible: () -> ()) -> () }
+
+-- T133: every hub prop builds in its own pcall-protected thread; returns once all of them are visible (parented)
+-- or failed, without waiting for work they do after parenting.
 local function decorateHub()
 	local decor = Geometry.folder("HubDecor")
+	local jobs: { HubJob } = {}
 	-- The Lighthouse stays Persistent (T126) and is not counted as a streamed hub prop.
-	buildLighthouse(decor)
+	table.insert(jobs, {
+		name = "Lighthouse",
+		counted = false,
+		build = function(visible: () -> ())
+			buildLighthouse(decor)
+			visible()
+		end,
+	})
 	-- hub = true: Atomic streaming + Config.Loading.HubDecorTag, so the loading screen can wait for them (T130).
 	for _, position in W.Palms do
-		Props.palm(position, 1, decor, true)
-		hubDecorBuilt += 1
+		table.insert(jobs, {
+			name = "Palm",
+			counted = true,
+			build = function(visible: () -> ())
+				Props.palm(position, 1, decor, true)
+				visible()
+			end,
+		})
 	end
 	for _, position in W.Lanterns do
-		Props.lanternPost(position, 1, decor, true)
-		hubDecorBuilt += 1
+		table.insert(jobs, {
+			name = "LanternPost",
+			counted = true,
+			build = function(visible: () -> ())
+				-- The collider probe runs after `visible` in this same thread (T133).
+				Props.lanternPost(position, 1, decor, true, function()
+					visible()
+				end)
+			end,
+		})
 	end
 	for _, position in W.Rocks do
-		Props.rock(position, 1, decor, true)
-		hubDecorBuilt += 1
+		table.insert(jobs, {
+			name = "Rock",
+			counted = true,
+			build = function(visible: () -> ())
+				Props.rock(position, 1, decor, true)
+				visible()
+			end,
+		})
+	end
+
+	local pending = #jobs
+	local waiter: thread? = nil
+	for _, job in jobs do
+		task.spawn(function()
+			local done = false
+			local function finishJob(builtOk: boolean)
+				if done then
+					return
+				end
+				done = true
+				if builtOk and job.counted then
+					hubDecorBuilt += 1
+				end
+				pending -= 1
+				local w = waiter
+				if pending == 0 and w then
+					waiter = nil
+					task.spawn(w)
+				end
+			end
+			local ok, err = pcall(job.build, function()
+				finishJob(true)
+			end)
+			if not ok then
+				warn(`[WorldService] hub {job.name} failed: {err}`)
+			end
+			-- No-op when `visible` already ran; otherwise the prop failed before it was parented.
+			finishJob(false)
+		end)
+	end
+	if pending > 0 then
+		waiter = coroutine.running()
+		coroutine.yield()
 	end
 end
 
 function WorldService.start()
-	-- Zone decorators each run in their own pcall-protected thread.
-	for _, entry in builtZones do
-		ZoneBuilder.decorate(entry.zone, entry.folder)
-	end
+	-- T133: hub decoration first (players spawn in the hub), before the zone decorators compete for meshes.
 	task.spawn(function()
 		local began = os.clock()
 		local ok, err = pcall(decorateHub)
@@ -306,6 +372,10 @@ function WorldService.start()
 		Workspace:SetAttribute(Config.Loading.HubReadyAttr, true)
 		print(`[WorldService] hub decor built: {hubDecorBuilt} models in {string.format("%.1f", os.clock() - began)}s`)
 	end)
+	-- Zone decorators each run in their own pcall-protected thread.
+	for _, entry in builtZones do
+		ZoneBuilder.decorate(entry.zone, entry.folder)
+	end
 	-- Part budget (GDD 8): first count after decorators and the first node spawns had time to run,
 	-- then re-checked (debounced) whenever node parts are added later.
 	task.delay(Config.Perf.BudgetCheckDelay, startPartBudget)

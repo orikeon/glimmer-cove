@@ -174,10 +174,12 @@ end
 -- One invisible vertical cylinder (T100, T101). `spec` Offset / Diameter / Height are in native mesh units (studs =
 -- value * k), Offset relative to the model's bounding-box centre (MeshFactory pivots there, not on the post);
 -- Sink is studs below `base` (not scaled). Round, so players slide around the post / trunk.
-local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: number)
+local function addCollider(model: Model, base: CFrame, spec: ColliderSpec, k: number): Part
 	local d = spec.Diameter * k
 	local axis = Vector3.new(spec.Offset.X * k, 0, spec.Offset.Y * k)
-	verticalCylinder(base, axis, -spec.Sink, spec.Height * k, d).Parent = model
+	local part = verticalCylinder(base, axis, -spec.Sink, spec.Height * k, d)
+	part.Parent = model
+	return part
 end
 
 local probeWarned = false
@@ -301,24 +303,38 @@ local function topMostPart(model: Model): BasePart?
 	return best
 end
 
-function Props.lanternPost(position: Vector3, scale: number, parent: Instance, hub: boolean?): Model
-	local s, t = SPEC.Lantern, TUNE.Lantern
-	local model, height, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
-	local spec: ColliderSpec = t.Collider
-	-- Mesh lanterns (T102): post + arm measured from the uploaded asset at the same target size tryMesh used.
-	local shape: PropProbe.Shape? = if model then PropProbe.measureLantern(s.Mesh, t.Size * scale) else nil
-	-- A mesh lantern always gets exactly two colliders (post + arm): a measurement without a usable arm (none found,
-	-- two-sided, or zero length) counts as a failed probe and falls back to the T101 spec like a nil shape.
+-- Measures the lantern mesh (T102) and returns the shape only when it has a usable arm: a mesh lantern always gets
+-- exactly two measured colliders (post + arm), so a measurement without one (none found, two-sided, or zero length)
+-- or a probe error counts as a failed probe.
+local function measureLantern(mesh: string, target: Vector3): PropProbe.Shape?
+	local ok, result = pcall(PropProbe.measureLantern, mesh, target)
+	if not ok then
+		warn(`[Props] lantern probe error: {result}`)
+		return nil
+	end
+	local shape: PropProbe.Shape? = result
 	if shape then
 		local arm = shape.Arm
 		if not arm or (arm.To - arm.From).Magnitude <= 0 then
-			shape = nil
+			return nil
 		end
 	end
-	if model and not shape and not probeWarned then
-		probeWarned = true
-		warn("[Props] lantern probe failed, using Config offset")
-	end
+	return shape
+end
+
+-- `onVisible` (T133): called (same thread) right after the visible lantern is parented, before the collider probe
+-- runs, so callers can treat the lantern as visible without waiting for the slow PropProbe measurement.
+function Props.lanternPost(
+	position: Vector3,
+	scale: number,
+	parent: Instance,
+	hub: boolean?,
+	onVisible: ((Model) -> ())?
+): Model
+	local s, t = SPEC.Lantern, TUNE.Lantern
+	local model, height, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
+	local spec: ColliderSpec = t.Collider
+	local isMesh = model ~= nil
 	if not model then
 		local fallback = newModel("LanternPost", position)
 		local postHeight = t.PostHeight * scale
@@ -352,21 +368,42 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance, h
 		light.Color = LAMP
 		light.Parent = top
 	end
-	if shape then
-		local postPart = addLanternColliders(built, shape, height, t.Collider.Sink)
-		finish(built, parent, hub)
-		-- Self-check (T102): against the placed mesh (its own part frame + an upward ray), after parenting so the
-		-- ray can see it.
-		local ok, msg = PropProbe.verifyPlaced(shape, built, postPart)
-		if not ok then
-			warn("[Props] " .. msg)
+	-- Primitive: centred post collider (the primitive has no arm), final. Mesh: the T101 Config spec as a temporary
+	-- collider until the probe below returns, UNVERIFIED (from the .obj, whose axes do not match the uploaded asset).
+	local temporary = addCollider(built, colliderBase(built, position.Y), spec, k)
+	finish(built, parent, hub)
+	if onVisible then
+		onVisible(built)
+	end
+	if not isMesh then
+		return built
+	end
+	-- Mesh lanterns (T102): post + arm measured from the uploaded asset at the same target size tryMesh used. Runs
+	-- after parenting (T133) so the slow probe never delays the visible lantern.
+	local shape = measureLantern(s.Mesh, t.Size * scale)
+	if not shape then
+		-- Failed probe: the temporary T101 collider stays as the final one.
+		if not probeWarned then
+			probeWarned = true
+			warn("[Props] lantern probe failed, using Config offset")
 		end
 		return built
 	end
-	-- Primitive: centred post collider (the primitive has no arm). Mesh with a failed probe: T101 Config spec,
-	-- UNVERIFIED (from the .obj, whose axes do not match the uploaded asset).
-	addCollider(built, colliderBase(built, position.Y), spec, k)
-	return finish(built, parent, hub)
+	if not built.Parent then
+		-- Removed while the probe ran: nothing left to fit.
+		return built
+	end
+	-- Swap without a yield in between: measured post + arm in, temporary collider out, so the lantern is never
+	-- without a collider and never ends with both sets.
+	local postPart = addLanternColliders(built, shape, height, t.Collider.Sink)
+	temporary:Destroy()
+	-- Self-check (T102): against the placed mesh (its own part frame + an upward ray), after parenting so the ray
+	-- can see it.
+	local ok, msg = PropProbe.verifyPlaced(shape, built, postPart)
+	if not ok then
+		warn("[Props] " .. msg)
+	end
+	return built
 end
 
 -- One kelp stalk from a KelpLayout.Stalk (T82) standing on the floor at baseY. color / color2 override the
