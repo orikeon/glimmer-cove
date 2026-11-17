@@ -640,6 +640,11 @@ local Config = {
 		HubDecorTag = "HubDecor", PropMatchRadius = 6,
 		NearPropsFrac = 0.5, -- part of NearShare filled by the hub props arriving; the rest by preload + queue drain
 		StreamRequestFrac = 0.5, -- part of StreamShare shown once the first stream request returned
+		-- T131: CoverTransparency: Background frame transparency (visually solid, but not a fully opaque cover, so the
+		-- engine keeps drawing the 3D scene behind it). WarmupSeconds: extra time the screen stays after every wait
+		-- is done, so meshes/textures near the spawn get their first draw (GPU upload, LOD) before the fade; counts
+		-- against MaxSeconds and is skipped once that cap is reached.
+		CoverTransparency = 0.03, WarmupSeconds = 1.5,
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},
 

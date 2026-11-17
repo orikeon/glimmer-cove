@@ -32,6 +32,8 @@ local DEFAULTS: { [string]: any } = {
 	NearPropsFrac = 0.5,
 	StreamRequestFrac = 0.5,
 	PreloadPendingFactor = 0.5,
+	CoverTransparency = 0.03,
+	WarmupSeconds = 1.5,
 	BarCap = 0.97,
 	BarEaseSpeed = 8,
 	Poll = 0.1,
@@ -74,6 +76,8 @@ local function run()
 	bg.Name = "Background"
 	bg.Size = UDim2.fromScale(1, 1)
 	bg.BackgroundColor3 = L.Background
+	-- Not fully opaque (T131): a fully opaque fullscreen cover lets the engine skip drawing the 3D world behind it.
+	bg.BackgroundTransparency = L.CoverTransparency
 	bg.BorderSizePixel = 0
 	bg.Active = false -- never sink input
 	bg.Parent = gui
@@ -176,6 +180,7 @@ local function run()
 			L[key] = value
 		end
 		bg.BackgroundColor3 = L.Background
+		bg.BackgroundTransparency = L.CoverTransparency
 		title.TextColor3 = L.Accent
 		barBack.BackgroundColor3 = L.BarBack
 		fill.BackgroundColor3 = L.Accent
@@ -195,9 +200,11 @@ local function run()
 		progress = math.max(progress, math.clamp(p, 0, 1))
 	end
 
+	-- 0..1 through the render warm-up (T131): lifts the bar ceiling from BarCap to 1.
+	local warmAlpha = 0
 	local barConn = RunService.RenderStepped:Connect(function(dt)
 		local shown = fill.Size.X.Scale
-		local target = math.min(progress, L.BarCap)
+		local target = math.min(progress, L.BarCap + (1 - L.BarCap) * warmAlpha)
 		fill.Size = UDim2.fromScale(shown + (target - shown) * math.min(1, dt * L.BarEaseSpeed), 1)
 	end)
 
@@ -487,6 +494,7 @@ local function run()
 
 	local serverReadyLogged = false
 	local streamCapWarned = false
+	local exitReady = false
 	while os.clock() - startTime < MAX_SECONDS do
 		local extra = 0
 		local spawned = spawnReady()
@@ -526,6 +534,7 @@ local function run()
 			print("[Loading] server ready")
 		end
 		if preloadDone and spawned and hud and streamDone and os.clock() - startTime >= MIN_VISIBLE then
+			exitReady = true
 			break
 		end
 		task.wait(L.Poll)
@@ -534,7 +543,33 @@ local function run()
 		warn("[Loading] server ready signal timed out; hiding anyway")
 	end
 
+	-- Render warm-up (T131) ------------------------------------------------------
+	-- The cover is not fully opaque, so the 3D scene draws behind it; holding it a little longer lets mesh/texture
+	-- GPU upload and LOD selection for the props near the spawn happen before the fade. Bounded by MaxSeconds.
 	setProgress(1)
+	local warmSeconds = 0
+	if exitReady then
+		warmSeconds = math.max(0, math.min(L.WarmupSeconds, MAX_SECONDS - (os.clock() - startTime)))
+	end
+	if warmSeconds > 0 then
+		-- Make sure the camera looks at the player (only the subject; type and position stay untouched).
+		pcall(function()
+			local camera = Workspace.CurrentCamera
+			local character = player.Character
+			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+			if camera and humanoid and camera.CameraSubject ~= humanoid then
+				camera.CameraSubject = humanoid
+			end
+		end)
+		local w0 = os.clock()
+		while os.clock() - w0 < warmSeconds do
+			warmAlpha = math.clamp((os.clock() - w0) / warmSeconds, 0, 1)
+			task.wait(L.Poll)
+		end
+	end
+	warmAlpha = 1
+	print(`[Loading] warm-up {fmt(warmSeconds)}s (cover transparency {L.CoverTransparency})`)
+
 	task.wait(L.FinishHold)
 	barConn:Disconnect()
 	fill.Size = UDim2.fromScale(1, 1)
