@@ -27,8 +27,12 @@ local Sound = require(Lib:WaitForChild("Sound"))
 local ItemIcon = require(Lib:WaitForChild("ItemIcon"))
 local SlotGrid = require(Lib:WaitForChild("SlotGrid"))
 local Inventory = require(Lib:WaitForChild("Inventory"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
+
+local num = Read.num
+local tbl = Read.tbl
 
 local P = Config.Panel
 local UPGRADES_TAB = "Upgrades"
@@ -36,6 +40,178 @@ local POOL_TAB = "Pool"
 local DECOR_TAB = "Decor"
 local EMPTY = ""
 local POOL_STAT = "PoolSlots"
+local KIND_GOOD = "good"
+local KIND_BAD = "bad"
+local KIND_DISABLED = "disabled"
+local KIND_ACCENT = "accent" -- Inventory paints unknown kinds in the accent colour (T118 dye reset)
+local GHOST_ICON = Config.Icons.EmptyPlus.Key -- IconKey of the ghost EmptyPlus icon (empty and locked slots); glim keys never equal it
+
+local CovePanel = {}
+
+CovePanel.panel = (nil :: any) :: Panel.PanelObj
+
+local started = false
+
+-- Shared helpers -------------------------------------------------------------------------------------
+
+local function stateTable(key: string): { [any]: any }
+	return tbl(State.get(key))
+end
+
+local function pearls(): number
+	return num(State.get("pearls"))
+end
+
+-- String at t[i] (resident key / decor slot id), else EMPTY.
+local function slotId(t: { [any]: any }, i: any): string
+	return Read.str(t[i])
+end
+
+local function rarityColor(key: string): Color3
+	return GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text)
+end
+
+local function drawGlim(key: string): (holder: Frame) -> ()
+	return function(holder: Frame)
+		ItemIcon.glim(holder, key)
+	end
+end
+
+local function drawGhost(holder: Frame)
+	ItemIcon.glyph(holder, Config.Icons.EmptyPlus, { Ghost = true })
+end
+
+local function closeHandle(inv: Inventory.Handle?)
+	if inv then
+		inv.close()
+	end
+end
+
+-- Several state keys often change in one patch: the returned function coalesces calls into one deferred `fn`.
+local function coalesce(fn: () -> ()): () -> ()
+	local queued = false
+	return function()
+		if queued then
+			return
+		end
+		queued = true
+		task.defer(function()
+			queued = false
+			fn()
+		end)
+	end
+end
+
+local function setBuyLook(buy: TextButton, text: string, enabled: boolean, affordable: boolean)
+	buy.Text = text
+	buy.Active = enabled
+	buy.AutoButtonColor = enabled
+	buy.BackgroundColor3 = if enabled and affordable then Ui.colors.Good else P.Disabled
+	buy.TextColor3 = if enabled and affordable then P.DarkText else Ui.colors.Text
+end
+
+local function blankFrame(name: string, position: UDim2, size: UDim2, parent: Instance): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Position = position
+	frame.Size = size
+	frame.Parent = parent
+	return frame
+end
+
+-- Content frame under a `top` px high header of `parent`.
+local function contentFrame(parent: Instance, top: number): Frame
+	return blankFrame("Content", UDim2.fromOffset(0, top + P.Pad), UDim2.new(1, 0, 1, -(top + P.Pad)), parent)
+end
+
+-- A hint line of `height` px over the Content frame (returned).
+local function hintAndContent(parent: Instance, text: string, height: number): Frame
+	local hint = Ui.label({
+		Name = "Hint",
+		Text = text,
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, height),
+		Parent = parent,
+	})
+	Ui.hintText(hint)
+	return contentFrame(parent, height)
+end
+
+local function buyWidth(): number
+	return math.max(P.BuyButtonWidth, P.ButtonMin.X)
+end
+
+-- Row shared by the Upgrades, Upgrade cove and Market tabs: [Icon][Info: Name / Line], the right `rightArea` px
+-- left for the caller's buttons. Returns the row, icon holder, Name and Line labels and the button height.
+local function infoRow(
+	list: ScrollingFrame,
+	name: string,
+	order: number,
+	rightArea: number,
+	nameText: string,
+	lineText: string
+): (Frame, Frame, TextLabel, TextLabel, number)
+	local height = Panel.rowHeight()
+	local frame = Panel.row(list, height)
+	frame.Name = name
+	frame.LayoutOrder = order
+
+	-- Icon tile on the left: a square of the row height minus the inset on both sides.
+	local buttonHeight = height - P.RowInset * 2
+	local iconSide = math.max(0, buttonHeight)
+	local icon = blankFrame("Icon", UDim2.fromOffset(P.RowInset, P.RowInset), UDim2.fromOffset(iconSide, iconSide), frame)
+	local infoLeft = P.RowInset + iconSide + P.RowTextPad
+	local info = blankFrame("Info", UDim2.fromOffset(infoLeft, 0), UDim2.new(1, -(infoLeft + rightArea), 1, 0), frame)
+	info.ClipsDescendants = true
+
+	local nameLabel = Ui.label({
+		Name = "Name",
+		Text = nameText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
+		Parent = info,
+	})
+	local lineLabel = Ui.label({
+		Name = "Line",
+		Text = lineText,
+		TextColor3 = P.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
+		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
+		Parent = info,
+	})
+	return frame, icon, nameLabel, lineLabel, buttonHeight
+end
+
+-- The Buy button at the right edge of an infoRow.
+local function buyButton(frame: Frame, buttonHeight: number): TextButton
+	local buy = Panel.button(frame, "", Vector2.new(buyWidth(), buttonHeight))
+	buy.Name = "Buy"
+	buy.AnchorPoint = Vector2.new(1, 0.5)
+	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	return buy
+end
+
+local function lockedCell(caption: string, locked: string): SlotGrid.SlotState
+	return { Caption = caption, IconKey = GHOST_ICON, DrawIcon = drawGhost, Locked = locked }
+end
+
+local function emptyCell(caption: string, label: string, onPress: () -> (), highlight: boolean): SlotGrid.SlotState
+	return {
+		Caption = caption,
+		Label = label,
+		LabelColor = P.SubText,
+		IconKey = GHOST_ICON,
+		DrawIcon = drawGhost,
+		OnPress = onPress,
+		Highlight = highlight,
+	}
+end
+
+-- Upgrades tab (GDD 4.5) + Tide Rank row (T115) -------------------------------------------------------
 
 type UpgradeRow = {
 	id: string,
@@ -52,29 +228,10 @@ type UpgradeRow = {
 
 local TIDE = Config.TideRank
 local tideRow: UpgradeRow? = nil
-
-local CovePanel = {}
-
-CovePanel.panel = (nil :: any) :: Panel.PanelObj
-
 local rows: { UpgradeRow } = {}
-local started = false
-
-local function pearls(): number
-	local v = State.get("pearls")
-	return if type(v) == "number" then v else 0
-end
 
 local function levelOf(id: string, max: number): number
-	local upgrades = State.get("upgrades")
-	if type(upgrades) ~= "table" then
-		return 0
-	end
-	local raw = upgrades[id]
-	if type(raw) ~= "number" or raw ~= raw then
-		return 0
-	end
-	return math.clamp(math.floor(raw), 0, max)
+	return math.clamp(math.floor(num(stateTable("upgrades")[id])), 0, max)
 end
 
 -- GDD 4.5: cost of the next level, `level` is the current level (0 first).
@@ -82,7 +239,6 @@ local function costOf(row: UpgradeRow, level: number): number
 	return math.floor(row.base * row.growth ^ level + 0.5)
 end
 
--- Tide Rank (T115) ------------------------------------------------------------------------------------
 local function tideRank(): number
 	local v = State.get("tideRank")
 	if type(v) ~= "number" or v ~= v or v == math.huge then
@@ -105,12 +261,14 @@ local function allMaxed(): boolean
 	return true
 end
 
-local function setBuyLook(buy: TextButton, text: string, enabled: boolean, affordable: boolean)
-	buy.Text = text
-	buy.Active = enabled
-	buy.AutoButtonColor = enabled
-	buy.BackgroundColor3 = if enabled and affordable then Ui.colors.Good else P.Disabled
-	buy.TextColor3 = if enabled and affordable then P.DarkText else Ui.colors.Text
+-- Pop + confirm sound when a row's level rose since the last refresh.
+local function popOnRise(row: UpgradeRow, level: number)
+	local last = row.lastLevel
+	if last ~= nil and level > last then
+		Sound.play("ui_confirm")
+		Ui.pop(row.frame)
+	end
+	row.lastLevel = level
 end
 
 -- Last row of the Upgrades tab: shown locked with a hint until every upgrade is maxed.
@@ -130,12 +288,7 @@ local function refreshTide()
 		row.line.Text = TIDE.LockedLine
 		setBuyLook(row.buy, TIDE.LockedButton, false, false)
 	end
-	local last = row.lastLevel
-	if last ~= nil and rank > last then
-		Sound.play("ui_confirm")
-		Ui.pop(row.frame)
-	end
-	row.lastLevel = rank
+	popOnRise(row, rank)
 end
 
 local function onBuyTide()
@@ -153,36 +306,18 @@ local function refresh()
 		local level = levelOf(row.id, row.max)
 		row.level.Text = `Lv {level}/{row.max}`
 		if level >= row.max then
-			row.buy.Text = "Max"
-			row.buy.Active = false
-			row.buy.AutoButtonColor = false
-			row.buy.BackgroundColor3 = P.Disabled
-			row.buy.TextColor3 = Ui.colors.Text
+			setBuyLook(row.buy, "Max", false, false)
 		else
 			local cost = costOf(row, level)
-			local affordable = have >= cost
-			row.buy.Text = Format.number(cost)
-			row.buy.Active = true
-			row.buy.AutoButtonColor = true
-			row.buy.BackgroundColor3 = if affordable then Ui.colors.Good else P.Disabled
-			row.buy.TextColor3 = if affordable then P.DarkText else Ui.colors.Text
+			setBuyLook(row.buy, Format.number(cost), true, have >= cost)
 		end
-		local last = row.lastLevel
-		if last ~= nil and level > last then
-			Sound.play("ui_confirm")
-			Ui.pop(row.frame)
-		end
-		row.lastLevel = level
+		popOnRise(row, level)
 	end
 end
 
 local function onBuy(row: UpgradeRow)
 	local level = levelOf(row.id, row.max)
-	if level >= row.max then
-		Sound.play("ui_error")
-		return
-	end
-	if pearls() >= costOf(row, level) then
+	if level < row.max and pearls() >= costOf(row, level) then
 		Remotes.event("BuyUpgrade"):FireServer(row.id)
 	else
 		Sound.play("ui_error")
@@ -196,54 +331,12 @@ local function buildRow(
 	data: { [string]: any },
 	onActivate: (() -> ())?
 ): UpgradeRow
-	local height = Panel.rowHeight()
-	local frame = Panel.row(list, height)
-	frame.Name = data.Id
-	frame.LayoutOrder = index
-
 	-- Fixed-width columns from the right edge: [inset][Buy][inset][Level], the info column fills the rest,
 	-- so the Buy button can never cover the level text on narrow panels.
-	local buyWidth = math.max(P.BuyButtonWidth, P.ButtonMin.X)
-	local buyArea = buyWidth + P.RowInset * 2
-	local rightArea = buyArea + P.UpgradeLevelWidth
-
-	-- Icon tile on the left: a square of the row height minus the inset on both sides.
-	local iconSide = math.max(0, height - P.RowInset * 2)
-	local icon = Instance.new("Frame")
-	icon.Name = "Icon"
-	icon.BackgroundTransparency = 1
-	icon.BorderSizePixel = 0
-	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
-	icon.Size = UDim2.fromOffset(iconSide, iconSide)
-	icon.Parent = frame
+	local buyArea = buyWidth() + P.RowInset * 2
+	local frame, icon, nameLabel, lineLabel, buttonHeight =
+		infoRow(list, data.Id, index, buyArea + P.UpgradeLevelWidth, data.Name, data.Line)
 	ItemIcon.glyph(icon, ItemIcon.upgradeSpec(data.Id))
-	local infoLeft = P.RowInset + iconSide + P.RowTextPad
-
-	local info = Instance.new("Frame")
-	info.Name = "Info"
-	info.BackgroundTransparency = 1
-	info.BorderSizePixel = 0
-	info.Position = UDim2.fromOffset(infoLeft, 0)
-	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
-	info.ClipsDescendants = true
-	info.Parent = frame
-
-	local nameLabel = Ui.label({
-		Name = "Name",
-		Text = data.Name,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
-		Parent = info,
-	})
-	local lineLabel = Ui.label({
-		Name = "Line",
-		Text = data.Line,
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
-		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
-		Parent = info,
-	})
 
 	local level = Ui.label({
 		Name = "Level",
@@ -253,11 +346,7 @@ local function buildRow(
 		Size = UDim2.new(0, P.UpgradeLevelWidth, 1, 0),
 		Parent = frame,
 	})
-
-	local buy = Panel.button(frame, "", Vector2.new(buyWidth, height - P.RowInset * 2))
-	buy.Name = "Buy"
-	buy.AnchorPoint = Vector2.new(1, 0.5)
-	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	local buy = buyButton(frame, buttonHeight)
 
 	local row: UpgradeRow = {
 		id = data.Id,
@@ -288,9 +377,6 @@ end
 type PendingPlace = { slot: number, key: string }
 type GlimEntry = { key: string, count: number, rate: number }
 
-local KIND_GOOD = "good"
-local KIND_BAD = "bad"
-local GHOST_ICON = Config.Icons.EmptyPlus.Key -- IconKey of the ghost EmptyPlus icon (empty and locked slots); glim keys never equal it
 local SORT_RATE = "rate"
 
 local poolRateLabel: TextLabel? = nil
@@ -299,28 +385,9 @@ local poolGrid: SlotGrid.Grid? = nil
 local poolInv: Inventory.Handle? = nil
 local invSlot: number? = nil
 local pendingPlace: PendingPlace? = nil
-local refreshQueued = false
-
-local function stateTable(key: string): { [any]: any }
-	local v = State.get(key)
-	return if type(v) == "table" then v else {}
-end
-
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
 
 local function poolSlotCount(): number
 	return math.max(0, math.floor(num(stateTable("stats")[POOL_STAT])))
-end
-
-local function residentAt(residents: { [any]: any }, slot: number): string
-	local key = residents[slot]
-	return if type(key) == "string" then key else EMPTY
-end
-
-local function countOf(glims: { [any]: any }, key: string): number
-	return num(glims[key])
 end
 
 -- Base slots plus every upgrade that adds PoolSlots at its max level (GDD 3.6: 3 base, up to 12).
@@ -338,12 +405,6 @@ local function maxPoolSlots(): number
 end
 local MAX_POOL_SLOTS = maxPoolSlots()
 
-local function traitLine(key: string): string
-	local speciesId = GlimInfo.split(key)
-	local trait = GlimInfo.trait(speciesId)
-	return if trait then trait.Line else EMPTY
-end
-
 local function rateNumber(rate: number): string
 	return string.format(`%.{P.PoolRateDecimals}f`, rate)
 end
@@ -360,10 +421,6 @@ local function updatePoolHeader()
 	if poolClamLabel then
 		poolClamLabel.Text = `Clam: {Format.number(num(pool.Pending))}/{Format.number(num(pool.Cap))}`
 	end
-end
-
-local function drawGhost(holder: Frame)
-	ItemIcon.glyph(holder, Config.Icons.EmptyPlus, { Ghost = true })
 end
 
 -- Inventory sort modes: one comparator per mode, so more modes can be added later (T107: pool rate only).
@@ -391,19 +448,12 @@ local function ownedGlims(mode: string): { GlimEntry }
 	return entries
 end
 
-local function closeInventory()
-	local inv = poolInv
-	if inv then
-		inv.close()
-	end
-end
-
 local function placeResident(slot: number, key: string)
-	if residentAt(stateTable("residents"), slot) ~= key then
+	if slotId(stateTable("residents"), slot) ~= key then
 		pendingPlace = { slot = slot, key = key }
 		Remotes.event("SetResident"):FireServer(slot, key)
 	end
-	closeInventory()
+	closeHandle(poolInv)
 end
 
 -- Side-panel lines: rarity, variant (when not the default), caught count, bond, pearls/min, trait.
@@ -413,7 +463,7 @@ local function glimLines(entry: GlimEntry): { Inventory.Line }
 	local species = GlimInfo.species(speciesId)
 	local lines: { Inventory.Line } = {}
 	if species then
-		table.insert(lines, { Text = species.Rarity, Color = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text) })
+		table.insert(lines, { Text = species.Rarity, Color = rarityColor(key) })
 		-- displayName only differs from the species name for a named, non-default variant.
 		local variant = GlimInfo.variant(variantId)
 		if variant and GlimInfo.displayName(key) ~= species.Name then
@@ -425,19 +475,18 @@ local function glimLines(entry: GlimEntry): { Inventory.Line }
 		Text = string.format(P.PoolBondText, tostring(GlimInfo.stars(entry.count)), tostring(#Config.Glims.Bond.Thresholds)),
 	})
 	table.insert(lines, { Text = string.format(P.PoolInvRateText, rateNumber(entry.rate)) })
-	local trait = traitLine(key)
-	if trait ~= EMPTY then
-		table.insert(lines, { Text = trait, Color = P.SubText })
+	local trait = GlimInfo.trait(speciesId)
+	if trait and trait.Line ~= EMPTY then
+		table.insert(lines, { Text = trait.Line, Color = P.SubText })
 	end
 	return lines
 end
 
 local function inventoryItems(slot: number): { Inventory.Item }
 	local residents = stateTable("residents")
-	local slots = math.min(poolSlotCount(), MAX_POOL_SLOTS)
 	local placedAt: { [string]: number } = {}
-	for s = 1, slots do
-		local key = residentAt(residents, s)
+	for s = 1, math.min(poolSlotCount(), MAX_POOL_SLOTS) do
+		local key = slotId(residents, s)
 		if key ~= EMPTY then
 			placedAt[key] = s
 		end
@@ -460,19 +509,10 @@ local function inventoryItems(slot: number): { Inventory.Item }
 					placeResident(slot, EMPTY)
 				end,
 			}
-		elseif where ~= nil then
-			badge = string.format(P.PoolOtherSlotText, where)
-			action = {
-				Text = P.PoolMoveText,
-				Kind = KIND_GOOD,
-				OnPress = function()
-					placeResident(slot, key)
-				end,
-			}
 		else
-			badge = rateText(key, entry.count)
+			badge = if where ~= nil then string.format(P.PoolOtherSlotText, where) else rateText(key, entry.count)
 			action = {
-				Text = string.format(P.PoolAssignText, slot),
+				Text = if where ~= nil then P.PoolMoveText else string.format(P.PoolAssignText, slot),
 				Kind = KIND_GOOD,
 				OnPress = function()
 					placeResident(slot, key)
@@ -482,11 +522,9 @@ local function inventoryItems(slot: number): { Inventory.Item }
 		table.insert(items, {
 			Id = key,
 			Name = GlimInfo.displayName(key),
-			NameColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
+			NameColor = rarityColor(key),
 			IconKey = key,
-			DrawIcon = function(holder: Frame)
-				ItemIcon.glim(holder, key)
-			end,
+			DrawIcon = drawGlim(key),
 			Badge = badge,
 			BadgeColor = badgeColor,
 			Lines = glimLines(entry),
@@ -499,7 +537,7 @@ end
 local refreshPool: () -> ()
 
 local function openInventory(slot: number)
-	local resident = residentAt(stateTable("residents"), slot)
+	local resident = slotId(stateTable("residents"), slot)
 	local handle = Inventory.open(CovePanel.panel, {
 		Title = string.format(P.PoolInvTitle, slot),
 		SortText = P.PoolInvSort,
@@ -533,15 +571,10 @@ refreshPool = function()
 	for n = 1, MAX_POOL_SLOTS do
 		local caption = string.format(P.PoolSlotCaption, n)
 		if n > slots then
-			grid.set(n, {
-				Caption = caption,
-				IconKey = GHOST_ICON,
-				DrawIcon = drawGhost,
-				Locked = poolUpgradeName,
-			})
+			grid.set(n, lockedCell(caption, poolUpgradeName))
 			continue
 		end
-		local key = residentAt(residents, n)
+		local key = slotId(residents, n)
 		local open = function()
 			openInventory(n)
 		end
@@ -549,26 +582,16 @@ refreshPool = function()
 			-- Filled slot: the income takes the caption line instead of "Slot n" (a corner badge overlapped the
 			-- caption and was cut off); empty slots keep their slot number.
 			grid.set(n, {
-				Caption = rateText(key, countOf(glims, key)),
+				Caption = rateText(key, num(glims[key])),
 				Label = GlimInfo.displayName(key),
-				LabelColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
+				LabelColor = rarityColor(key),
 				IconKey = key,
-				DrawIcon = function(holder: Frame)
-					ItemIcon.glim(holder, key)
-				end,
+				DrawIcon = drawGlim(key),
 				OnPress = open,
 				Highlight = invSlot == n,
 			})
 		else
-			grid.set(n, {
-				Caption = caption,
-				Label = P.PoolEmptyLabel,
-				LabelColor = P.SubText,
-				IconKey = GHOST_ICON,
-				DrawIcon = drawGhost,
-				OnPress = open,
-				Highlight = invSlot == n,
-			})
+			grid.set(n, emptyCell(caption, P.PoolEmptyLabel, open, invSlot == n))
 		end
 	end
 
@@ -583,21 +606,11 @@ refreshPool = function()
 	end
 end
 
--- Several state keys often change in one patch: coalesce them into one refresh.
-local function queuePoolRefresh()
-	if refreshQueued then
-		return
-	end
-	refreshQueued = true
-	task.defer(function()
-		refreshQueued = false
-		refreshPool()
-	end)
-end
+local queuePoolRefresh = coalesce(refreshPool)
 
 local function onResidentsChanged(residents: any)
 	local pending = pendingPlace
-	if pending and type(residents) == "table" and residentAt(residents, pending.slot) == pending.key then
+	if pending and type(residents) == "table" and slotId(residents, pending.slot) == pending.key then
 		pendingPlace = nil
 		Sound.play("ui_confirm")
 	end
@@ -605,13 +618,7 @@ local function onResidentsChanged(residents: any)
 end
 
 local function buildPoolTab(body: Frame)
-	local header = Instance.new("Frame")
-	header.Name = "Header"
-	header.BackgroundTransparency = 1
-	header.BorderSizePixel = 0
-	header.Size = UDim2.new(1, 0, 0, P.PoolHeaderHeight)
-	header.Parent = body
-
+	local header = blankFrame("Header", UDim2.new(), UDim2.new(1, 0, 0, P.PoolHeaderHeight), body)
 	poolRateLabel = Ui.label({
 		Name = "Rate",
 		Text = "",
@@ -638,15 +645,8 @@ local function buildPoolTab(body: Frame)
 	})
 	Ui.hintText(hint)
 
-	local content = Instance.new("Frame")
-	content.Name = "Content"
-	content.BackgroundTransparency = 1
-	content.BorderSizePixel = 0
-	content.Position = UDim2.fromOffset(0, P.PoolHeaderHeight + P.Pad)
-	content.Size = UDim2.new(1, 0, 1, -(P.PoolHeaderHeight + P.Pad))
-	content.Parent = body
 	-- Built once and updated in place, so the list keeps its scroll position across state changes.
-	local list = Panel.list(content)
+	local list = Panel.list(contentFrame(body, P.PoolHeaderHeight))
 	poolGrid = SlotGrid.new(list, { Count = MAX_POOL_SLOTS, LayoutOrder = 1 })
 end
 
@@ -657,8 +657,6 @@ end
 
 local DECOR_LEVELS = Config.DecorSlots.Levels
 local DECOR_SLOT_COUNT = #DECOR_LEVELS
-local KIND_DISABLED = "disabled"
-local KIND_ACCENT = "accent" -- Inventory paints unknown kinds in the accent colour (T118 dye reset)
 local DECOR_GROUP_READY = 1 -- free pieces, or the piece placed in this spot
 local DECOR_GROUP_BUY = 2 -- buyable rows, cheapest next piece first (pearl rows before Star Shell rows)
 local DECOR_GROUP_LOCKED = 3 -- buyable rows above the player's level (T113), lowest level first
@@ -681,7 +679,6 @@ local decorMain: Frame? = nil
 local decorGrid: SlotGrid.Grid? = nil
 local decorInv: Inventory.Handle? = nil
 local decorInvSlot: number? = nil
-local decorQueued = false
 local decorConfirmUntil = 0
 local lastDecorSig: string? = nil
 
@@ -695,18 +692,11 @@ local MARKET_DECOR: { [string]: { number } } = MARKET.Lookup[MARKET.DecorKind] o
 
 local function decorState(): ({ [any]: any }, { [any]: any })
 	local d = stateTable("decor")
-	local owned = if type(d.Owned) == "table" then d.Owned else {}
-	local slots = if type(d.Slots) == "table" then d.Slots else {}
-	return owned, slots
+	return tbl(d.Owned), tbl(d.Slots)
 end
 
 local function decorSlotCount(): number
 	return math.clamp(math.floor(num(stateTable("stats").DecorSlots)), 0, DECOR_SLOT_COUNT)
-end
-
-local function slotId(slots: { [any]: any }, i: number): string
-	local id = slots[i]
-	return if type(id) == "string" then id else EMPTY
 end
 
 local function piecesOf(owned: { [any]: any }, id: string): number
@@ -726,8 +716,7 @@ end
 
 -- Owned Glim statues (T116): { [glim key] = true } from the decor state.
 local function statuesState(): { [any]: any }
-	local s = stateTable("decor").Statues
-	return if type(s) == "table" then s else {}
+	return tbl(stateTable("decor").Statues)
 end
 
 local function decorSignature(): string
@@ -750,11 +739,11 @@ local function decorSignature(): string
 		table.insert(parts, StatueInfo.slotId(key))
 	end
 	table.insert(parts, "|")
-	local dyes = stateTable("decor").Dyes
+	local dyes = tbl(stateTable("decor").Dyes)
 	for i = 1, DECOR_SLOT_COUNT do
 		table.insert(parts, slotId(slots, i))
 		-- T118: a dye change is a confirmed decor change too.
-		local dye = if type(dyes) == "table" then dyes[tostring(i)] else nil
+		local dye = dyes[tostring(i)]
 		if type(dye) == "table" then
 			table.insert(parts, `{tostring(dye.c1)}/{tostring(dye.c2)}`)
 		end
@@ -813,19 +802,12 @@ local function drawDecor(row: { [string]: any }): (holder: Frame) -> ()
 	end
 end
 
-local function closeDecorInventory()
-	local inv = decorInv
-	if inv then
-		inv.close()
-	end
-end
-
 local function placeDecor(slot: number, id: string)
 	local _, slots = decorState()
 	if slotId(slots, slot) ~= id then
 		fireDecor("SetDecor", slot, id)
 	end
-	closeDecorInventory()
+	closeHandle(decorInv)
 end
 
 local function buyDecor(id: string, price: number, isPearls: boolean)
@@ -835,6 +817,22 @@ local function buyDecor(id: string, price: number, isPearls: boolean)
 		Sound.play("ui_error")
 	end
 end
+
+-- Place / Remove action for `id` in `slot` (Remove when id is EMPTY).
+local function placeAction(slot: number, text: string, kind: string, id: string): Inventory.Action
+	return {
+		Text = text,
+		Kind = kind,
+		OnPress = function()
+			placeDecor(slot, id)
+		end,
+	}
+end
+
+local refreshDecor: () -> ()
+local queueDecorRefresh = coalesce(function()
+	refreshDecor()
+end)
 
 -- Dyes (T118) ------------------------------------------------------------------------------------------
 -- On the piece placed in the open spot: a Dye section (Inventory Extra) with a main and an accent palette row.
@@ -865,8 +863,7 @@ end
 
 -- Dye of spot `slot` from the decor state, or nil.
 local function dyeAt(slot: number): DecorPrice.Dye?
-	local dyes = stateTable("decor").Dyes
-	local raw = if type(dyes) == "table" then dyes[tostring(slot)] else nil
+	local raw = tbl(stateTable("decor").Dyes)[tostring(slot)]
 	if type(raw) ~= "table" then
 		return nil
 	end
@@ -911,8 +908,6 @@ local function dyedIcon(row: { [string]: any }, dye: DecorPrice.Dye?): (string, 
 	end
 end
 
-local refreshDecorLater: () -> ()
-
 local function pickDye(slot: number, which: string, index: number)
 	local dye = dyeAt(slot)
 	if index == DYE.ResetIndex then
@@ -921,7 +916,7 @@ local function pickDye(slot: number, which: string, index: number)
 		if channelOf(dye, which) ~= DYE.ResetIndex then
 			fireDecor("DyeDecor", slot, which, DYE.ResetIndex)
 		end
-		refreshDecorLater()
+		queueDecorRefresh()
 		return
 	end
 	if dyeLocked(index) then
@@ -933,13 +928,12 @@ local function pickDye(slot: number, which: string, index: number)
 	else
 		dyePick = { slot = slot, which = which, index = index }
 	end
-	refreshDecorLater()
+	queueDecorRefresh()
 end
 
 -- One palette row: Original swatch, then every palette colour.
 local function drawDyeRow(holder: Frame, order: number, slot: number, row: { [string]: any }, which: string, title: string): number
-	local dye = dyeAt(slot)
-	local current = channelOf(dye, which)
+	local current = channelOf(dyeAt(slot), which)
 	local pick = dyePick
 	local picked = if pick and pick.slot == slot and pick.which == which then pick.index else nil
 	order += 1
@@ -953,14 +947,9 @@ local function drawDyeRow(holder: Frame, order: number, slot: number, row: { [st
 		Parent = holder,
 	})
 	order += 1
-	local rowFrame = Instance.new("Frame")
-	rowFrame.Name = "DyeRow"
-	rowFrame.BackgroundTransparency = 1
-	rowFrame.BorderSizePixel = 0
-	rowFrame.Size = UDim2.fromScale(1, 0)
+	local rowFrame = blankFrame("DyeRow", UDim2.new(), UDim2.fromScale(1, 0), holder)
 	rowFrame.AutomaticSize = Enum.AutomaticSize.Y
 	rowFrame.LayoutOrder = order
-	rowFrame.Parent = holder
 	local grid = Instance.new("UIGridLayout")
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.CellSize = UDim2.fromOffset(DYE_UI.Swatch, DYE_UI.Swatch)
@@ -968,10 +957,11 @@ local function drawDyeRow(holder: Frame, order: number, slot: number, row: { [st
 	grid.Parent = rowFrame
 	-- Room for the selection stroke.
 	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, DYE_UI.SelectedStroke)
-	pad.PaddingBottom = UDim.new(0, DYE_UI.SelectedStroke)
-	pad.PaddingLeft = UDim.new(0, DYE_UI.SelectedStroke)
-	pad.PaddingRight = UDim.new(0, DYE_UI.SelectedStroke)
+	local inset = UDim.new(0, DYE_UI.SelectedStroke)
+	pad.PaddingTop = inset
+	pad.PaddingBottom = inset
+	pad.PaddingLeft = inset
+	pad.PaddingRight = inset
 	pad.Parent = rowFrame
 
 	local original = if which == DYE.Main then row.Color else row.Color2
@@ -1018,6 +1008,19 @@ local function drawDye(slot: number, row: { [string]: any }): (holder: Frame) ->
 	end
 end
 
+-- DyeDecor action: fires, drops the pick and refreshes.
+local function dyeAction(text: string, kind: string, slot: number, which: string, index: number): Inventory.Action
+	return {
+		Text = text,
+		Kind = kind,
+		OnPress = function()
+			fireDecor("DyeDecor", slot, which, index)
+			dyePick = nil
+			queueDecorRefresh()
+		end,
+	}
+end
+
 -- Lines, Extra key and actions of the Dye section for `row` placed in `slot`.
 local function dyeSection(slot: number, row: { [string]: any }): ({ Inventory.Line }, string, { Inventory.Action })
 	local dye = dyeAt(slot)
@@ -1054,31 +1057,16 @@ local function dyeSection(slot: number, row: { [string]: any }): ({ Inventory.Li
 			table.insert(lines, { Text = DYE.ForbiddenLine, Color = Ui.colors.Bad })
 		end
 		local ok = not forbidden and not dyeLocked(index) and pearls() >= price
-		table.insert(actions, {
-			Text = string.format(
-				DYE.ApplyText,
-				if which == DYE.Main then DYE.MainShort else DYE.AccentShort,
-				PALETTE[index].Name,
-				Format.number(price)
-			),
-			Kind = if ok then KIND_GOOD else KIND_DISABLED,
-			OnPress = function()
-				fireDecor("DyeDecor", slot, which, index)
-				dyePick = nil
-				refreshDecorLater()
-			end,
-		})
+		local text = string.format(
+			DYE.ApplyText,
+			if which == DYE.Main then DYE.MainShort else DYE.AccentShort,
+			PALETTE[index].Name,
+			Format.number(price)
+		)
+		table.insert(actions, dyeAction(text, if ok then KIND_GOOD else KIND_DISABLED, slot, which, index))
 	end
 	if dye ~= nil then
-		table.insert(actions, {
-			Text = DYE.ResetText,
-			Kind = KIND_ACCENT,
-			OnPress = function()
-				fireDecor("DyeDecor", slot, DYE.ResetAll, DYE.ResetIndex)
-				dyePick = nil
-				refreshDecorLater()
-			end,
-		})
+		table.insert(actions, dyeAction(DYE.ResetText, KIND_ACCENT, slot, DYE.ResetAll, DYE.ResetIndex))
 	end
 	local key = table.concat({
 		tostring(channelOf(dye, DYE.Main)),
@@ -1188,21 +1176,9 @@ local function decorItems(slot: number): { Inventory.Item }
 
 		local actions: { Inventory.Action } = {}
 		if here then
-			table.insert(actions, {
-				Text = P.DecorRemoveText,
-				Kind = KIND_BAD,
-				OnPress = function()
-					placeDecor(slot, EMPTY)
-				end,
-			})
+			table.insert(actions, placeAction(slot, P.DecorRemoveText, KIND_BAD, EMPTY))
 		elseif free >= 1 and blocked == nil then
-			table.insert(actions, {
-				Text = P.DecorPlaceText,
-				Kind = KIND_GOOD,
-				OnPress = function()
-					placeDecor(slot, id)
-				end,
-			})
+			table.insert(actions, placeAction(slot, P.DecorPlaceText, KIND_GOOD, id))
 		end
 		if price ~= nil then
 			if pieces >= maxPieces then
@@ -1211,11 +1187,10 @@ local function decorItems(slot: number): { Inventory.Item }
 				table.insert(actions, { Text = string.format(P.DecorLevelText, needLevel), Kind = KIND_DISABLED })
 			else
 				local cost: number = price
-				local affordable = balance(isPearls) >= cost
 				-- Buying keeps the window open: the next setItems shows 'Place here' for the new piece.
 				table.insert(actions, {
 					Text = string.format(if isPearls then P.DecorBuyPearlsText else P.DecorBuyShellsText, Format.number(cost)),
-					Kind = if affordable then KIND_GOOD else KIND_DISABLED,
+					Kind = if balance(isPearls) >= cost then KIND_GOOD else KIND_DISABLED,
 					OnPress = function()
 						buyDecor(id, cost, isPearls)
 					end,
@@ -1247,12 +1222,8 @@ local function decorItems(slot: number): { Inventory.Item }
 		if here and pieces >= 1 then
 			iconKey, drawIcon = dyedIcon(row, dyeAt(slot))
 			local dyeLines, key, dyeActions = dyeSection(slot, row)
-			for _, line in dyeLines do
-				table.insert(lines, line)
-			end
-			for _, action in dyeActions do
-				table.insert(actions, action)
-			end
+			table.move(dyeLines, 1, #dyeLines, #lines + 1, lines)
+			table.move(dyeActions, 1, #dyeActions, #actions + 1, actions)
 			extra = drawDye(slot, row)
 			extraKey = key
 		end
@@ -1288,12 +1259,6 @@ local STATUE_GROUP_ELSEWHERE = 3
 local STATUE_GROUP_COMMISSION = 4
 
 type StatueEntry = { key: string, name: string, group: number, price: number, spot: number? }
-
-local function drawStatue(key: string): (holder: Frame) -> ()
-	return function(holder: Frame)
-		ItemIcon.glim(holder, key)
-	end
-end
 
 local function statueEntries(slots: { [any]: any }, slot: number): { StatueEntry }
 	local placedAt: { [string]: number } = {}
@@ -1347,11 +1312,10 @@ local function statueItems(slot: number): { Inventory.Item }
 	for _, entry in statueEntries(slots, slot) do
 		local key = entry.key
 		local id = StatueInfo.slotId(key)
-		local speciesId = GlimInfo.split(key)
-		local species = GlimInfo.species(speciesId)
+		local species = GlimInfo.species((GlimInfo.split(key)))
 		local lines: { Inventory.Line } = {
 			{ Text = STATUES.SectionText, Color = Ui.colors.Text },
-			{ Text = if species then species.Rarity else EMPTY, Color = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text) },
+			{ Text = if species then species.Rarity else EMPTY, Color = rarityColor(key) },
 			{ Text = STATUES.InfoText, Color = P.SubText },
 		}
 		local actions: { Inventory.Action } = {}
@@ -1361,43 +1325,24 @@ local function statueItems(slot: number): { Inventory.Item }
 		if group == STATUE_GROUP_HERE then
 			badge = P.DecorHereText
 			badgeColor = Ui.colors.Good
-			table.insert(actions, {
-				Text = P.DecorRemoveText,
-				Kind = KIND_BAD,
-				OnPress = function()
-					placeDecor(slot, EMPTY)
-				end,
-			})
+			table.insert(actions, placeAction(slot, P.DecorRemoveText, KIND_BAD, EMPTY))
 		elseif group == STATUE_GROUP_FREE then
 			table.insert(lines, { Text = STATUES.UnplacedText })
-			table.insert(actions, {
-				Text = P.DecorPlaceText,
-				Kind = KIND_GOOD,
-				OnPress = function()
-					placeDecor(slot, id)
-				end,
-			})
+			table.insert(actions, placeAction(slot, P.DecorPlaceText, KIND_GOOD, id))
 		elseif group == STATUE_GROUP_ELSEWHERE then
 			local spot = entry.spot or 0
 			table.insert(lines, { Text = string.format(STATUES.OtherSpotText, spot) })
 			badge = string.format(STATUES.OtherSpotBadge, spot)
 			-- The server moves it: the other spot is emptied.
-			table.insert(actions, {
-				Text = STATUES.MoveText,
-				Kind = KIND_GOOD,
-				OnPress = function()
-					placeDecor(slot, id)
-				end,
-			})
+			table.insert(actions, placeAction(slot, STATUES.MoveText, KIND_GOOD, id))
 		else
 			local cost = entry.price
-			local affordable = pearls() >= cost
 			table.insert(lines, { Text = string.format(STATUES.PriceText, Format.number(cost)) })
 			badge = string.format(STATUES.PriceBadge, Format.number(cost))
 			-- Commissioning keeps the window open: the next setItems shows 'Place here' for the new statue.
 			table.insert(actions, {
 				Text = string.format(STATUES.CommissionText, Format.number(cost)),
-				Kind = if affordable then KIND_GOOD else KIND_DISABLED,
+				Kind = if pearls() >= cost then KIND_GOOD else KIND_DISABLED,
 				OnPress = function()
 					if pearls() >= cost then
 						fireDecor("CommissionStatue", key)
@@ -1410,9 +1355,9 @@ local function statueItems(slot: number): { Inventory.Item }
 		table.insert(items, {
 			Id = id,
 			Name = string.format(STATUES.NameText, entry.name),
-			NameColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
+			NameColor = rarityColor(key),
 			IconKey = id,
-			DrawIcon = drawStatue(key),
+			DrawIcon = drawGlim(key),
 			Badge = badge,
 			BadgeColor = badgeColor,
 			Dim = group == STATUE_GROUP_ELSEWHERE,
@@ -1426,13 +1371,10 @@ end
 -- Decor rows, then the Statues section.
 local function spotItems(slot: number): { Inventory.Item }
 	local items = decorItems(slot)
-	for _, item in statueItems(slot) do
-		table.insert(items, item)
-	end
+	local statues = statueItems(slot)
+	table.move(statues, 1, #statues, #items + 1, items)
 	return items
 end
-
-local refreshDecor: () -> ()
 
 local function openDecorInventory(slot: number)
 	local _, slots = decorState()
@@ -1471,7 +1413,7 @@ refreshDecor = function()
 	lockedLabel.Visible = available == 0
 	main.Visible = available > 0
 	if available == 0 then
-		closeDecorInventory()
+		closeHandle(decorInv)
 		return
 	end
 
@@ -1479,12 +1421,7 @@ refreshDecor = function()
 	for n = 1, DECOR_SLOT_COUNT do
 		local caption = string.format(P.DecorSlotCaption, n)
 		if n > available then
-			grid.set(n, {
-				Caption = caption,
-				IconKey = GHOST_ICON,
-				DrawIcon = drawGhost,
-				Locked = string.format(P.DecorSlotLockText, DECOR_LEVELS[n]),
-			})
+			grid.set(n, lockedCell(caption, string.format(P.DecorSlotLockText, DECOR_LEVELS[n])))
 			continue
 		end
 		local open = function()
@@ -1498,7 +1435,7 @@ refreshDecor = function()
 				Caption = caption,
 				Label = string.format(STATUES.NameText, GlimInfo.displayName(statueKey)),
 				IconKey = id,
-				DrawIcon = drawStatue(statueKey),
+				DrawIcon = drawGlim(statueKey),
 				OnPress = open,
 				Highlight = decorInvSlot == n,
 			})
@@ -1513,15 +1450,7 @@ refreshDecor = function()
 				Highlight = decorInvSlot == n,
 			})
 		else
-			grid.set(n, {
-				Caption = caption,
-				Label = P.DecorEmptyLabel,
-				LabelColor = P.SubText,
-				IconKey = GHOST_ICON,
-				DrawIcon = drawGhost,
-				OnPress = open,
-				Highlight = decorInvSlot == n,
-			})
+			grid.set(n, emptyCell(caption, P.DecorEmptyLabel, open, decorInvSlot == n))
 		end
 	end
 
@@ -1535,19 +1464,6 @@ refreshDecor = function()
 		end
 	end
 end
-
--- Several state keys often change in one patch: coalesce them into one refresh.
-local function queueDecorRefresh()
-	if decorQueued then
-		return
-	end
-	decorQueued = true
-	task.defer(function()
-		decorQueued = false
-		refreshDecor()
-	end)
-end
-refreshDecorLater = queueDecorRefresh
 
 local function onDecorChanged()
 	local sig = decorSignature()
@@ -1571,34 +1487,12 @@ local function buildDecorTab(body: Frame)
 	Ui.hintText(locked)
 	decorLockedLabel = locked
 
-	local main = Instance.new("Frame")
-	main.Name = "Main"
-	main.BackgroundTransparency = 1
-	main.BorderSizePixel = 0
-	main.Size = UDim2.fromScale(1, 1)
+	local main = blankFrame("Main", UDim2.new(), UDim2.fromScale(1, 1), body)
 	main.Visible = false
-	main.Parent = body
 	decorMain = main
 
-	local hint = Ui.label({
-		Name = "Hint",
-		Text = P.DecorHintText,
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(1, 0, 0, P.DecorHintHeight),
-		Parent = main,
-	})
-	Ui.hintText(hint)
-
-	local content = Instance.new("Frame")
-	content.Name = "Content"
-	content.BackgroundTransparency = 1
-	content.BorderSizePixel = 0
-	content.Position = UDim2.fromOffset(0, P.DecorHintHeight + P.Pad)
-	content.Size = UDim2.new(1, 0, 1, -(P.DecorHintHeight + P.Pad))
-	content.Parent = main
 	-- Built once and updated in place, so the list keeps its scroll position across state changes.
-	local list = Panel.list(content)
+	local list = Panel.list(hintAndContent(main, P.DecorHintText, P.DecorHintHeight))
 	decorGrid = SlotGrid.new(list, { Count = DECOR_SLOT_COUNT, LayoutOrder = 1 })
 end
 
@@ -1629,25 +1523,16 @@ type CoveRow = {
 local coveRows: { CoveRow } = {}
 local coveInv: Inventory.Handle? = nil
 local coveInvTrack: CoveTrack? = nil
-local coveQueued = false
 local coveConfirmUntil = 0
 
 -- Owned level count (0..#Levels) of `track` from state.cove.
 local function coveOwned(track: CoveTrack): number
-	local cove = stateTable("cove")
-	local owned = if type(cove.owned) == "table" then cove.owned else {}
-	local n = owned[track.Id]
-	if type(n) ~= "number" or n ~= n then
-		return 0
-	end
-	return math.clamp(math.floor(n), 0, #track.Levels)
+	return math.clamp(math.floor(num(tbl(stateTable("cove").owned)[track.Id])), 0, #track.Levels)
 end
 
 -- Index (1..#Levels) of the shown level, 0 = the default look.
 local function coveShownIndex(track: CoveTrack): number
-	local cove = stateTable("cove")
-	local shown = if type(cove.shown) == "table" then cove.shown else {}
-	local id = shown[track.Id]
+	local id = tbl(stateTable("cove").shown)[track.Id]
 	if type(id) ~= "string" or id == EMPTY then
 		return 0
 	end
@@ -1763,13 +1648,6 @@ local function coveItems(track: CoveTrack): { Inventory.Item }
 	return items
 end
 
-local function closeCoveInventory()
-	local inv = coveInv
-	if inv then
-		inv.close()
-	end
-end
-
 local function openCoveInventory(track: CoveTrack)
 	local shown = track.Levels[coveShownIndex(track)]
 	local handle = Inventory.open(CovePanel.panel, {
@@ -1833,78 +1711,24 @@ local function refreshCove()
 	end
 end
 
--- Several state keys often change in one patch: coalesce them into one refresh.
-local function queueCoveRefresh()
-	if coveQueued then
-		return
-	end
-	coveQueued = true
-	task.defer(function()
-		coveQueued = false
-		refreshCove()
-	end)
-end
+local queueCoveRefresh = coalesce(refreshCove)
 
 local function buildCoveRow(list: ScrollingFrame, index: number, track: CoveTrack): CoveRow
-	local height = Panel.rowHeight()
-	local frame = Panel.row(list, height)
-	frame.Name = track.Id
-	frame.LayoutOrder = index
-
 	-- Fixed-width columns from the right edge: [inset][Buy][inset][Look][inset]; the info column fills the rest.
-	local buyWidth = math.max(P.BuyButtonWidth, P.ButtonMin.X)
+	local bw = buyWidth()
 	local lookWidth = math.max(CU_UI.LookButtonWidth, P.ButtonMin.X)
-	local buttonHeight = height - P.RowInset * 2
-	local rightArea = P.RowInset + buyWidth + P.RowInset + lookWidth + P.RowInset
-
-	local iconSide = math.max(0, buttonHeight)
-	local icon = Instance.new("Frame")
-	icon.Name = "Icon"
-	icon.BackgroundTransparency = 1
-	icon.BorderSizePixel = 0
-	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
-	icon.Size = UDim2.fromOffset(iconSide, iconSide)
-	icon.Parent = frame
-	local infoLeft = P.RowInset + iconSide + P.RowTextPad
-
-	local info = Instance.new("Frame")
-	info.Name = "Info"
-	info.BackgroundTransparency = 1
-	info.BorderSizePixel = 0
-	info.Position = UDim2.fromOffset(infoLeft, 0)
-	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
-	info.ClipsDescendants = true
-	info.Parent = frame
-
-	Ui.label({
-		Name = "Name",
-		Text = track.Name,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
-		Parent = info,
-	})
-	local line = Ui.label({
-		Name = "Line",
-		Text = "",
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
-		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
-		Parent = info,
-	})
+	local rightArea = P.RowInset + bw + P.RowInset + lookWidth + P.RowInset
+	local frame, icon, _, line, buttonHeight = infoRow(list, track.Id, index, rightArea, track.Name, "")
 
 	local look = Panel.button(frame, CU_UI.LookText, Vector2.new(lookWidth, buttonHeight))
 	look.Name = "Look"
 	look.AnchorPoint = Vector2.new(1, 0.5)
-	look.Position = UDim2.new(1, -(buyWidth + P.RowInset * 2), 0.5, 0)
+	look.Position = UDim2.new(1, -(bw + P.RowInset * 2), 0.5, 0)
 	look.Activated:Connect(function()
 		openCoveInventory(track)
 	end)
 
-	local buy = Panel.button(frame, "", Vector2.new(buyWidth, buttonHeight))
-	buy.Name = "Buy"
-	buy.AnchorPoint = Vector2.new(1, 0.5)
-	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	local buy = buyButton(frame, buttonHeight)
 	buy.Activated:Connect(function()
 		buyCove(track)
 	end)
@@ -1922,24 +1746,7 @@ local function buildCoveRow(list: ScrollingFrame, index: number, track: CoveTrac
 end
 
 local function buildCoveTab(body: Frame)
-	local hint = Ui.label({
-		Name = "Hint",
-		Text = CU_UI.HintText,
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(1, 0, 0, CU_UI.HintHeight),
-		Parent = body,
-	})
-	Ui.hintText(hint)
-
-	local content = Instance.new("Frame")
-	content.Name = "Content"
-	content.BackgroundTransparency = 1
-	content.BorderSizePixel = 0
-	content.Position = UDim2.fromOffset(0, CU_UI.HintHeight + P.Pad)
-	content.Size = UDim2.new(1, 0, 1, -(CU_UI.HintHeight + P.Pad))
-	content.Parent = body
-	local list = Panel.list(content)
+	local list = Panel.list(hintAndContent(body, CU_UI.HintText, CU_UI.HintHeight))
 	for i, track in Config.CoveUpgradeTracks do
 		table.insert(coveRows, buildCoveRow(list, i, track))
 	end
@@ -1972,7 +1779,6 @@ end
 local marketList: ScrollingFrame? = nil
 local marketCards: { MarketCard } = {}
 local marketDay = 0
-local marketQueued = false
 local marketConfirmUntil = 0
 
 local function marketToday(): number
@@ -1994,8 +1800,7 @@ local function marketOwned(ref: MarketRef): number
 		local owned = decorState()
 		return piecesOf(owned, ref.Id)
 	end
-	local owned = stateTable("cosmetics").Owned
-	return if type(owned) == "table" and owned[ref.Id] == true then 1 else 0
+	return if tbl(stateTable("cosmetics").Owned)[ref.Id] == true then 1 else 0
 end
 
 -- Button state of a card: (text, enabled, price or nil).
@@ -2081,16 +1886,7 @@ local function refreshMarket()
 	end
 end
 
-local function queueMarketRefresh()
-	if marketQueued then
-		return
-	end
-	marketQueued = true
-	task.defer(function()
-		marketQueued = false
-		refreshMarket()
-	end)
-end
+local queueMarketRefresh = coalesce(refreshMarket)
 
 local function marketHeader(list: ScrollingFrame, order: number, text: string)
 	Ui.label({
@@ -2105,62 +1901,17 @@ local function marketHeader(list: ScrollingFrame, order: number, text: string)
 end
 
 local function buildMarketCard(list: ScrollingFrame, order: number, ref: MarketRef, row: { [string]: any }): MarketCard
-	local height = Panel.rowHeight()
-	local frame = Panel.row(list, height)
-	frame.Name = ref.Id
-	frame.LayoutOrder = order
-
-	local buyWidth = math.max(P.BuyButtonWidth, P.ButtonMin.X)
-	local buttonHeight = height - P.RowInset * 2
-	local rightArea = P.RowInset + buyWidth + P.RowInset
-
-	local iconSide = math.max(0, buttonHeight)
-	local icon = Instance.new("Frame")
-	icon.Name = "Icon"
-	icon.BackgroundTransparency = 1
-	icon.BorderSizePixel = 0
-	icon.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
-	icon.Size = UDim2.fromOffset(iconSide, iconSide)
-	icon.Parent = frame
+	local frame, icon, _, line, buttonHeight =
+		infoRow(list, ref.Id, order, P.RowInset + buyWidth() + P.RowInset, row.Name, "")
 	if ref.Kind == MARKET.DecorKind then
 		drawDecor(row)(icon)
 	else
 		ItemIcon.swatch(icon, row.Color, row.Color2, row.Slot)
 	end
-	local infoLeft = P.RowInset + iconSide + P.RowTextPad
 
-	local info = Instance.new("Frame")
-	info.Name = "Info"
-	info.BackgroundTransparency = 1
-	info.BorderSizePixel = 0
-	info.Position = UDim2.fromOffset(infoLeft, 0)
-	info.Size = UDim2.new(1, -(infoLeft + rightArea), 1, 0)
-	info.ClipsDescendants = true
-	info.Parent = frame
-
-	Ui.label({
-		Name = "Name",
-		Text = row.Name,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.fromScale(1, P.UpgradeNameFrac),
-		Parent = info,
-	})
-	local line = Ui.label({
-		Name = "Line",
-		Text = "",
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromScale(0, P.UpgradeNameFrac),
-		Size = UDim2.fromScale(1, 1 - P.UpgradeNameFrac),
-		Parent = info,
-	})
-
-	local buy = Panel.button(frame, "", Vector2.new(buyWidth, buttonHeight))
-	buy.Name = "Buy"
-	buy.AnchorPoint = Vector2.new(1, 0.5)
-	buy.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
-
+	local buy = buyButton(frame, buttonHeight)
 	local card: MarketCard = { ref = ref, row = row, frame = frame, line = line, buy = buy, lastOwned = nil }
+	-- The connection dies with the card (rebuildMarket destroys the old cards).
 	buy.Activated:Connect(function()
 		buyMarket(card)
 	end)
@@ -2234,24 +1985,7 @@ local function rebuildMarket()
 end
 
 local function buildMarketTab(body: Frame)
-	local hint = Ui.label({
-		Name = "Hint",
-		Text = MK_UI.HintText,
-		TextColor3 = P.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(1, 0, 0, MK_UI.HintHeight),
-		Parent = body,
-	})
-	Ui.hintText(hint)
-
-	local content = Instance.new("Frame")
-	content.Name = "Content"
-	content.BackgroundTransparency = 1
-	content.BorderSizePixel = 0
-	content.Position = UDim2.fromOffset(0, MK_UI.HintHeight + P.Pad)
-	content.Size = UDim2.new(1, 0, 1, -(MK_UI.HintHeight + P.Pad))
-	content.Parent = body
-	marketList = Panel.list(content)
+	marketList = Panel.list(hintAndContent(body, MK_UI.HintText, MK_UI.HintHeight))
 	rebuildMarket()
 end
 
@@ -2283,9 +2017,9 @@ function CovePanel.init()
 	-- themselves on panel close / tab change.
 	panel.onOpen(function()
 		panel.setTab(POOL_TAB)
-		closeInventory()
-		closeDecorInventory()
-		closeCoveInventory()
+		closeHandle(poolInv)
+		closeHandle(decorInv)
+		closeHandle(coveInv)
 	end)
 	updatePoolHeader()
 	refreshPool()
@@ -2298,19 +2032,16 @@ function CovePanel.start()
 		return
 	end
 	started = true
-	State.onChanged("upgrades", function()
-		refresh()
-	end)
-	State.onChanged("pearls", function()
-		refresh()
-	end)
+	-- Registered once for the controller's lifetime; refreshes only update cells in place (or rebuild the market
+	-- list, whose cards' connections die with them), never these listeners.
+	State.onChanged("upgrades", refresh)
+	State.onChanged("pearls", refresh)
 	State.onChanged("tideRank", function()
 		refreshTide()
 		queueDecorRefresh() -- T118: rare dye colours unlock at Tide Ranks
 	end)
 	refresh()
 
-	-- Registered once; refreshes only update cells in place, never these listeners.
 	State.onChanged("residents", onResidentsChanged)
 	State.onChanged("stats", queuePoolRefresh)
 	State.onChanged("glims", queuePoolRefresh)
