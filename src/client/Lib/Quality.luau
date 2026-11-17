@@ -1,5 +1,6 @@
 --!strict
--- Player graphics level (moved verbatim from NodeVisuals.qualityLevel, T82; shared by NodeVisuals and KelpDetail).
+-- Player graphics level (moved verbatim from NodeVisuals.qualityLevel, T82) and its change signal (T135).
+-- Shared by NodeVisuals, KelpDetail, CoveVisuals and Horizon.
 local UserInputService = game:GetService("UserInputService")
 
 local Quality = {}
@@ -22,6 +23,22 @@ function Quality.level(): number
 			else full
 	end
 	return value
+end
+
+-- Calls fn whenever the player changes the graphics level (UserGameSettings.SavedQualityLevel); fn re-reads
+-- Quality.level() itself. Returns the connection so a caller can disconnect it. pcall-safe like Quality.level:
+-- NOTE: when the settings service is unavailable no connection exists, so it returns nil plus the error text and
+-- the caller warns with its own tag (keeps each controller's original Output line).
+function Quality.onChanged(fn: () -> ()): (RBXScriptConnection?, string?)
+	local connection: RBXScriptConnection? = nil
+	local ok, err = pcall(function()
+		local settings = UserSettings():GetService("UserGameSettings")
+		connection = settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(fn)
+	end)
+	if not ok then
+		return nil, tostring(err)
+	end
+	return connection, nil
 end
 
 return Quality

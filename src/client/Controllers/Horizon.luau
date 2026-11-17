@@ -5,7 +5,7 @@
 -- non-touchable and non-queryable (ignored by ground, mouse and camera rays), Transparency 0, matte H.Material
 -- (Plastic, Reflectance 0, T98/T99); lights are Neon only while lit.
 -- Layout in shared/Data/Horizon, tuning in Config.Horizon. Base folder always shown; Detail folder (built lazily)
--- only at Quality.level() >= DetailQuality, toggled on SavedQualityLevel changes. Night: village windows glow and the
+-- only at Quality.level() >= DetailQuality, toggled by Quality.onChanged. Night: village windows glow and the
 -- far lamp blinks through one task.delay chain guarded by a generation counter.
 -- T95: islands are MeshFactory models (primitive Block + Wedge ridge when a mesh has no ids, never Balls / Cylinders).
 -- Every static piece rides the tide: its CFrame is stored relative to the waterline once and all of them are moved
@@ -878,6 +878,7 @@ local function lifeStep(step: number)
 	end
 end
 
+-- Lamp blink chain (night only): one pending task.delay at a time, ended by bumping blinkGen in setNight.
 local function blinkStep(gen: number)
 	if gen ~= blinkGen then
 		return
@@ -942,7 +943,7 @@ local function refreshDetail()
 	detailShown = want and detail ~= nil
 end
 
--- SavedQualityLevel handler: island Detail tier plus the T93 boat / gulls.
+-- Quality.onChanged handler: island Detail tier plus the T93 boat / gulls.
 local function refresh()
 	refreshDetail()
 	refreshLife()
@@ -962,6 +963,8 @@ function Horizon.start()
 	checkShipPath()
 
 	night = WorldClock.isNight()
+	-- Session-global by design (like the two connections below): Horizon is started once and lives as long as the
+	-- client; nothing ever tears Workspace.Horizon down.
 	TideController.nightChanged:Connect(setNight)
 
 	baseTier.Level = WorldClock.tide().Level
@@ -973,15 +976,12 @@ function Horizon.start()
 	checkBudget()
 	setNight(night)
 
-	local ok, err = pcall(function()
-		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refresh)
-	end)
-	if not ok then
-		warn(`[Horizon] graphics level changes not watched: {tostring(err)}`)
+	local _, err = Quality.onChanged(refresh)
+	if err then
+		warn(`[Horizon] graphics level changes not watched: {err}`)
 	end
 	refresh()
-	-- The single throttled Heartbeat (T93, T95 tide ride).
+	-- The single throttled Heartbeat (T93, T95 tide ride); session-global, allocates no Instances or closures.
 	RunService.Heartbeat:Connect(lifeStep)
 end
 

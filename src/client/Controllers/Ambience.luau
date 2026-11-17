@@ -29,7 +29,6 @@ local ROOT_NAME = "HumanoidRootPart"
 local Ambience = {}
 
 local running = false
-local generation = 0
 local sounds: { [string]: Sound } = {}
 local tweens: { [string]: Tween } = {}
 local attempted: { [string]: boolean } = {}
@@ -62,7 +61,7 @@ local function fadeTo(name: string, volume: number)
 	tween:Play()
 end
 
--- Starts a bed's loop the first time it becomes active (once per start(); a nil Sound is remembered so
+-- Starts a bed's loop the first time it becomes active (once per session; a nil Sound is remembered so
 -- that bed is skipped everywhere). Lazy start means a bed that is not active never plays at all.
 local function ensureBed(name: string)
 	if attempted[name] then
@@ -136,37 +135,18 @@ function Ambience.start()
 		return
 	end
 	running = true
-	generation += 1
-	local myGen = generation
 
 	-- NOTE: the spec's 2 s start delay is dropped (reviewer feedback): beds start lazily at volume 0 when
 	-- they first become active, so there is no SoundLib fade-in for the cross-fade tweens to fight.
+	-- Session-global by design: Ambience is started once by Main and never stopped, so the refresh loop runs for
+	-- the whole client session (bounded state: three beds, one tween each, one timestamp per zone).
 	task.spawn(function()
-		while running and generation == myGen do
+		while true do
 			updateBeds()
 			updateZone()
 			task.wait(A.Refresh)
 		end
 	end)
-end
-
-function Ambience.stop()
-	if not running then
-		return
-	end
-	running = false
-	generation += 1
-	for name, tween in tweens do
-		tween:Cancel()
-		tweens[name] = nil
-	end
-	for name, sound in sounds do
-		SoundLib.stop(sound)
-		sounds[name] = nil
-	end
-	table.clear(attempted)
-	activeBed = nil
-	lastZoneId = nil
 end
 
 return Ambience

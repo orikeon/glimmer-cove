@@ -1,6 +1,8 @@
 --!strict
 -- Pooled client effects (GDD 12.4): particle bursts, expanding rings, floating text.
 -- Every instance lives in Workspace.Fx (client-only), is created once per pool and reused round-robin.
+-- Pools are fixed-size (Config.Fx EmitterPool / RingPool / TextPool): slots are never checked out, so nothing has to
+-- be returned and nothing grows; a reused slot cancels its previous tween(s) first.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -214,10 +216,10 @@ function Fx.floatText(position: Vector3, text: string, color: Color3)
 	ensureTexts()
 	nextText = nextText % #texts + 1
 	local slot = texts[nextText]
+	-- Cancelling fires each old tween's Completed, so its Once handler is consumed (and ignored via gen).
 	for _, t in slot.tweens do
 		t:Cancel()
 	end
-	table.clear(slot.tweens)
 	slot.gen += 1
 	local gen = slot.gen
 	slot.part.CFrame = CFrame.new(position)

@@ -315,7 +315,7 @@ function SoundLib.play(name: string, opts: PlayOpts?)
 	start(route, true)
 end
 
--- Starts a looping sound; returns nil when the id is empty. Stop it with SoundLib.stop.
+-- Starts a looping sound; returns nil when the id is empty. Stop it by destroying the returned handle.
 -- Contract kept from the Sound-object version: the returned Sound is parented to `parent or SoundService`,
 -- has SoundId set and Looped = true. It is a handle and is never played itself (the audio runs through the
 -- Audio API route, kept in SoundService.SoundLibRoutes): its Volume drives the route's AudioFader (times
@@ -347,14 +347,6 @@ function SoundLib.loop(name: string, volume: number?, parent: Instance?, minDist
 	start(route, false)
 	TweenService:Create(handle, TweenInfo.new(CFG.LoopFadeIn), { Volume = baseLevel(name, volume) }):Play()
 	return handle
-end
-
-function SoundLib.stop(sound: Sound?)
-	if sound == nil then
-		return
-	end
-	sound:Stop()
-	sound:Destroy()
 end
 
 -- Player master volume (0..1, clamped; NaN ignored). Scales every sound, applied to live routes at once.

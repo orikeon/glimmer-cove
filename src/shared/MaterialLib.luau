@@ -1,5 +1,4 @@
 --!strict
--- Asset keys audited (T42)
 -- Looks up MaterialVariants baked into MaterialService (place file) and applies them to parts.
 local MaterialService = game:GetService("MaterialService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,13 +30,8 @@ local function lookup(name: string): Enum.Material?
 	return nil
 end
 
--- Kept for API compatibility: nothing to build at runtime.
-function MaterialLib.ensure() end
-
-function MaterialLib.has(name: string): boolean
-	return lookup(name) ~= nil
-end
-
+-- Applies the baked variant (tinted Config.Materials.VariantTint) and returns true; otherwise (variant missing or
+-- the write failed, with a warning) applies the fallback material / colour and returns false.
 function MaterialLib.apply(part: BasePart, name: string, fallbackMaterial: Enum.Material, fallbackColor: Color3): boolean
 	local base = lookup(name)
 	if base then
