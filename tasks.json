@@ -3043,7 +3043,7 @@
         "Nothing deleted that is still referenced: for every removed function, variable, file or Config key there is no remaining reference in src/ (Grep for the name, including string, alias and dynamic uses).",
         "Final message lists the changes per file with line counts before -> after and the 'KEPT (unsure)' / 'TO DELETE' lists."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T148",
