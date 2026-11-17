@@ -526,32 +526,6 @@ function ZoneUtil.nodeFootRadius(kind: string): number
 	return cached
 end
 
--- Highest groundY under a square footprint: the centre and the four corners at +-radius
--- (default Config.Spawn.FootprintRadius). On a plane the maximum is always at a corner.
-function ZoneUtil.footprintY(x: number, z: number, radius: number?): number
-	local r = radius or Config.Spawn.FootprintRadius
-	local best = ZoneUtil.groundY(x, z)
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			local y = ZoneUtil.groundY(x + sx * r, z + sz * r)
-			if y > best then
-				best = y
-			end
-		end
-	end
-	return best
-end
-
--- Centre Y for something whose lowest point is halfHeight below its centre, resting on the surface at X/Z
--- with its footprint above the slope plus Config.Spawn.LiftMargin.
--- NOTE (T71/T72): nodes do not rest on this designed-ground maximum. SpawnService rests them on the highest hit
--- of a ray ring over the kind's foot radius (nodeFootRadius) and rejects points steeper than
--- Config.Spawn.MaxSlopeDeg, so that maximum stays within R*tan(MaxSlopeDeg) of the centre. Kept for API
--- compatibility only.
-function ZoneUtil.restY(x: number, z: number, halfHeight: number, radius: number?): number
-	return ZoneUtil.footprintY(x, z, radius) + halfHeight + Config.Spawn.LiftMargin
-end
-
 -- THE node resting height (T71): anchor centre for a visual whose lowest point is halfHeight below it, resting
 -- LiftMargin above `surfaceY`. The server passes the highest ray hit of the node's footprint ring (T72,
 -- SpawnService footprint helper); the client mover passes ZoneUtil.groundY under a travelling visual.

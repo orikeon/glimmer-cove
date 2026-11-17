@@ -7,7 +7,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local MaterialLib = require(Shared:WaitForChild("MaterialLib"))
 local Perf = require(Shared:WaitForChild("Perf"))
-local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 
 export type Style = { Material: Enum.Material, Color: Color3, Variant: string? }
 
@@ -44,6 +43,12 @@ function Geometry.folder(name: string): Folder
 	folder.Name = name
 	folder.Parent = root
 	return folder
+end
+
+-- The one hex colour helper of the World builders (WorldService, Props, CoveBuilder). Data modules keep their
+-- own (they load before Config / this module).
+function Geometry.hex(s: string): Color3
+	return Color3.fromHex(s)
 end
 
 function Geometry.style(materialName: string, color: Color3, variant: string?): Style
@@ -231,11 +236,6 @@ function Geometry.quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, thickness
 		table.insert(parts, part)
 	end
 	return parts
-end
-
--- Floor height of a zone at X/Z (tilted slabs, T59). Shared implementation: ZoneUtil.floorY.
-function Geometry.floorY(zoneId: string, x: number, z: number): number
-	return ZoneUtil.floorY(zoneId, x, z)
 end
 
 -- Vertical cylinder centred on `center`.

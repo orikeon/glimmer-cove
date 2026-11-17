@@ -14,9 +14,7 @@ local Perf = require(Shared:WaitForChild("Perf"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 local PropProbe = require(script.Parent:WaitForChild("PropProbe"))
 
-local function hex(s: string): Color3
-	return Color3.fromHex(s)
-end
+local hex = Geometry.hex
 
 -- Visual identity only (mesh names, collision, colours from assets.json); every number lives in
 -- Config.World.Props.

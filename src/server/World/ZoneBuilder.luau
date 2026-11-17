@@ -48,20 +48,6 @@ local function checkBuilt()
 	builtSignal:Fire()
 end
 
--- True once every zone's pieces and decorators exist.
-function ZoneBuilder.isBuilt(): boolean
-	return isBuilt
-end
-
--- Runs fn (in its own thread) once the world is built; immediately when it already is.
-function ZoneBuilder.onBuilt(fn: () -> ())
-	if isBuilt then
-		task.spawn(fn)
-		return
-	end
-	builtSignal:Once(fn)
-end
-
 -- Yields until the world is built or `timeout` seconds pass. Returns whether it is built.
 function ZoneBuilder.waitBuilt(timeout: number): boolean
 	if isBuilt then
@@ -531,7 +517,7 @@ ZoneBuilder.register("Terraces", function(zone: ZoneRow, folder: Folder)
 	local area = zone.Areas[1]
 	local slab: any = nil
 	for _, piece in zone.Pieces do
-		if piece.Kind == "Slab" then
+		if piece.Kind == SLAB then
 			slab = piece
 			break
 		end

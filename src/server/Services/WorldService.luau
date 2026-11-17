@@ -18,9 +18,7 @@ local MapAudit = require(WorldFolder:WaitForChild("MapAudit"))
 local Props = require(WorldFolder:WaitForChild("Props"))
 local ZoneBuilder = require(WorldFolder:WaitForChild("ZoneBuilder"))
 
-local function hex(s: string): Color3
-	return Color3.fromHex(s)
-end
+local hex = Geometry.hex
 
 -- Visual identity (GDD 8, 10); every coordinate and size lives in Config.World.
 local SEABED = Geometry.style("Ground", hex("#B79A6B"), "seabed_deep")

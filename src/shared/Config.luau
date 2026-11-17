@@ -1646,8 +1646,9 @@ local Config = {
 	-- the centre plus FootRays points on a circle of the kind's foot radius (ZoneUtil.nodeFootRadius, derived from
 	-- the visual sizes) and FootRays points on an inner circle of InnerRingFraction times that radius. A spawn point is retried when any ring
 	-- ray lands on decor or when (max - min ring Y) / (2 * radius) > tan(MaxSlopeDeg, degrees); the node rests on
-	-- the HIGHEST ring hit, so its flat-bottomed visual never sinks into the uphill side. FootprintRadius is only
-	-- the default square of the legacy ZoneUtil.footprintY / restY helpers.
+	-- the HIGHEST ring hit, so its flat-bottomed visual never sinks into the uphill side. FootprintRadius was the
+	-- default square of the legacy ZoneUtil.footprintY / restY helpers (removed T150); it is only read by the
+	-- clearance note below now.
 	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
 	-- Surface ray (T71, replaces the T70 lift-only ray): one downward ray from RayStartHeight above ZoneUtil.groundY
 	-- through the whole map down to RayEndDepth under the sea floor's underside, onto the World folder only (CanCollide

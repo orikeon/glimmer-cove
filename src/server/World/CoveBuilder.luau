@@ -11,9 +11,7 @@ local Perf = require(Shared:WaitForChild("Perf"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Geometry = require(script.Parent:WaitForChild("Geometry"))
 
-local function hex(s: string): Color3
-	return Color3.fromHex(s)
-end
+local hex = Geometry.hex
 
 export type Plot = {
 	Index: number,
