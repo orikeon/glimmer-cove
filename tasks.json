@@ -2635,7 +2635,7 @@
         "Config.Lighting.Atmosphere = Density 0.28, Offset 0.15, Haze 1.6, Glare 0.2, Color/Decay unchanged.",
         "Studio Play: Lighting > Atmosphere in the Client view shows Density 0.28, Offset 0.15, Haze 1.6, Glare 0.2 even though the place file has its own Atmosphere."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
