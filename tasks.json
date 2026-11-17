@@ -2619,7 +2619,7 @@
         "Studio: changing workspace attribute AtmosDensity (server side) changes the haze on the client within a second, without restart.",
         "Reign's visual check, day and night, graphics 10: from the hub the far kelp edge appears inside haze (no hard pop), horizon islands still read as silhouettes."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
