@@ -2603,7 +2603,7 @@
         "Studio, graphics 10, standing at the hub: Render Stats (Shift+F2) Scene triangles clearly lower than 437k; from the far corner of Coral Terraces the floors of Kelp / Mangrove are still visible (persistent), only kelp / props on the far side are missing.",
         "Glims, shells, bubbles, cove residents, lighthouse beam (Glow Hour) and tutorial arrows behave as before."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T127",
