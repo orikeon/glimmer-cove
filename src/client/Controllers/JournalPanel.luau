@@ -79,11 +79,6 @@ local function num(v: any): number
 	return if type(v) == "number" and v == v then v else 0
 end
 
-local function rarityColor(speciesId: string): Color3
-	local rarity = GlimInfo.rarityRow(speciesId)
-	return if rarity then rarity.Color else Ui.colors.Text
-end
-
 local function rarityOrder(speciesId: string): number
 	local rarity = GlimInfo.rarityRow(speciesId)
 	return if rarity then rarity.Order else math.huge
@@ -200,7 +195,7 @@ local function updateDetail()
 		end
 	end
 	line1.Text = table.concat(first, SEP)
-	line1.TextColor3 = rarityColor(speciesId)
+	line1.TextColor3 = GlimInfo.rarityColor(speciesId, Ui.colors.Text)
 
 	local second: { string } = { GlimInfo.hint(speciesId) }
 	if entry then
@@ -295,7 +290,7 @@ local function buildCell(grid: Frame, sp: GlimInfo.SpeciesRow, order: number): C
 		Parent = grid,
 	})
 	Ui.corner(button)
-	local stroke = Ui.stroke(button, rarityColor(sp.Id))
+	local stroke = Ui.stroke(button, GlimInfo.rarityColor(sp.Id, Ui.colors.Text))
 
 	local inset = P.JournalCellInset
 	local icon = Instance.new("Frame")
@@ -309,7 +304,7 @@ local function buildCell(grid: Frame, sp: GlimInfo.SpeciesRow, order: number): C
 	local question = Ui.label({
 		Name = "Unknown",
 		Text = "?",
-		TextColor3 = rarityColor(sp.Id),
+		TextColor3 = GlimInfo.rarityColor(sp.Id, Ui.colors.Text),
 		Size = UDim2.fromScale(1, 1),
 		Parent = icon,
 	})

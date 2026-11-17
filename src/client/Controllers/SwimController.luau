@@ -83,8 +83,7 @@ local function findAnimation(animate: Instance, folderName: string, animName: st
 		return anim
 	end
 	-- Some Animate variants name the Animation differently; take the first Animation in the folder.
-	local first = folder:FindFirstChildWhichIsA("Animation")
-	return first
+	return folder:FindFirstChildWhichIsA("Animation")
 end
 
 local function loadTrack(animator: Animator, anim: Animation?): AnimationTrack?

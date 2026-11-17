@@ -2,7 +2,7 @@
 -- Low-graphics kelp cull (T82). The server tags about 45% of the non-hedge kelp stalks with
 -- Config.World.KelpDetailTag; below Config.World.Kelp.MinQuality this client hides them through a local
 -- Transparency write (hedges, the maze walls, stay). Event driven only: tag added (stalks streaming in), parts
--- streaming into a tagged stalk, and UserGameSettings.SavedQualityLevel changes. No per-frame loop.
+-- streaming into a tagged stalk, and graphics level changes (Quality.onChanged). No per-frame loop.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -83,12 +83,9 @@ function KelpDetail.start()
 		track(inst)
 	end
 
-	local ok, err = pcall(function()
-		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refresh)
-	end)
-	if not ok then
-		warn(`[KelpDetail] graphics level changes not watched: {tostring(err)}`)
+	local _, err = Quality.onChanged(refresh)
+	if err then
+		warn(`[KelpDetail] graphics level changes not watched: {err}`)
 	end
 end
 

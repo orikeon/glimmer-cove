@@ -338,12 +338,6 @@ local function maxPoolSlots(): number
 end
 local MAX_POOL_SLOTS = maxPoolSlots()
 
-local function rarityColor(key: string): Color3
-	local speciesId = GlimInfo.split(key)
-	local rarity = GlimInfo.rarityRow(speciesId)
-	return if rarity then rarity.Color else Ui.colors.Text
-end
-
 local function traitLine(key: string): string
 	local speciesId = GlimInfo.split(key)
 	local trait = GlimInfo.trait(speciesId)
@@ -419,7 +413,7 @@ local function glimLines(entry: GlimEntry): { Inventory.Line }
 	local species = GlimInfo.species(speciesId)
 	local lines: { Inventory.Line } = {}
 	if species then
-		table.insert(lines, { Text = species.Rarity, Color = rarityColor(key) })
+		table.insert(lines, { Text = species.Rarity, Color = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text) })
 		-- displayName only differs from the species name for a named, non-default variant.
 		local variant = GlimInfo.variant(variantId)
 		if variant and GlimInfo.displayName(key) ~= species.Name then
@@ -488,7 +482,7 @@ local function inventoryItems(slot: number): { Inventory.Item }
 		table.insert(items, {
 			Id = key,
 			Name = GlimInfo.displayName(key),
-			NameColor = rarityColor(key),
+			NameColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
 			IconKey = key,
 			DrawIcon = function(holder: Frame)
 				ItemIcon.glim(holder, key)
@@ -557,7 +551,7 @@ refreshPool = function()
 			grid.set(n, {
 				Caption = rateText(key, countOf(glims, key)),
 				Label = GlimInfo.displayName(key),
-				LabelColor = rarityColor(key),
+				LabelColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
 				IconKey = key,
 				DrawIcon = function(holder: Frame)
 					ItemIcon.glim(holder, key)
@@ -1357,7 +1351,7 @@ local function statueItems(slot: number): { Inventory.Item }
 		local species = GlimInfo.species(speciesId)
 		local lines: { Inventory.Line } = {
 			{ Text = STATUES.SectionText, Color = Ui.colors.Text },
-			{ Text = if species then species.Rarity else EMPTY, Color = rarityColor(key) },
+			{ Text = if species then species.Rarity else EMPTY, Color = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text) },
 			{ Text = STATUES.InfoText, Color = P.SubText },
 		}
 		local actions: { Inventory.Action } = {}
@@ -1416,7 +1410,7 @@ local function statueItems(slot: number): { Inventory.Item }
 		table.insert(items, {
 			Id = id,
 			Name = string.format(STATUES.NameText, entry.name),
-			NameColor = rarityColor(key),
+			NameColor = GlimInfo.rarityColor((GlimInfo.split(key)), Ui.colors.Text),
 			IconKey = id,
 			DrawIcon = drawStatue(key),
 			Badge = badge,

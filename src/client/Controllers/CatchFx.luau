@@ -309,13 +309,13 @@ local function onDeliver(payload: any)
 		return
 	end
 	local count = if type(payload.Items) == "table" then #payload.Items else 0
-	local pearls = math.floor(num(payload.Pearls))
+	local pearlCount = math.floor(num(payload.Pearls))
 	local full = payload.Full == true
 	local noun = if count == 1 then "Glim" else "Glims"
 	showCard(
 		Ui.colors.Accent,
 		`Delivered {count} {noun}`,
-		`+{Format.number(pearls)} pearls`,
+		`+{Format.number(pearlCount)} pearls`,
 		if full then "Full bucket bonus!" else "",
 		V.CardTime
 	)

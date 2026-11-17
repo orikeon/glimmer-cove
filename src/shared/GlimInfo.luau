@@ -77,6 +77,13 @@ function GlimInfo.rarityRow(speciesId: string): RarityRow?
 	return Config.Glims.Rarity[sp.Rarity]
 end
 
+-- Rarity colour of the species; `fallback` when the species (or its rarity row) is unknown.
+-- Single implementation shared by NodeVisuals, CovePanel and JournalPanel (T137).
+function GlimInfo.rarityColor(speciesId: string, fallback: Color3): Color3
+	local rarity = GlimInfo.rarityRow(speciesId)
+	return if rarity then rarity.Color else fallback
+end
+
 function GlimInfo.stars(count: number): number
 	if count < 1 then
 		return 0

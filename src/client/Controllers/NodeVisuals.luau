@@ -222,11 +222,6 @@ local function ball(name: string, size: Vector3, color: Color3, cf: CFrame, pare
 	return p
 end
 
-local function rarityColor(anchor: BasePart): Color3
-	local row = GlimInfo.rarityRow(str(anchor:GetAttribute("SpeciesId")))
-	return if row then row.Color else WHITE
-end
-
 -- Hold time --------------------------------------------------------------------------------
 
 local function applyHold(e: Entry)
@@ -338,9 +333,6 @@ local function buildFor(anchor: BasePart): Built?
 end
 
 -- Shell drill-up / sink (T78) --------------------------------------------------------------
-
--- Player graphics level 1..10: Lib/Quality.level (moved there unchanged in T82, shared with KelpDetail).
-local qualityLevel = Quality.level
 
 local function cameraDistance(pos: Vector3): number
 	local camera = Workspace.CurrentCamera
@@ -516,7 +508,7 @@ local function appearMode(e: Entry, firstBuild: boolean): AppearMode
 	if not E.Enabled then
 		return "instant"
 	end
-	if not firstBuild or busyCount() >= E.MaxActive or qualityLevel() < E.MinQuality then
+	if not firstBuild or busyCount() >= E.MaxActive or Quality.level() < E.MinQuality then
 		return "fade"
 	end
 	local spawnT = e.anchor:GetAttribute(SPAWN_TIME_ATTR)
@@ -642,6 +634,14 @@ local function startFade(e: Entry)
 	setFadeAlpha(e, fade, 0)
 end
 
+-- Fade in; when no fade could start, never leave the prompt off on a shown shell.
+local function fadeInOrShow(e: Entry)
+	startFade(e)
+	if e.fade == nil then
+		setPrompt(e, true)
+	end
+end
+
 -- Tracks when the tide group or Spring flag last changed (sampled in cull() and on every removal).
 local function sampleTide()
 	local tide = WorldClock.tide()
@@ -674,7 +674,7 @@ local function trySink(e: Entry): boolean
 		return false
 	end
 	local own = if e.emerge then 1 else 0
-	if busyCount() - own >= E.MaxActive or qualityLevel() < E.MinQuality or cameraDistance(e.center) > E.Radius then
+	if busyCount() - own >= E.MaxActive or Quality.level() < E.MinQuality or cameraDistance(e.center) > E.Radius then
 		return false
 	end
 	finishEmerge(e)
@@ -846,16 +846,10 @@ local function build(e: Entry)
 					-- and never leave the prompt off on a shown shell. finishEmerge may have re-enabled the prompt:
 					-- lock it again so the fade's FadePromptAt rule applies.
 					setPrompt(e, false)
-					startFade(e)
-					if e.fade == nil then
-						setPrompt(e, true)
-					end
+					fadeInOrShow(e)
 				end
 			elseif mode == "fade" then
-				startFade(e)
-				if e.fade == nil then
-					setPrompt(e, true)
-				end
+				fadeInOrShow(e)
 			end
 		end
 		result.visual.Parent = getFolder()
@@ -1016,12 +1010,10 @@ local function step(dt: number)
 			advanceEmerge(e, em, now)
 		end
 	end
-	if next(fading) ~= nil then
-		for e in fading do
-			local fade = e.fade
-			if fade then
-				advanceFade(e, fade, now)
-			end
+	for e in fading do
+		local fade = e.fade
+		if fade then
+			advanceFade(e, fade, now)
 		end
 	end
 	if #sinking > 0 then
@@ -1083,7 +1075,7 @@ local function untrack(inst: Instance)
 		if not removed then
 			-- NOTE: no catch_pop here. The spec asks for it on removal, but CatchFx already plays catch_pop on
 			-- CatchResult, and removals also happen on despawn/timeouts; playing it here would double-pop catches.
-			Fx.burst(e.center, rarityColor(inst), POP_COUNT)
+			Fx.burst(e.center, GlimInfo.rarityColor(str(inst:GetAttribute("SpeciesId")), WHITE), POP_COUNT)
 		end
 	end
 	unbuild(e)
