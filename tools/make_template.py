@@ -6,7 +6,8 @@ Usage: python tools/make_template.py <dest> [--name MyGame] [--force]
 Copies the pipeline (orchestrate.py, prompts/, tools/, README, CLAUDE.md, rojo config)
 plus a few low-coupling reusable modules. Does NOT copy: GDD.md, tasks.json, assets.json,
 ASSETS.md, materials/meshes/sounds json, ids.txt, assets_local/, .git, rojo.exe,
-any asset IDs. Heavier game-coupled modules go to _reference/ for the coder to adapt.
+any asset IDs. Heavier game-coupled modules go to the new project's reference/ folder
+(not in default.project.json, never loaded) for the coder to adapt.
 """
 import argparse, json, re, shutil, subprocess, sys
 from pathlib import Path
@@ -16,21 +17,21 @@ ROOT = Path(__file__).resolve().parent.parent
 PIPELINE = ["orchestrate.py", "README.md", "CLAUDE.md", "rokit.toml", ".gitignore", "default.project.json"]
 PIPELINE_DIRS = ["prompts", "tools"]
 SKIP_NAMES = {"__pycache__", "new_task.json", "bake_materials.luau.bak"}
+# folder in the generated project that holds REFERENCE modules and the old Config
+REFERENCE_DIR = "reference"
 
 # low-coupling core (copied into src/ as-is)
 CORE = [
     "src/shared/MaterialLib.luau", "src/shared/MeshFactory.luau", "src/shared/SoundLib.luau",
-    "src/shared/Perf.luau", "src/server/Services/MeshFactory.luau",
+    "src/shared/Perf.luau",
     "src/client/Lib/Sound.luau", "src/client/Lib/Ui.luau", "src/client/Lib/Responsive.luau",
     "src/replicatedfirst/Loading.client.luau",
 ]
-# game-coupled but valuable patterns (copied to _reference/, not wired in)
+# game-coupled but valuable patterns (copied to the new project's REFERENCE_DIR, not wired in)
 REFERENCE = [
     "src/server/Services/DataService.luau", "src/server/Services/MonetizationService.luau",
-    "src/server/Services/CreatorService.luau", "src/server/Services/LightingService.luau",
-    "src/shared/Monetization.luau", "src/shared/Creators.luau",
-    "src/client/Controllers/PhotoMode.luau", "src/client/Controllers/GraphicsQuality.luau",
-    "src/client/Controllers/LayoutAudit.luau", "src/client/Controllers/MonetizationUi.luau",
+    "src/server/Services/LightingService.luau",
+    "src/client/Controllers/LayoutAudit.luau",
 ]
 
 ASSETS_STUB = """--!strict
@@ -66,7 +67,7 @@ return Meshes
 CONFIG_STUB = """--!strict
 -- All tuning numbers live here. Add a section per system.
 -- NOTE: copied core modules read Config.Materials, Config.Sound, Config.Perf, Config.Loading,
--- Config.Responsive, Config.Ui (see the old project's Config.luau in _reference/ if needed).
+-- Config.Responsive, Config.Ui (see the old project's Config.luau in reference/shared/ if needed).
 local Config = {}
 
 return Config
@@ -104,11 +105,15 @@ def main():
     for f in CORE:
         if (ROOT / f).exists():
             copy(ROOT / f, dest / f); n += 1
+        else:
+            print(f"note: skipped missing core module {f}")
     for f in REFERENCE:
         if (ROOT / f).exists():
-            copy(ROOT / f, dest / "_reference" / Path(f).relative_to("src")); n += 1
+            copy(ROOT / f, dest / REFERENCE_DIR / Path(f).relative_to("src")); n += 1
+        else:
+            print(f"note: skipped missing reference module {f}")
     if (ROOT / "src/shared/Config.luau").exists():
-        copy(ROOT / "src/shared/Config.luau", dest / "_reference/shared/Config.old.luau")
+        copy(ROOT / "src/shared/Config.luau", dest / REFERENCE_DIR / "shared" / "Config.old.luau")
 
     # empty / generated stubs
     (dest / "src/shared/Assets.luau").write_text(ASSETS_STUB, encoding="utf-8")
