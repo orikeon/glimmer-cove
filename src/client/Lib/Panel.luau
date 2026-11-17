@@ -405,6 +405,42 @@ function Panel.button(parent: GuiObject, text: string, size: Vector2?): TextButt
 	return button
 end
 
+-- Green "Claim" look shared by the Goals and Journal panels.
+function Panel.styleClaim(button: TextButton)
+	button.Name = "Claim"
+	button.BackgroundColor3 = Ui.colors.Good
+	button.TextColor3 = P.DarkText
+end
+
+-- Bar named "Bar" with a "Fill" (`frac` clamped to [0, 1]) and a centred "Count" label showing `text`.
+function Panel.progressBar(parent: GuiObject, frac: number, text: string, fillColor: Color3, position: UDim2, size: UDim2)
+	local back = Ui.frame({
+		Name = "Bar",
+		BackgroundColor3 = P.GoalsBarBack,
+		BackgroundTransparency = 0,
+		Position = position,
+		Size = size,
+		Parent = parent,
+	})
+	Ui.corner(back)
+	local fill = Ui.frame({
+		Name = "Fill",
+		BackgroundColor3 = fillColor,
+		BackgroundTransparency = 0,
+		Size = UDim2.fromScale(math.clamp(frac, 0, 1), 1),
+		Parent = back,
+	})
+	Ui.corner(fill)
+	local count = Ui.label({
+		Name = "Count",
+		Text = text,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = back.ZIndex + 1,
+		Parent = back,
+	})
+	Ui.stroke(count, P.DarkText)
+end
+
 function Panel.sideButton(name: string, text: string, order: number, panel: PanelObj): TextButton
 	local button = Ui.sideButton(name, text, order)
 	button.Activated:Connect(function()

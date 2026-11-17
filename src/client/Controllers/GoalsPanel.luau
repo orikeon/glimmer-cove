@@ -14,6 +14,7 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -45,19 +46,9 @@ local started = false
 -- Last seen "claimable" flag per claim (daily1..3, trio, weekly, streak); nil until first seen.
 local prevClaimable: { [string]: boolean } = {}
 
--- Safe readers --------------------------------------------------------------------------------------
-
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
-
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
-
-local function str(v: any): string
-	return if type(v) == "string" then v else ""
-end
+local num = Read.num
+local tbl = Read.tbl
+local str = Read.str
 
 local function isLocked(): boolean
 	return num(State.get("level")) < Config.Unlocks.Goals
@@ -65,6 +56,10 @@ end
 
 local function questClaimable(q: { [any]: any }): boolean
 	return num(q.Progress) >= num(q.Target) and q.Claimed ~= true
+end
+
+local function trioClaimable(trio: { [any]: any }): boolean
+	return trio.Ready == true and trio.Claimed ~= true
 end
 
 -- Building blocks -----------------------------------------------------------------------------------
@@ -129,12 +124,6 @@ local function rightButton(frame: Frame, text: string, height: number): TextButt
 	return button
 end
 
-local function styleClaim(button: TextButton)
-	button.Name = "Claim"
-	button.BackgroundColor3 = Ui.colors.Good
-	button.TextColor3 = P.DarkText
-end
-
 local function styleDone(button: TextButton)
 	button.Name = "Done"
 	button.Active = false
@@ -151,7 +140,7 @@ end
 local function claimColumn(frame: Frame, height: number, claimable: boolean, claimed: boolean, rewards: string, onClaim: () -> ())
 	if claimable then
 		local button = rightButton(frame, "Claim", height)
-		styleClaim(button)
+		Panel.styleClaim(button)
 		button.Activated:Connect(onClaim)
 	elseif claimed then
 		styleDone(rightButton(frame, "Done", height))
@@ -196,31 +185,14 @@ local function questRow(list: ScrollingFrame, order: number, quest: { [any]: any
 
 	local progress = num(quest.Progress)
 	local target = num(quest.Target)
-	local back = Ui.frame({
-		Name = "Bar",
-		BackgroundColor3 = P.GoalsBarBack,
-		BackgroundTransparency = 0,
-		Position = UDim2.fromScale(0, P.GoalsTextFrac),
-		Size = UDim2.fromScale(1, 1 - P.GoalsTextFrac),
-		Parent = info,
-	})
-	Ui.corner(back)
-	local fill = Ui.frame({
-		Name = "Fill",
-		BackgroundColor3 = if quest.Claimed == true then P.Disabled else P.GoalsBarFill,
-		BackgroundTransparency = 0,
-		Size = UDim2.fromScale(if target > 0 then math.clamp(progress / target, 0, 1) else 0, 1),
-		Parent = back,
-	})
-	Ui.corner(fill)
-	local count = Ui.label({
-		Name = "Count",
-		Text = `{Format.number(progress)}/{Format.number(target)}`,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = back.ZIndex + 1,
-		Parent = back,
-	})
-	Ui.stroke(count, P.DarkText)
+	Panel.progressBar(
+		info,
+		if target > 0 then progress / target else 0,
+		`{Format.number(progress)}/{Format.number(target)}`,
+		if quest.Claimed == true then P.Disabled else P.GoalsBarFill,
+		UDim2.fromScale(0, P.GoalsTextFrac),
+		UDim2.fromScale(1, 1 - P.GoalsTextFrac)
+	)
 
 	claimColumn(frame, height, questClaimable(quest), quest.Claimed == true, rewards, onClaim)
 end
@@ -231,7 +203,7 @@ local function claimQuest(kind: string, index: number)
 	Remotes.event("ClaimQuest"):FireServer(kind, index)
 end
 
-local function buildStreak(list: ScrollingFrame, order: number): number
+local function buildStreak(list: ScrollingFrame, order: number)
 	local streak = tbl(State.get("streak"))
 	local days = tbl(streak.Days)
 	local nextDay = num(streak.NextDay)
@@ -300,7 +272,7 @@ local function buildStreak(list: ScrollingFrame, order: number): number
 		holder.LayoutOrder = order
 		holder.Parent = list
 		local button = Panel.button(holder, `Claim day {Format.number(nextDay)}`, Vector2.new(P.GoalsActionWidth, height - P.RowInset * 2))
-		styleClaim(button)
+		Panel.styleClaim(button)
 		button.AnchorPoint = Vector2.new(0.5, 0.5)
 		button.Position = UDim2.fromScale(0.5, 0.5)
 		button.Activated:Connect(function()
@@ -318,7 +290,6 @@ local function buildStreak(list: ScrollingFrame, order: number): number
 	note.Name = "Note"
 	note.TextColor3 = P.SubText
 	Ui.hintText(note)
-	return order
 end
 
 local function buildToday()
@@ -362,8 +333,7 @@ local function buildToday()
 		Parent = frame,
 	})
 	Ui.hintText(trioText)
-	local trioClaimed = trio.Claimed == true
-	claimColumn(frame, height, trio.Ready == true and not trioClaimed, trioClaimed, "", function()
+	claimColumn(frame, height, trioClaimable(trio), trio.Claimed == true, "", function()
 		claimQuest("trio", 0)
 	end)
 
@@ -455,6 +425,10 @@ local function tierReached(season: { [any]: any }, tier: number): boolean
 	return perTier > 0 and num(season.Stars) >= tier * perTier
 end
 
+local function trackCells(season: { [any]: any }, track: string): { [any]: any }
+	return tbl(season[if track == TRACK_FREE then "Free" else "Premium"])
+end
+
 -- Premium tiers are never claimable without HasPremium (the server checks the same rule).
 local function tierClaimable(season: { [any]: any }, track: string, tier: number, cell: { [any]: any }): boolean
 	if cell.Claimed == true or not tierReached(season, tier) then
@@ -503,7 +477,7 @@ local function tierCell(row: ScrollingFrame, season: { [any]: any }, track: stri
 	local stateTop = P.SeasonCellTierFrac + P.SeasonCellTextFrac
 	if claimable then
 		local button = Panel.button(frame, "Claim", Vector2.new(size.X - inset * 2, size.Y * (1 - stateTop) - inset))
-		styleClaim(button)
+		Panel.styleClaim(button)
 		button.AnchorPoint = Vector2.new(0.5, 1)
 		button.Position = UDim2.new(0.5, 0, 1, -inset)
 		button.ZIndex = frame.ZIndex + 1
@@ -571,7 +545,7 @@ local function trackRow(list: ScrollingFrame, order: number, season: { [any]: an
 	layout.Parent = row
 	row.Parent = list
 
-	local cells = tbl(season[if track == TRACK_FREE then "Free" else "Premium"])
+	local cells = trackCells(season, track)
 	for t = 1, num(season.Tiers) do
 		tierCell(row, season, track, t, tbl(cells[t]))
 	end
@@ -721,7 +695,7 @@ local function trackQuests(value: any)
 		end
 	end
 	local trio = tbl(quests.Trio)
-	any = track("trio", trio.Ready == true and trio.Claimed ~= true, trio.Claimed == true) or any
+	any = track("trio", trioClaimable(trio), trio.Claimed == true) or any
 	local weekly = quests.Weekly
 	if type(weekly) == "table" then
 		any = track("weekly", questClaimable(weekly), weekly.Claimed == true) or any
@@ -745,7 +719,7 @@ local function trackSeason(value: any)
 	local season = tbl(value)
 	local any = false
 	for _, trackName in { TRACK_FREE, TRACK_PREMIUM } do
-		local cells = tbl(season[if trackName == TRACK_FREE then "Free" else "Premium"])
+		local cells = trackCells(season, trackName)
 		for t = 1, num(season.Tiers) do
 			local cell = tbl(cells[t])
 			any = track(`season_{trackName}{t}`, tierClaimable(season, trackName, t, cell), cell.Claimed == true) or any

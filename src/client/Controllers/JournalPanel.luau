@@ -20,6 +20,7 @@ local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
 local Responsive = require(Lib:WaitForChild("Responsive"))
 local GlimIcon = require(Lib:WaitForChild("GlimIcon"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -75,9 +76,8 @@ local rebuildQueued = false
 -- Last seen "claimable" flag per set id; nil until first seen (seeded in start so the first sync is silent).
 local prevClaimable: { [string]: boolean } = {}
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
+local num = Read.num
+local tbl = Read.tbl
 
 local function rarityOrder(speciesId: string): number
 	local rarity = GlimInfo.rarityRow(speciesId)
@@ -87,11 +87,7 @@ end
 -- Aggregates the `glims` map per species (keys of any variant with count >= 1).
 local function collect(): { [string]: Owned }
 	local result: { [string]: Owned } = {}
-	local glims = State.get("glims")
-	if type(glims) ~= "table" then
-		return result
-	end
-	for key, raw in glims do
+	for key, raw in tbl(State.get("glims")) do
 		if type(key) ~= "string" then
 			continue
 		end
@@ -121,31 +117,32 @@ local function variantName(variantId: string): string
 	return if v and v.Name ~= "" then v.Name else variantId
 end
 
--- "Normal x12, Pearly x1": normal first, then by name.
+-- Variant sort order: normal first, then by name.
+local function variantBefore(a: string, b: string): boolean
+	if (a == NORMAL) ~= (b == NORMAL) then
+		return a == NORMAL
+	end
+	return variantName(a) < variantName(b)
+end
+
+-- "Normal x12, Pearly x1".
 local function variantsText(entry: Owned): string
 	local ids: { string } = {}
 	for variantId in entry.variants do
 		table.insert(ids, variantId)
 	end
-	table.sort(ids, function(a: string, b: string): boolean
-		if (a == NORMAL) ~= (b == NORMAL) then
-			return a == NORMAL
-		end
-		return variantName(a) < variantName(b)
-	end)
+	table.sort(ids, variantBefore)
 	local parts: { string } = {}
 	for _, variantId in ids do
 		table.insert(parts, `{variantName(variantId)} x{Format.number(entry.variants[variantId])}`)
 	end
-	return table.concat(parts, ", ")
+	return table.concat(parts, LIST_SEP)
 end
 
 -- T116: "Statue: Normal, Golden" for the owned statues of a species (decor state Statues), "" when none.
 local function statuesText(speciesId: string): string
-	local decor = State.get("decor")
-	local statues = if type(decor) == "table" and type(decor.Statues) == "table" then decor.Statues else {}
 	local ids: { string } = {}
-	for key, value in statues do
+	for key, value in tbl(tbl(State.get("decor")).Statues) do
 		if type(key) == "string" and value == true then
 			local sid, variantId = GlimInfo.split(key)
 			if sid == speciesId then
@@ -156,12 +153,7 @@ local function statuesText(speciesId: string): string
 	if #ids == 0 then
 		return ""
 	end
-	table.sort(ids, function(a: string, b: string): boolean
-		if (a == NORMAL) ~= (b == NORMAL) then
-			return a == NORMAL
-		end
-		return variantName(a) < variantName(b)
-	end)
+	table.sort(ids, variantBefore)
 	local names: { string } = {}
 	for _, variantId in ids do
 		table.insert(names, variantName(variantId))
@@ -447,10 +439,6 @@ end
 
 -- Shared helpers for the Sets and Mastery tabs ------------------------------------------------------
 
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
-
 local function levelNow(): number
 	return num(State.get("level"))
 end
@@ -478,35 +466,6 @@ end
 
 local function setClaimable(row: SetInfo.SetRow, glims: { [string]: number }, claimed: { [string]: boolean }): boolean
 	return claimed[row.Id] ~= true and SetInfo.complete(row, glims)
-end
-
--- Bar with a centred "text" label; `frac` in [0, 1].
-local function progressBar(parent: GuiObject, frac: number, text: string, fillColor: Color3, position: UDim2, size: UDim2)
-	local back = Ui.frame({
-		Name = "Bar",
-		BackgroundColor3 = P.GoalsBarBack,
-		BackgroundTransparency = 0,
-		Position = position,
-		Size = size,
-		Parent = parent,
-	})
-	Ui.corner(back)
-	local fill = Ui.frame({
-		Name = "Fill",
-		BackgroundColor3 = fillColor,
-		BackgroundTransparency = 0,
-		Size = UDim2.fromScale(math.clamp(frac, 0, 1), 1),
-		Parent = back,
-	})
-	Ui.corner(fill)
-	local count = Ui.label({
-		Name = "Count",
-		Text = text,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = back.ZIndex + 1,
-		Parent = back,
-	})
-	Ui.stroke(count, P.DarkText)
 end
 
 -- Replaces the tab content with a fresh list, keeping the scroll position.
@@ -608,7 +567,7 @@ local function setRow(list: ScrollingFrame, order: number, row: SetInfo.SetRow, 
 	Ui.hintText(missing)
 
 	local have, need = SetInfo.progress(row, glims)
-	progressBar(
+	Panel.progressBar(
 		info,
 		if need > 0 then have / need else 0,
 		`{Format.number(have)}/{Format.number(need)}`,
@@ -629,9 +588,7 @@ local function setRow(list: ScrollingFrame, order: number, row: SetInfo.SetRow, 
 		})
 	elseif setClaimable(row, glims, claimed) then
 		local button = Panel.button(frame, "Claim", Vector2.new(P.JournalSetRightWidth, Panel.rowHeight() - P.RowInset * 2))
-		button.Name = "Claim"
-		button.BackgroundColor3 = Ui.colors.Good
-		button.TextColor3 = P.DarkText
+		Panel.styleClaim(button)
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
 		local id = row.Id
@@ -756,7 +713,7 @@ local function masteryBlock(list: ScrollingFrame, order: number, track: string, 
 		frac = 1
 		barText = "Max rank"
 	end
-	progressBar(
+	Panel.progressBar(
 		info,
 		frac,
 		barText,
