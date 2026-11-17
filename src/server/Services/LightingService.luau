@@ -3,7 +3,6 @@
 -- ClockTime is driven per client by TideController; Technology is left at the place default.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
@@ -11,51 +10,22 @@ local L = Config.Lighting
 
 local LightingService = {}
 
+-- Reuses the place file's Atmosphere (never adds a second one) but always overwrites it with Config (T128).
 local function ensureAtmosphere(): Atmosphere
-	local existing = Lighting:FindFirstChildOfClass("Atmosphere")
-	if existing then
-		return existing
-	end
-	local atmosphere = Instance.new("Atmosphere")
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	local isNew = atmosphere == nil
+	local target: Atmosphere = atmosphere or Instance.new("Atmosphere")
 	local a = L.Atmosphere
-	atmosphere.Density = a.Density
-	atmosphere.Offset = a.Offset
-	atmosphere.Color = a.Color
-	atmosphere.Decay = a.Decay
-	atmosphere.Glare = a.Glare
-	atmosphere.Haze = a.Haze
-	atmosphere.Parent = Lighting
-	return atmosphere
-end
-
--- T127 Studio-only live tuning: mirror the Atmosphere numbers onto Workspace attributes and push any attribute
--- edit back into the Atmosphere. Atmosphere replicates, so a server-side edit reaches every client.
--- Never called on a live server (guarded by RunService:IsStudio() in init).
-local function bindAtmosTuneHook(atmosphere: Atmosphere)
-	local attrs = L.AtmosTuneAttrs
-	local props: { [string]: string } = {
-		Density = attrs.Density,
-		Offset = attrs.Offset,
-		Haze = attrs.Haze,
-		Glare = attrs.Glare,
-	}
-	for prop, attrName in props do
-		local current = (atmosphere :: any)[prop]
-		workspace:SetAttribute(attrName, current)
-		workspace:GetAttributeChangedSignal(attrName):Connect(function()
-			local value = workspace:GetAttribute(attrName)
-			if typeof(value) ~= "number" or value ~= value then
-				warn(`[LightingService] {attrName} must be a number, ignored`)
-				return
-			end
-			local ok, err = pcall(function()
-				(atmosphere :: any)[prop] = value
-			end)
-			if not ok then
-				warn(`[LightingService] could not apply {attrName}={value}: {err}`)
-			end
-		end)
+	target.Density = a.Density
+	target.Offset = a.Offset
+	target.Color = a.Color
+	target.Decay = a.Decay
+	target.Glare = a.Glare
+	target.Haze = a.Haze
+	if isNew then
+		target.Parent = Lighting
 	end
+	return target
 end
 
 -- Terrain Clouds layer for the horizon (T94). Finds an existing Clouds first; skipped entirely when disabled.
@@ -116,10 +86,7 @@ function LightingService.init()
 	Lighting.ShadowSoftness = L.ShadowSoftness
 	Lighting.ExposureCompensation = L.Exposure
 
-	local atmosphere = ensureAtmosphere()
-	if RunService:IsStudio() then
-		bindAtmosTuneHook(atmosphere)
-	end
+	ensureAtmosphere()
 	ensureClouds()
 	ensureBloom()
 	ensureGrade()
