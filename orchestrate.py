@@ -56,7 +56,7 @@ STUDIO_MCP = os.environ.get("STUDIO_MCP", "Roblox_Studio")  # name your Claude C
 
 TOOLS = {
     "planner": "Read,Write,Edit,Glob,Grep",
-    "coder": "Read,Write,Edit,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*)",
+    "coder": "Read,Write,Edit,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git rm:*),Bash(git mv:*)",
     "reviewer": "Read,Glob,Grep",
     "advisor": "Read,Glob,Grep",
     "importer": ",".join(f"mcp__{STUDIO_MCP}__{t}" for t in ("upload_image", "list_roblox_studios", "set_active_studio")),
