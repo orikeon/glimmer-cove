@@ -4,7 +4,7 @@
 -- Each helper reproduces the copies it replaces exactly. Copies that DIFFER and must keep their own version:
 --   levelOf: Util.levelOf only checks `type(level) == "number"` (the Loadout / Mastery / Progress / Stat body);
 --            Util.finiteLevelOf also rejects NaN / inf levels (the Login / Quest / Season body).
---   validId: LoadoutService's is Util.isString (any string up to MaxStringLen); MonetizationService's (and
+--   validId: LoadoutService's was Util.isString (any string up to MaxStringLen); MonetizationService's (and
 --            SocialService's userId check) is Util.isInt(v, 1) (positive integer).
 --   Non-empty id checks (`#id == 0 or #id > MaxStringLen`) in Cosmetic / Decor / Plot / Quest / Set / Season /
 --   Upgrade are Util.isId.
@@ -57,6 +57,30 @@ end
 -- profile.level when it is a finite number (not NaN / +-inf), else 1.
 function Util.finiteLevelOf(profile: { [string]: any }): number
 	return if Util.finite(profile.level) then profile.level else 1
+end
+
+export type OwnedEquipped = { Owned: { [string]: any }, Equipped: { [any]: any } }
+
+-- Repairs profile[key] to a table with Owned and Equipped tables (GDD 12.9) and returns it
+-- (Loadout tools / charms, cosmetics).
+function Util.ownedEquipped(profile: { [string]: any }, key: string): OwnedEquipped
+	local t = profile[key]
+	if type(t) ~= "table" then
+		t = {}
+		profile[key] = t
+	end
+	if type(t.Owned) ~= "table" then
+		t.Owned = {}
+	end
+	if type(t.Equipped) ~= "table" then
+		t.Equipped = {}
+	end
+	return t
+end
+
+-- Client view of an ownedEquipped table: shallow copies of Owned and Equipped.
+function Util.cloneOwnedEquipped(t: OwnedEquipped): { [string]: any }
+	return { Owned = table.clone(t.Owned), Equipped = table.clone(t.Equipped) }
 end
 
 -- Remote argument: a string of at most maxLen bytes (default Config.Remote.MaxStringLen); empty allowed.

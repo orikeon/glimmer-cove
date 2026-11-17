@@ -50,43 +50,13 @@ end
 local toast = Util.toaster("LoadoutService")
 local levelOf = Util.levelOf
 
-local function isIndex(value: any): boolean
-	return typeof(value) == "number" and value == value and value % 1 == 0
-end
-
-local function validId(value: any): boolean
-	return typeof(value) == "string" and #value <= Config.Remote.MaxStringLen
-end
-
 -- Repairs the saved shapes this service owns (GDD 12.9) and returns them.
-local function toolsOf(profile: Profile): { Owned: { [string]: any }, Equipped: { [string]: any } }
-	local t = profile.tools
-	if type(t) ~= "table" then
-		t = {}
-		profile.tools = t
-	end
-	if type(t.Owned) ~= "table" then
-		t.Owned = {}
-	end
-	if type(t.Equipped) ~= "table" then
-		t.Equipped = {}
-	end
-	return t
+local function toolsOf(profile: Profile): Util.OwnedEquipped
+	return Util.ownedEquipped(profile, "tools")
 end
 
-local function charmsOf(profile: Profile): { Owned: { [string]: any }, Equipped: { any } }
-	local c = profile.charms
-	if type(c) ~= "table" then
-		c = {}
-		profile.charms = c
-	end
-	if type(c.Owned) ~= "table" then
-		c.Owned = {}
-	end
-	if type(c.Equipped) ~= "table" then
-		c.Equipped = {}
-	end
-	return c
+local function charmsOf(profile: Profile): Util.OwnedEquipped
+	return Util.ownedEquipped(profile, "charms")
 end
 
 local function presetsOf(profile: Profile): { any }
@@ -184,7 +154,7 @@ local function afterChange(player: Player)
 end
 
 local function onBuyGear(player: Player, kind: any, id: any)
-	if (kind ~= KIND_TOOL and kind ~= KIND_CHARM) or not validId(id) or #id == 0 then
+	if (kind ~= KIND_TOOL and kind ~= KIND_CHARM) or not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyGear", LOADOUT.RateInterval) then
@@ -222,7 +192,7 @@ local function onBuyGear(player: Player, kind: any, id: any)
 end
 
 local function onEquipGear(player: Player, kind: any, id: any, slot: any)
-	if (kind ~= KIND_TOOL and kind ~= KIND_CHARM) or not validId(id) then
+	if (kind ~= KIND_TOOL and kind ~= KIND_CHARM) or not Util.isString(id) then
 		return
 	end
 	if not RateLimit.check(player, "EquipGear", LOADOUT.RateInterval) then
@@ -246,7 +216,7 @@ local function onEquipGear(player: Player, kind: any, id: any, slot: any)
 	end
 
 	local slots = StatService.get(player).CharmSlots
-	if not isIndex(slot) or slot < 1 or slot > slots then
+	if not Util.isInt(slot, 1, slots) then
 		return
 	end
 	local equipped = charmsOf(profile).Equipped
@@ -274,22 +244,25 @@ local function onEquipGear(player: Player, kind: any, id: any, slot: any)
 	afterChange(player)
 end
 
-local function presetIndex(player: Player, index: any): number?
-	if not isIndex(index) or index < 1 or index > StatService.get(player).PresetSlots then
+-- Preset remotes: `index` is a whole number (checked before the rate limit) within 1..PresetSlots.
+-- Returns the player's profile when the request may go on.
+local function presetRequest(player: Player, index: any, remote: string): Profile?
+	if not Util.isInt(index) or not RateLimit.check(player, remote, LOADOUT.RateInterval) then
 		return nil
 	end
-	return index
+	local profile = DataService.get(player)
+	if not profile or not Util.isInt(index, 1, StatService.get(player).PresetSlots) then
+		return nil
+	end
+	return profile
 end
 
 local function onSavePreset(player: Player, index: any)
-	if not isIndex(index) or not RateLimit.check(player, "SavePreset", LOADOUT.RateInterval) then
+	local profile = presetRequest(player, index, "SavePreset")
+	if not profile then
 		return
 	end
-	local profile = DataService.get(player)
-	local i = presetIndex(player, index)
-	if not profile or not i then
-		return
-	end
+	local i = index :: number
 	local presets = presetsOf(profile)
 	for gap = 1, i - 1 do
 		if presets[gap] == nil then
@@ -304,15 +277,11 @@ local function onSavePreset(player: Player, index: any)
 end
 
 local function onApplyPreset(player: Player, index: any)
-	if not isIndex(index) or not RateLimit.check(player, "ApplyPreset", LOADOUT.RateInterval) then
+	local profile = presetRequest(player, index, "ApplyPreset")
+	if not profile then
 		return
 	end
-	local profile = DataService.get(player)
-	local i = presetIndex(player, index)
-	if not profile or not i then
-		return
-	end
-	local entry = presetsOf(profile)[i]
+	local entry = presetsOf(profile)[index :: number]
 	if type(entry) ~= "table" then
 		return
 	end
@@ -366,28 +335,22 @@ local function onApplyPreset(player: Player, index: any)
 	afterChange(player)
 end
 
--- Reward kinds Tool and Charm (GDD 12.3): mark the id owned.
-local function grantTool(player: Player, reward: EconomyService.Reward, _source: string)
-	local profile = DataService.get(player)
-	local id = reward.Id
-	if not profile or type(id) ~= "string" or not toolById[id] then
-		warn(`[LoadoutService] unknown tool reward "{tostring(id)}"`)
-		return
+-- Reward kinds Tool and Charm (GDD 12.3): mark the id owned. `key` is the profile field and state key.
+local function granter(key: string, label: string, byId: { [string]: any })
+	return function(player: Player, reward: EconomyService.Reward, _source: string)
+		local profile = DataService.get(player)
+		local id = reward.Id
+		if not profile or type(id) ~= "string" or not byId[id] then
+			warn(`[LoadoutService] unknown {label} reward "{tostring(id)}"`)
+			return
+		end
+		Util.ownedEquipped(profile, key).Owned[id] = true
+		StateService.sync(player, key)
 	end
-	toolsOf(profile).Owned[id] = true
-	StateService.sync(player, "tools")
 end
 
-local function grantCharm(player: Player, reward: EconomyService.Reward, _source: string)
-	local profile = DataService.get(player)
-	local id = reward.Id
-	if not profile or type(id) ~= "string" or not charmById[id] then
-		warn(`[LoadoutService] unknown charm reward "{tostring(id)}"`)
-		return
-	end
-	charmsOf(profile).Owned[id] = true
-	StateService.sync(player, "charms")
-end
+local grantTool = granter("tools", "tool", toolById)
+local grantCharm = granter("charms", "charm", charmById)
 
 local function provideTools(_player: Player, profile: Profile): any
 	local t = toolsOf(profile)
@@ -406,8 +369,7 @@ local function provideTools(_player: Player, profile: Profile): any
 end
 
 local function provideCharms(_player: Player, profile: Profile): any
-	local c = charmsOf(profile)
-	return { Owned = table.clone(c.Owned), Equipped = table.clone(c.Equipped) }
+	return Util.cloneOwnedEquipped(charmsOf(profile))
 end
 
 local function providePresets(_player: Player, profile: Profile): any

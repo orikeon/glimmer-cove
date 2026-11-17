@@ -25,6 +25,7 @@ local STATE_KEY = "cosmetics"
 local RULES = Config.CosmeticRules
 local LOOK = Config.CosmeticLook
 local TIDE = Config.TideRank
+local MARKET = Config.Market
 local RANK_ATTRIBUTE = "TideRank"
 local TIDE_EVENT = "TideRank"
 local COSMETIC_KIND = "Cosmetic"
@@ -48,24 +49,13 @@ end
 
 local applyToken: { [Player]: number } = {}
 
-local function cosmeticsOf(profile: Profile): { [string]: any }
-	local c = profile.cosmetics
-	if type(c) ~= "table" then
-		c = { Owned = {}, Equipped = {} }
-		profile.cosmetics = c
-	end
-	if type(c.Owned) ~= "table" then
-		c.Owned = {}
-	end
-	if type(c.Equipped) ~= "table" then
-		c.Equipped = {}
-	end
-	return c
+local function cosmeticsOf(profile: Profile): Util.OwnedEquipped
+	return Util.ownedEquipped(profile, STATE_KEY)
 end
 
 local toast = Util.toaster("CosmeticService")
 
-local function equippedId(cosmetics: { [string]: any }, slot: string): string
+local function equippedId(cosmetics: Util.OwnedEquipped, slot: string): string
 	local id = cosmetics.Equipped[slot]
 	if type(id) == "string" and rowById[id] ~= nil and cosmetics.Owned[id] == true then
 		return id
@@ -273,7 +263,7 @@ function CosmeticService.own(player: Player, id: string)
 end
 
 local function onBuy(player: Player, id: any)
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyCosmetic", RULES.RateInterval) then
@@ -299,13 +289,8 @@ local function onBuy(player: Player, id: any)
 end
 
 -- BuyMarket(kind, id): DecorService handles kind "Decor"; this handler only takes cosmetics.
-local MARKET = Config.Market
-
 local function onMarket(player: Player, kind: any, id: any)
-	if kind ~= MARKET.CosmeticKind then
-		return
-	end
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if kind ~= MARKET.CosmeticKind or not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyMarket", MARKET.RateInterval) then
@@ -338,10 +323,7 @@ local function onMarket(player: Player, kind: any, id: any)
 end
 
 local function onEquip(player: Player, slot: any, id: any)
-	if typeof(slot) ~= "string" or validSlots[slot] ~= true then
-		return
-	end
-	if typeof(id) ~= "string" or #id > Config.Remote.MaxStringLen then
+	if typeof(slot) ~= "string" or validSlots[slot] ~= true or not Util.isString(id) then
 		return
 	end
 	if not RateLimit.check(player, "EquipCosmetic", RULES.RateInterval) then
@@ -364,8 +346,7 @@ local function onEquip(player: Player, slot: any, id: any)
 end
 
 local function provide(_player: Player, profile: Profile): any
-	local c = cosmeticsOf(profile)
-	return { Owned = table.clone(c.Owned), Equipped = table.clone(c.Equipped) }
+	return Util.cloneOwnedEquipped(cosmeticsOf(profile))
 end
 
 local function hookPlayer(player: Player)
@@ -376,7 +357,7 @@ end
 
 function CosmeticService.init()
 	StateService.provide(STATE_KEY, provide)
-	EconomyService.registerKind("Cosmetic", function(player: Player, reward: EconomyService.Reward, _source: string)
+	EconomyService.registerKind(COSMETIC_KIND, function(player: Player, reward: EconomyService.Reward, _source: string)
 		if type(reward.Id) == "string" then
 			CosmeticService.own(player, reward.Id)
 		end
