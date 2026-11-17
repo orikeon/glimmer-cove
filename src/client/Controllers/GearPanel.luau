@@ -17,6 +17,7 @@ local Sound = require(Lib:WaitForChild("Sound"))
 local ItemIcon = require(Lib:WaitForChild("ItemIcon"))
 local SlotGrid = require(Lib:WaitForChild("SlotGrid"))
 local Inventory = require(Lib:WaitForChild("Inventory"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -79,17 +80,9 @@ local confirmUntil = 0
 
 -- Safe readers --------------------------------------------------------------------------------------
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
-
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
-
-local function str(v: any): string
-	return if type(v) == "string" then v else ""
-end
+local num = Read.num
+local tbl = Read.tbl
+local str = Read.str
 
 local function level(): number
 	return num(State.get("level"))
@@ -271,6 +264,62 @@ local function styleGood(button: TextButton)
 	button.TextColor3 = P.DarkText
 end
 
+-- Shared by tool and charm inventories for an item that is not owned: locked below its level, otherwise buyable
+-- with pearls (BuyGear). Appends the extra lines to `lines`; returns the badge, dim flag and the single action.
+local function lockedOrBuy(
+	kind: string,
+	id: string,
+	needLevel: number,
+	price: number,
+	lvl: number,
+	balance: number,
+	lines: { Inventory.Line }
+): (string, boolean, Inventory.Action)
+	local priceText = Format.number(price)
+	if lvl < needLevel then
+		table.insert(lines, { Text = string.format(P.GearNeedsLevelText, needLevel), Color = Ui.colors.Bad })
+		table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+		return string.format(P.GearToolLockText, needLevel),
+			true,
+			{ Text = string.format(P.GearLevelText, needLevel), Kind = KIND_DISABLED }
+	end
+	table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
+	return string.format(P.GearPriceBadge, priceText),
+		false,
+		{
+			Text = string.format(P.GearBuyText, priceText),
+			Kind = if balance >= price then KIND_GOOD else KIND_DISABLED,
+			OnPress = function()
+				if pearls() >= price then
+					fire("BuyGear", kind, id)
+				else
+					Sound.play("ui_error")
+				end
+			end,
+		}
+end
+
+-- An unlocked, pressable slot cell (tools, charms and style grids share this shape).
+local function openCell(
+	caption: string,
+	label: string,
+	labelColor: Color3?,
+	iconKey: string,
+	drawIcon: (holder: Frame) -> (),
+	onPress: () -> (),
+	highlight: boolean
+): SlotGrid.SlotState
+	return {
+		Caption = caption,
+		Label = label,
+		LabelColor = labelColor,
+		IconKey = iconKey,
+		DrawIcon = drawIcon,
+		OnPress = onPress,
+		Highlight = highlight,
+	}
+end
+
 -- Tools tab (GDD 5.2, T109) -------------------------------------------------------------------------
 -- A SlotGrid with one cell per family (built once in init, updated in place). Pressing an unlocked family opens
 -- the tool Inventory of that family: Equip fires EquipGear and closes, Buy fires BuyGear and stays open.
@@ -309,7 +358,6 @@ local function toolItems(family: string): { Inventory.Item }
 			continue
 		end
 		local id = row.Id
-		local priceText = Format.number(row.Price)
 		local lines: { Inventory.Line } = { { Text = row.Line } }
 		local badge: string
 		local badgeColor: Color3? = nil
@@ -332,26 +380,8 @@ local function toolItems(family: string): { Inventory.Item }
 					end
 				end,
 			}
-		elseif lvl < row.Level then
-			dim = true
-			badge = string.format(P.GearToolLockText, row.Level)
-			table.insert(lines, { Text = string.format(P.GearNeedsLevelText, row.Level), Color = Ui.colors.Bad })
-			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
-			action = { Text = string.format(P.GearLevelText, row.Level), Kind = KIND_DISABLED }
 		else
-			badge = string.format(P.GearPriceBadge, priceText)
-			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
-			action = {
-				Text = string.format(P.GearBuyText, priceText),
-				Kind = if balance >= row.Price then KIND_GOOD else KIND_DISABLED,
-				OnPress = function()
-					if pearls() >= row.Price then
-						fire("BuyGear", KIND_TOOL, id)
-					else
-						Sound.play("ui_error")
-					end
-				end,
-			}
+			badge, dim, action = lockedOrBuy(KIND_TOOL, id, row.Level, row.Price, lvl, balance, lines)
 		end
 		table.insert(items, {
 			Id = id,
@@ -417,25 +447,14 @@ refreshTools = function()
 		end
 		local id = str(equipped[family])
 		local row = toolById[id]
+		local lit = invFamily == family
 		if row ~= nil and row.Family == family then
-			grid.set(n, {
-				Caption = caption,
-				Label = row.Name,
-				IconKey = id,
-				DrawIcon = drawTool(id, family),
-				OnPress = open,
-				Highlight = invFamily == family,
-			})
+			grid.set(n, openCell(caption, row.Name, nil, id, drawTool(id, family), open, lit))
 		else
-			grid.set(n, {
-				Caption = caption,
-				Label = P.GearToolEmptyLabel,
-				LabelColor = P.SubText,
-				IconKey = GHOST_PREFIX .. family,
-				DrawIcon = drawGhostFamily(family),
-				OnPress = open,
-				Highlight = invFamily == family,
-			})
+			grid.set(
+				n,
+				openCell(caption, P.GearToolEmptyLabel, P.SubText, GHOST_PREFIX .. family, drawGhostFamily(family), open, lit)
+			)
 		end
 	end
 
@@ -502,7 +521,6 @@ local function charmItems(slot: number): { Inventory.Item }
 	local items: { Inventory.Item } = {}
 	for _, row in CHARMS do
 		local id = row.Id
-		local priceText = Format.number(row.Price)
 		local lines: { Inventory.Line } = { { Text = row.Line } }
 		local badge = ""
 		local badgeColor: Color3? = nil
@@ -539,26 +557,8 @@ local function charmItems(slot: number): { Inventory.Item }
 					end,
 				}
 			end
-		elseif lvl < row.Level then
-			dim = true
-			badge = string.format(P.GearToolLockText, row.Level)
-			table.insert(lines, { Text = string.format(P.GearNeedsLevelText, row.Level), Color = Ui.colors.Bad })
-			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
-			action = { Text = string.format(P.GearLevelText, row.Level), Kind = KIND_DISABLED }
 		else
-			badge = string.format(P.GearPriceBadge, priceText)
-			table.insert(lines, { Text = string.format(P.GearPriceText, priceText) })
-			action = {
-				Text = string.format(P.GearBuyText, priceText),
-				Kind = if balance >= row.Price then KIND_GOOD else KIND_DISABLED,
-				OnPress = function()
-					if pearls() >= row.Price then
-						fire("BuyGear", KIND_CHARM, id)
-					else
-						Sound.play("ui_error")
-					end
-				end,
-			}
+			badge, dim, action = lockedOrBuy(KIND_CHARM, id, row.Level, row.Price, lvl, balance, lines)
 		end
 		table.insert(items, {
 			Id = id,
@@ -624,25 +624,11 @@ refreshCharms = function()
 		end
 		local id = str(equipped[slot])
 		local row = charmById[id]
+		local lit = invSlot == slot
 		if row ~= nil then
-			grid.set(slot, {
-				Caption = caption,
-				Label = row.Name,
-				IconKey = id,
-				DrawIcon = drawCharm(id),
-				OnPress = open,
-				Highlight = invSlot == slot,
-			})
+			grid.set(slot, openCell(caption, row.Name, nil, id, drawCharm(id), open, lit))
 		else
-			grid.set(slot, {
-				Caption = caption,
-				Label = P.GearToolEmptyLabel,
-				LabelColor = P.SubText,
-				IconKey = CHARM_GHOST_KEY,
-				DrawIcon = drawGhostCharm,
-				OnPress = open,
-				Highlight = invSlot == slot,
-			})
+			grid.set(slot, openCell(caption, P.GearToolEmptyLabel, P.SubText, CHARM_GHOST_KEY, drawGhostCharm, open, lit))
 		end
 	end
 
@@ -908,26 +894,14 @@ refreshStyle = function()
 		end
 		local id = str(equipped[slot])
 		local row = cosmeticById[id]
+		local lit = invStyleSlot == slot
 		if row ~= nil and row.Slot == slot then
-			grid.set(n, {
-				Caption = slot,
-				Label = row.Name,
-				LabelColor = cosmeticNameColor(row),
-				IconKey = id,
-				DrawIcon = drawCosmetic(row),
-				OnPress = open,
-				Highlight = invStyleSlot == slot,
-			})
+			grid.set(n, openCell(slot, row.Name, cosmeticNameColor(row), id, drawCosmetic(row), open, lit))
 		else
-			grid.set(n, {
-				Caption = slot,
-				Label = P.GearStyleNoneLabel,
-				LabelColor = P.SubText,
-				IconKey = GHOST_PREFIX .. slot,
-				DrawIcon = drawGhostStyle(slot),
-				OnPress = open,
-				Highlight = invStyleSlot == slot,
-			})
+			grid.set(
+				n,
+				openCell(slot, P.GearStyleNoneLabel, P.SubText, GHOST_PREFIX .. slot, drawGhostStyle(slot), open, lit)
+			)
 		end
 	end
 

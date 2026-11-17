@@ -14,6 +14,7 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Panel = require(Lib:WaitForChild("Panel"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -44,14 +45,10 @@ local started = false
 
 -- Safe readers --------------------------------------------------------------------------------------
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
+local num = Read.num
+local tbl = Read.tbl
 
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
-
+-- Level from the replicated leaderstats (no shared client helper reads leaderstats).
 local function levelOf(player: Player): number?
 	local stats = player:FindFirstChild("leaderstats")
 	local level = if stats then stats:FindFirstChild("Level") else nil
