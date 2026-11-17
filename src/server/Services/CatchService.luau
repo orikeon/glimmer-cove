@@ -50,7 +50,6 @@ export type Node = {
 
 type Profile = { [string]: any }
 
-local ROOT_NAME = "HumanoidRootPart"
 local BUCKET_ATTRIBUTE = "Bucket"
 local RATE_KEY = "catch"
 local RARE_ORDER = 3 -- Rare or better (GDD 12.8)
@@ -91,17 +90,7 @@ local function throttledToast(store: { [Player]: number }, player: Player, text:
 	toast(player, text, "bad")
 end
 
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
-	if not character then
-		return nil
-	end
-	local root = character:FindFirstChild(ROOT_NAME)
-	if root and root:IsA("BasePart") then
-		return root
-	end
-	return nil
-end
+local rootOf = Util.rootOf
 
 local function hasBuddy(player: Player, position: Vector3): boolean
 	for _, other in Players:GetPlayers() do
@@ -137,9 +126,7 @@ local function updateAttribute(player: Player)
 	player:SetAttribute(BUCKET_ATTRIBUTE, table.concat(keys, ","))
 end
 
-local function num(value: any, default: number): number
-	return if type(value) == "number" and value == value then value else default
-end
+local num = Util.num
 
 function CatchService.setToolModsProvider(fn: ToolModsProvider)
 	toolModsProvider = fn

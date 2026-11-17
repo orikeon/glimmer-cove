@@ -2001,7 +2001,6 @@ local Config = {
 		AccentShort = "accent",
 		PriceText = "Dye: %s pearls (rare %s)",
 		ApplyText = "Dye %s %s: %s",
-		ResetChannelText = "Reset %s (free)",
 		ResetText = "Reset to original (free)",
 		RankText = "%s: Tide Rank %d",
 		ForbiddenLine = "Not allowed: matches a special decor",

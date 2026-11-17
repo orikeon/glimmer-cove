@@ -77,6 +77,12 @@ local function placedCount(slots: { any }, id: string, except: number): number
 	return n
 end
 
+-- Most pieces of decor `id` one player can own (rows' MaxPieces; MAX_PIECES for an unknown id).
+local function pieceCap(id: string): number
+	local row = rowById[id]
+	return if row then DecorPrice.maxPiecesOf(row) else MAX_PIECES
+end
+
 -- profile.decor = { Owned = { [id]: pieces }, Slots = { SLOT_COUNT x id or "" } } (T108: decor is owned per piece).
 -- Normalises in place; this is also the migration from the old { [id] = true } shape: a legacy `true` becomes
 -- max(1, slots holding the id), so every placed decor stays in the cove. Bad values are dropped, counts floored
@@ -108,9 +114,7 @@ local function decorOf(profile: Profile): { [string]: any }
 		elseif type(value) ~= "number" or value ~= value or value < 1 then
 			changes[id] = false
 		else
-			local row = rowById[id]
-			local cap = if row then DecorPrice.maxPiecesOf(row) else MAX_PIECES
-			local pieces = math.min(math.floor(value), cap)
+			local pieces = math.min(math.floor(value), pieceCap(id))
 			if pieces ~= value then
 				changes[id] = pieces
 			end
@@ -232,9 +236,7 @@ end
 -- Purchase: one more piece (caller checked the cap and took the price).
 local function addPiece(player: Player, profile: Profile, id: string)
 	local decor = decorOf(profile)
-	local row = rowById[id]
-	local cap = if row then DecorPrice.maxPiecesOf(row) else MAX_PIECES
-	decor.Owned[id] = math.min(piecesOf(decor, id) + 1, cap)
+	decor.Owned[id] = math.min(piecesOf(decor, id) + 1, pieceCap(id))
 	StateService.sync(player, STATE_KEY)
 end
 
@@ -269,10 +271,10 @@ local function rebuildSlot(
 		return
 	end
 	local id = decor.Slots[i]
+	local anchor = plot.Anchors[i]
 	-- T116: a statue slot builds its pedestal (the client adds the Glim) when the statue is owned.
 	local statueKey = StatueInfo.keyOf(id)
 	if statueKey ~= nil then
-		local anchor = plot.Anchors[i]
 		if statues[statueKey] ~= true or anchor == nil then
 			return
 		end
@@ -282,7 +284,6 @@ local function rebuildSlot(
 		return
 	end
 	local row = if type(id) == "string" then rowById[id] else nil
-	local anchor = plot.Anchors[i]
 	if not row or piecesOf(decor, id) < 1 or anchor == nil then
 		return
 	end
@@ -360,8 +361,14 @@ local function buyPiece(player: Player, profile: Profile, row: { [string]: any }
 	addPiece(player, profile, id)
 end
 
+-- True when `slot` is a decor spot the player has unlocked (1..min(DecorSlots, SLOT_COUNT)) on their own plot.
+local function unlockedSlot(player: Player, slot: number): boolean
+	local available = math.min(StatService.get(player).DecorSlots, SLOT_COUNT)
+	return slot >= 1 and slot <= available
+end
+
 local function onBuy(player: Player, id: any)
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyDecor", RULES.RateInterval) then
@@ -381,7 +388,7 @@ local function onMarket(player: Player, kind: any, id: any)
 	if kind ~= MARKET.DecorKind then
 		return
 	end
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyMarket", MARKET.RateInterval) then
@@ -401,21 +408,14 @@ local function onMarket(player: Player, kind: any, id: any)
 end
 
 local function onSet(player: Player, slot: any, id: any)
-	if typeof(slot) ~= "number" or slot ~= slot or slot % 1 ~= 0 then
-		return
-	end
-	if typeof(id) ~= "string" or #id > Config.Remote.MaxStringLen then
+	if not Util.isInt(slot) or not Util.isString(id) then
 		return
 	end
 	if not RateLimit.check(player, "SetDecor", RULES.RateInterval) then
 		return
 	end
 	local profile = DataService.get(player)
-	if not profile then
-		return
-	end
-	local available = math.min(StatService.get(player).DecorSlots, SLOT_COUNT)
-	if slot < 1 or slot > available then
+	if not profile or not unlockedSlot(player, slot) then
 		return
 	end
 	local decor = decorOf(profile)
@@ -472,7 +472,7 @@ end
 -- a placed decor row (statues are not dyeable); rare colours need their Tide Rank; a pearl / Star Shell row never
 -- gets a reward-only row's exact colour pair (shared/DecorPrice.dyeForbidden).
 local function onDye(player: Player, slot: any, which: any, index: any)
-	if typeof(slot) ~= "number" or slot ~= slot or slot % 1 ~= 0 then
+	if not Util.isInt(slot) then
 		return
 	end
 	if typeof(which) ~= "string" or (which ~= DYE.Main and which ~= DYE.Accent and which ~= DYE.ResetAll) then
@@ -488,11 +488,7 @@ local function onDye(player: Player, slot: any, which: any, index: any)
 		return
 	end
 	local profile = DataService.get(player)
-	if not profile then
-		return
-	end
-	local available = math.min(StatService.get(player).DecorSlots, SLOT_COUNT)
-	if slot < 1 or slot > available then
+	if not profile or not unlockedSlot(player, slot) then
 		return
 	end
 	local decor = decorOf(profile)
@@ -526,8 +522,8 @@ local function onDye(player: Player, slot: any, which: any, index: any)
 	end
 	if value ~= nil then
 		local rank = DecorPrice.dyeRank(value)
-		local have = profile.tideRank
-		if rank > 0 and (if type(have) == "number" then have else 0) < rank then
+		-- Util.num: a NaN tideRank counts as 0 (a NaN compare would unlock every rare colour).
+		if rank > 0 and Util.num(profile.tideRank, 0) < rank then
 			toast(player, string.format(DYE.LockedText, rank), "bad")
 			return
 		end
@@ -576,7 +572,7 @@ local function grantCuratorTitles(player: Player, profile: Profile, announce: bo
 end
 
 local function onCommission(player: Player, key: any)
-	if typeof(key) ~= "string" or #key == 0 or #key > Config.Remote.MaxStringLen then
+	if not Util.isId(key) then
 		return
 	end
 	if not RateLimit.check(player, "CommissionStatue", STATUES.RateInterval) then
@@ -623,8 +619,7 @@ end
 function DecorService.init()
 	StateService.provide(STATE_KEY, provide)
 	StatService.addSource("decor", function(_player: Player, profile: Profile, d: StatService.Derived)
-		local level = profile.level
-		d.DecorSlots = slotsForLevel(if type(level) == "number" then level else 1)
+		d.DecorSlots = slotsForLevel(Util.levelOf(profile))
 	end)
 	EconomyService.registerKind(KIND, function(player: Player, reward: EconomyService.Reward, _source: string)
 		if type(reward.Id) == "string" then

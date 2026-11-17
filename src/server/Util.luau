@@ -8,6 +8,8 @@
 --            SocialService's userId check) is Util.isInt(v, 1) (positive integer).
 --   Non-empty id checks (`#id == 0 or #id > MaxStringLen`) in Cosmetic / Decor / Plot / Quest / Set / Season /
 --   Upgrade are Util.isId.
+--   num: Util.num keeps +-inf (only NaN / non-numbers fall back), unlike Util.finite; MasteryService.num (default 0,
+--        one argument) stays local.
 --   CatchService.throttledToast and LighthouseService.toastAll are not plain toasts and stay local.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16,6 +18,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 export type ToastFn = (player: Player, text: string, kind: string) -> ()
+
+local ROOT_NAME = "HumanoidRootPart"
 
 local Util = {}
 
@@ -46,6 +50,24 @@ end
 -- True for a number that is not NaN and not +/-inf.
 function Util.finite(n: any): boolean
 	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+
+-- `value` when it is a number that is not NaN (+-inf pass), else `default` (Catch / Cove).
+function Util.num(value: any, default: number): number
+	return if type(value) == "number" and value == value then value else default
+end
+
+-- The character's HumanoidRootPart when it is a BasePart, else nil (Ability / Catch / Cove).
+function Util.rootOf(player: Player): BasePart?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local root = character:FindFirstChild(ROOT_NAME)
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
 end
 
 -- profile.level when it is a number, else 1 (also 1 for a nil profile).

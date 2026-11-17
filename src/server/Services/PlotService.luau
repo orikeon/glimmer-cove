@@ -77,8 +77,7 @@ local function coveOf(profile: Profile): Cove
 	local rawOwned = if type(cove.owned) == "table" then cove.owned else {}
 	local rawShown = if type(cove.shown) == "table" then cove.shown else {}
 	for _, track in Config.CoveUpgradeTracks do
-		local n = rawOwned[track.Id]
-		local count = if type(n) == "number" and n == n then math.clamp(math.floor(n), 0, #track.Levels) else 0
+		local count = math.clamp(math.floor(Util.num(rawOwned[track.Id], 0)), 0, #track.Levels)
 		owned[track.Id] = count
 		local id = rawShown[track.Id]
 		local at = if type(id) == "string" then levelIndex[track.Id][id] else nil
@@ -103,7 +102,7 @@ local function applyCove(player: Player)
 end
 
 local function onBuyCoveUpgrade(player: Player, trackId: any)
-	if typeof(trackId) ~= "string" or #trackId == 0 or #trackId > Config.Remote.MaxStringLen then
+	if not Util.isId(trackId) then
 		return
 	end
 	if not RateLimit.check(player, "BuyCoveUpgrade", CU.RateInterval) then
@@ -135,10 +134,7 @@ local function onBuyCoveUpgrade(player: Player, trackId: any)
 end
 
 local function onShowCoveUpgrade(player: Player, trackId: any, levelId: any)
-	if typeof(trackId) ~= "string" or #trackId == 0 or #trackId > Config.Remote.MaxStringLen then
-		return
-	end
-	if typeof(levelId) ~= "string" or #levelId > Config.Remote.MaxStringLen then
+	if not Util.isId(trackId) or not Util.isString(levelId) then
 		return
 	end
 	if not RateLimit.check(player, "ShowCoveUpgrade", CU.RateInterval) then

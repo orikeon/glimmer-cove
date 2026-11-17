@@ -12,6 +12,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -40,7 +41,6 @@ export type Numbers = {
 
 type LureModule = { charm: (node: any, seconds: number, origin: Vector3?, userId: number?) -> () }
 
-local ROOT_NAME = "HumanoidRootPart"
 local RATE_KEY = "ability"
 local STATE_KEY = "abilities"
 local GLIM_KIND = "Glim"
@@ -71,17 +71,7 @@ local function loadLure()
 	end
 end
 
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
-	if not character then
-		return nil
-	end
-	local root = character:FindFirstChild(ROOT_NAME)
-	if root and root:IsA("BasePart") then
-		return root
-	end
-	return nil
-end
+local rootOf = Util.rootOf
 
 local function isUnlocked(profile: { [string]: any }, family: string): boolean
 	local level = if type(profile.level) == "number" then profile.level else 0

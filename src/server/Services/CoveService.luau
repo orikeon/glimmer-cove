@@ -12,6 +12,7 @@ local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -22,7 +23,6 @@ local CatchService = require(script.Parent:WaitForChild("CatchService"))
 type Profile = { [string]: any }
 
 local C = Config.Cove
-local ROOT_NAME = "HumanoidRootPart"
 local PROMPT_NAME = "CollectPrompt"
 local PROMPT_ACTION = "Collect"
 local PROMPT_OBJECT = "Pearl Clam"
@@ -39,9 +39,7 @@ local CoveService = {}
 local offlineGains: { [Player]: number } = {}
 local lastAuto: { [Player]: number } = {}
 
-local function num(value: any, default: number): number
-	return if type(value) == "number" and value == value then value else default
-end
+local num = Util.num
 
 local function residentsOf(profile: Profile): { string }
 	if type(profile.residents) ~= "table" then
@@ -69,25 +67,17 @@ local function slotView(player: Player, profile: Profile): { string }
 	return view
 end
 
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
-	if not character then
-		return nil
-	end
-	local root = character:FindFirstChild(ROOT_NAME)
-	if root and root:IsA("BasePart") then
-		return root
-	end
-	return nil
-end
-
 local function capOf(player: Player, rate: number): number
 	return rate * StatService.get(player).ClamCapMinutes
 end
 
 -- Adds pearls to the clam; the cap limits growth but never lowers what is already stored.
+-- A NaN / inf amount or cap (broken stats) adds nothing, so NaN never reaches profile.pendingPearls.
 local function addCapped(profile: Profile, amount: number, cap: number): number
 	local before = num(profile.pendingPearls, 0)
+	if not Util.finite(amount) or not Util.finite(cap) then
+		return 0
+	end
 	local gain = math.max(0, amount)
 	local after = math.min(math.max(cap, before), before + gain)
 	profile.pendingPearls = after
@@ -256,10 +246,8 @@ local function place(player: Player, profile: Profile, slot: number, key: string
 end
 
 local function onSetResident(player: Player, slot: any, key: any)
-	if typeof(slot) ~= "number" or typeof(key) ~= "string" then
-		return
-	end
-	if slot ~= slot or slot % 1 ~= 0 or #key > Config.Remote.MaxStringLen then
+	-- slot: whole number, range-checked against PoolSlots below; key: "" (empty the slot) or an owned glim key.
+	if not Util.isInt(slot) or not Util.isString(key) then
 		return
 	end
 	if not RateLimit.check(player, RATE_SET_RESIDENT) then
@@ -433,7 +421,7 @@ local function deliverLoop()
 				continue
 			end
 			local plot = PlotService.getPlot(player)
-			local root = rootOf(player)
+			local root = Util.rootOf(player)
 			if plot and root and (root.Position - plot.PoolCenter).Magnitude <= C.DeliverRadius then
 				local ok, err = pcall(CoveService.deliver, player)
 				if not ok then
