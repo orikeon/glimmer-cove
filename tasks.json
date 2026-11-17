@@ -2688,7 +2688,7 @@
         "After the existing exit condition, the screen stays WarmupSeconds more (bounded by MaxSeconds) and logs the warm-up line.",
         "Reign's check (Studio Play and live client): when the screen fades, the lanterns and rocks near the spawn are already drawn with their meshes; no change in how the loading screen looks."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
