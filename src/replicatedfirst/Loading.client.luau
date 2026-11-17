@@ -7,16 +7,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 -- NOTE: Defaults mirror Config.Loading so the screen can be built on the very first frame, before
 -- Config has replicated. Timing values are overridden from Config.Loading once it is available.
 local DEFAULTS: { [string]: any } = {
-	MaxSeconds = 15,
+	MaxSeconds = 20,
 	MinVisibleSeconds = 1.5,
 	FadeTime = 0.5,
-	PreloadShare = 0.6,
-	SpawnShare = 0.25,
-	HudShare = 0.15,
+	PreloadShare = 0.3,
+	SpawnShare = 0.15,
+	StreamShare = 0.2,
+	NearShare = 0.25,
+	HudShare = 0.1,
+	StreamMaxSeconds = 10,
+	StreamTimeout = 8,
+	NearRadius = 160,
+	HubReadyAttr = "HubDecorReady",
+	HubReadyWait = 6,
+	WorldRootName = "World",
+	StreamRequestFrac = 0.5,
 	PreloadPendingFactor = 0.5,
 	BarCap = 0.97,
 	BarEaseSpeed = 8,
@@ -190,12 +200,14 @@ local function run()
 					end
 				end
 			end
+			-- Only image ids go in as strings: a string is loaded as an image, so mesh ids (<Key>_mesh) would fail
+			-- with 'Asset type does not match'. Meshes are preloaded later through MeshPart instances near spawn.
 			local meshes = shared:FindFirstChild("Meshes")
 			if meshes then
 				local M = require(meshes)
 				for _, info in M do
 					for _, part in info.Parts do
-						add(part.Key, { "_mesh", "_texture" })
+						add(part.Key, { "_texture" })
 					end
 				end
 			end
@@ -241,23 +253,189 @@ local function run()
 			and character:FindFirstChild("HumanoidRootPart") ~= nil
 	end
 
+	-- Stream the world around the spawn + preload nearby meshes/textures (T129) ---------------------------
+	-- Runs once after SpawnReady. Every wait inside is bounded by streamDeadline (StreamMaxSeconds after
+	-- SpawnReady) and by the global MaxSeconds; the main loop stops waiting at either cap.
+	local streamStart: number? = nil
+	local streamFrac = 0
+	local nearFrac = 0
+	local streamStepsDone = false
+
+	local function fmt(seconds: number): string
+		return string.format("%.1f", seconds)
+	end
+
+	local function startStreamSteps()
+		local began = os.clock()
+		streamStart = began
+		local deadline = math.min(began + L.StreamMaxSeconds, startTime + MAX_SECONDS)
+		local function remaining(): number
+			return math.max(0, deadline - os.clock())
+		end
+
+		local function rootPosition(): Vector3?
+			local character = player.Character
+			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if root and root:IsA("BasePart") then
+				return root.Position
+			end
+			return nil
+		end
+
+		local function streamAround(): string
+			local position = rootPosition()
+			if not position then
+				return "error"
+			end
+			local timeout = math.min(L.StreamTimeout, remaining())
+			local t0 = os.clock()
+			local ok = pcall(function()
+				player:RequestStreamAroundAsync(position, timeout)
+			end)
+			if not ok then
+				return "error"
+			end
+			-- NOTE: RequestStreamAroundAsync returns no status; reaching the timeout counts as "timeout".
+			return if os.clock() - t0 >= timeout then "timeout" else "ok"
+		end
+
+		task.spawn(function()
+			local ok, err = pcall(function()
+				-- 4a. Stream around the final spawn position.
+				local hubWasReady = Workspace:GetAttribute(L.HubReadyAttr) == true
+				local t0 = os.clock()
+				local result = streamAround()
+				print(`[Loading] stream around spawn: {result} in {fmt(os.clock() - t0)}s`)
+				streamFrac = L.StreamRequestFrac
+
+				-- 4b. Wait for hub decor (bounded by HubReadyWait and the stream cap).
+				local hubDeadline = math.min(os.clock() + L.HubReadyWait, deadline)
+				while Workspace:GetAttribute(L.HubReadyAttr) ~= true and os.clock() < hubDeadline do
+					task.wait(L.Poll)
+				end
+				local hubReady = Workspace:GetAttribute(L.HubReadyAttr) == true
+				print(`[Loading] hub decor ready: {if hubReady then "yes" else "timeout"}`)
+
+				-- 4c. Hub decor finished after the first request: stream once more so it is replicated.
+				if hubReady and not hubWasReady and remaining() > 0 then
+					streamAround()
+				end
+				streamFrac = 1
+
+				-- 5. Preload nearby mesh/texture instances (not id strings).
+				local position = rootPosition()
+				-- World folder replicates; wait for it, bounded by StreamMaxSeconds / MaxSeconds.
+				local worldWait = remaining()
+				local worldRoot = if worldWait > 0
+					then Workspace:WaitForChild(L.WorldRootName, worldWait)
+					else Workspace:FindFirstChild(L.WorldRootName)
+				local targets: { Instance } = {}
+				if position and worldRoot then
+					for _, inst in worldRoot:GetDescendants() do
+						if inst:IsA("BasePart") and (inst.Position - position).Magnitude <= L.NearRadius then
+							local keep = false
+							if inst:IsA("MeshPart") then
+								keep = inst.MeshId ~= "" or inst.TextureID ~= ""
+							end
+							if not keep then
+								keep = inst:FindFirstChildWhichIsA("SurfaceAppearance") ~= nil
+									or inst:FindFirstChildWhichIsA("Decal") ~= nil
+							end
+							if keep then
+								table.insert(targets, inst)
+							end
+						end
+					end
+				end
+				local n = #targets
+				local p0 = os.clock()
+				local preloadTimedOut = false
+				if n > 0 then
+					-- PreloadAsync has no timeout of its own, so race it against the stream deadline: the call runs
+					-- in its own thread and we stop waiting once remaining() hits 0 (StreamMaxSeconds after
+					-- SpawnReady, never past MaxSeconds).
+					-- NOTE: the engine call cannot be cancelled; after the deadline it may keep downloading in the
+					-- background (harmless, the cache just keeps filling). Its late callbacks are ignored.
+					local done = 0
+					local finished = false
+					local abandoned = false
+					task.spawn(function()
+						local preloadOk = pcall(function()
+							ContentProvider:PreloadAsync(targets, function()
+								if abandoned then
+									return
+								end
+								done += 1
+								nearFrac = math.min(1, done / n)
+							end)
+						end)
+						if not preloadOk and not abandoned then
+							warn("[Loading] near preload failed")
+						end
+						finished = true
+					end)
+					while not finished and remaining() > 0 do
+						task.wait(L.Poll)
+					end
+					if not finished then
+						abandoned = true
+						preloadTimedOut = true
+					end
+				end
+				nearFrac = 1
+				local suffix = if preloadTimedOut then " (stopped waiting: stream cap)" else ""
+				print(`[Loading] near preload: {n} instances in {fmt(os.clock() - p0)}s{suffix}`)
+			end)
+			if not ok then
+				warn("[Loading] stream steps failed: " .. tostring(err))
+			end
+			streamFrac = 1
+			nearFrac = 1
+			streamStepsDone = true
+		end)
+	end
+
 	local serverReadyLogged = false
+	local streamCapWarned = false
 	while os.clock() - startTime < MAX_SECONDS do
 		local extra = 0
 		local spawned = spawnReady()
 		if spawned then
 			extra += L.SpawnShare
+			if streamStart == nil then
+				startStreamSteps()
+			end
 		end
 		local hud = hudReady()
 		if hud then
 			extra += L.HudShare
 		end
+
+		local streamDone = false
+		local began = streamStart
+		if began then
+			if streamStepsDone then
+				streamDone = true
+			elseif os.clock() - began >= L.StreamMaxSeconds then
+				streamDone = true
+				if not streamCapWarned then
+					streamCapWarned = true
+					warn(`[Loading] StreamMaxSeconds ({L.StreamMaxSeconds}s) reached; hiding without full stream/preload`)
+				end
+			end
+		end
+		if streamDone then
+			extra += L.StreamShare + L.NearShare
+		else
+			extra += L.StreamShare * streamFrac + L.NearShare * nearFrac
+		end
+
 		setProgress(PRELOAD_SHARE * (if preloadDone then 1 else L.PreloadPendingFactor) + extra)
 		if spawned and hud and not serverReadyLogged then
 			serverReadyLogged = true
 			print("[Loading] server ready")
 		end
-		if preloadDone and spawned and hud and os.clock() - startTime >= MIN_VISIBLE then
+		if preloadDone and spawned and hud and streamDone and os.clock() - startTime >= MIN_VISIBLE then
 			break
 		end
 		task.wait(L.Poll)

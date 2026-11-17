@@ -294,6 +294,7 @@ function WorldService.start()
 		if not ok then
 			warn(`[WorldService] hub decoration failed: {err}`)
 		end
+		Workspace:SetAttribute(Config.Loading.HubReadyAttr, true)
 	end)
 	-- Part budget (GDD 8): first count after decorators and the first node spawns had time to run,
 	-- then re-checked (debounced) whenever node parts are added later.

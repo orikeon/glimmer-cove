@@ -2653,7 +2653,7 @@
         "Loading.client.luau calls Player:RequestStreamAroundAsync with the HumanoidRootPart position after SpawnReady, inside pcall, with a timeout; every wait is bounded by StreamMaxSeconds and the global MaxSeconds.",
         "Reign's Studio check (Play, then again with Studio Settings > Network > Incoming Replication Lag about 0.5 s): when the screen fades out, the hub lanterns, rocks and palms around the spawn are already there with their meshes and textures (no pop-in near the player); the output shows the three new [Loading] lines; the screen never stays longer than 20 s."
       ],
-      "status": "pending"
+      "status": "blocked"
     }
   ]
 }

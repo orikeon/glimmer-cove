@@ -622,9 +622,19 @@ local Config = {
 	},
 
 	Loading = {
-		MaxSeconds = 15, FadeTime = 0.5, PreloadShare = 0.6,
-		SpawnShare = 0.25, HudShare = 0.15, PreloadPendingFactor = 0.5, BarCap = 0.97, BarEaseSpeed = 8,
+		MaxSeconds = 20, FadeTime = 0.5,
+		-- Progress shares (sum to 1): string preload, SpawnReady, stream around spawn, near-instance preload, HUD.
+		PreloadShare = 0.3, SpawnShare = 0.15, StreamShare = 0.2, NearShare = 0.25, HudShare = 0.1,
+		PreloadPendingFactor = 0.5, BarCap = 0.97, BarEaseSpeed = 8,
 		Poll = 0.1, FinishHold = 0.15, FadeTail = 0.05, SharedWait = 10, AssetsWait = 5,
+		-- T129: after SpawnReady the screen streams the world around the character and preloads nearby meshes.
+		-- StreamMaxSeconds caps those steps together (from SpawnReady); StreamTimeout goes to RequestStreamAroundAsync;
+		-- NearRadius: studs around the character whose parts are preloaded; HubReadyAttr: Workspace attribute
+		-- WorldService sets after hub decoration; HubReadyWait: max seconds to wait for it. WorldRootName mirrors
+		-- the server Geometry root folder (Workspace.World).
+		StreamMaxSeconds = 10, StreamTimeout = 8, NearRadius = 160,
+		HubReadyAttr = "HubDecorReady", HubReadyWait = 6, WorldRootName = "World",
+		StreamRequestFrac = 0.5, -- part of StreamShare shown once the first stream request returned
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},
 
