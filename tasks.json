@@ -2689,6 +2689,22 @@
         "Reign's check (Studio Play and live client): when the screen fades, the lanterns and rocks near the spawn are already drawn with their meshes; no change in how the loading screen looks."
       ],
       "status": "done"
+    },
+    {
+      "id": "T132",
+      "title": "Load probe: timestamped Output log of when hub lanterns and rocks arrive, load their assets, change and become visible around the loading screen",
+      "description": "Diagnostics only, no behaviour change. After T129-T131 the hub lantern posts and rocks still appear a constant time after the loading screen fades, however long it is held. Code check found no client code that builds, re-creates, hides or fades hub props (no client reference to lantern_post / HubDecor; KelpDetail touches only KelpDetailTag stalks; CoveVisuals detail hiding only plot decor; Horizon's lantern is the ship lamp), and the server builds them once in WorldService.decorateHub. So we measure instead of guessing.\n\nAdd a probe inside src/replicatedfirst/Loading.client.luau (it starts first and owns startTime), enabled by Config.Loading.Probe = true (DEFAULTS: true for now; Reign sets false after the investigation). All lines are prefixed '[LoadProbe] t=+X.XXs' (seconds since the loading script started, two decimals). The probe never yields the loading flow (its own task/threads), never errors the screen (pcall), and stops 20 s after the screen is hidden.\n\nLog:\n1. Milestones: screen shown, SpawnReady, stream request start/end, Workspace attribute HubDecorReady (attribute changed signal; also its value at probe start), exit condition met, warm-up start, fade start, screen hidden.\n2. Every HubDecor-tagged model (CollectionService:GetInstanceAddedSignal + GetTagged at start): first seen time, name, pivot position (rounded), distance to the character, number of BaseParts and MeshParts in it at that moment. Also log when a tagged model is removed (GetInstanceRemovedSignal) or a model with the same name and position is seen again (re-creation / stream-out-in), and AncestryChanged to nil.\n3. For each MeshPart in those models: MeshId and TextureID (short id), ContentProvider:GetAssetFetchStatus for each at first sight, and the time each one changes (GetAssetFetchStatusChangedSignal) to its final status (Success / Failure / TimedOut). If MeshId is empty, log that explicitly (mesh content not addressable by id).\n4. Property changes on those MeshParts after first sight: Transparency, LocalTransparencyModifier, Size, Parent (GetPropertyChangedSignal), each with time and new value.\n5. Context once at start and once at hide: UserGameSettings.SavedQualityLevel (Automatic or a number), Workspace.StreamingEnabled, camera CameraType and CameraSubject, camera position distance to the character.\n6. Manual marker: pressing the '=' key (Enum.KeyCode.Equals, not processed by a TextBox) prints '[LoadProbe] t=+X.XXs MARK (seen by Reign)', so Reign marks the moment the lanterns visually appear.\n7. Summary line at the end: per model kind (palm / lantern / rock) first-seen, assets-loaded and MARK times.\n\nOut of scope: any change to the loading flow, waits, streaming, server code. Keep --!strict.",
+      "files": [
+        "src/replicatedfirst/Loading.client.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Config.Loading.Probe exists (true) and DEFAULTS mirror it; with Probe = false nothing of the probe runs.",
+        "The probe runs in its own thread under pcall, never delays or breaks the loading screen, and stops 20 s after the screen is hidden.",
+        "Output shows [LoadProbe] lines with t=+ timestamps for: milestones, each HubDecor model's first sight (parts count, distance), each MeshPart's MeshId/TextureID fetch status and its change, any Transparency/LocalTransparencyModifier/Size/Parent change, model removal or re-creation, quality level and camera context, MARK presses, and a summary.",
+        "No behaviour change in Studio or live: same loading screen, same timings."
+      ],
+      "status": "pending"
     }
   ]
 }

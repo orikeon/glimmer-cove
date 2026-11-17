@@ -2673,6 +2673,22 @@
         "Reign's check (Studio Play and live client): when the screen fades, the lanterns and rocks around the spawn are already visible with their meshes; the output shows the four [Loading] lines and the [WorldService] hub decor line."
       ],
       "status": "done"
+    },
+    {
+      "id": "T131",
+      "title": "Loading screen lets the 3D scene render behind it (near-opaque cover + render warm-up), so hub meshes are ready when it fades",
+      "description": "Follow-up to T129/T130. Reign's observation: the lantern posts and rocks pop in the SAME time after the screen fades, however long the screen was held. So the delay is not streaming or download (T130 already waits for the tagged Atomic models at their Config.World positions, preloads them by instance and drains ContentProvider.RequestQueueSize). Code check: nothing on the client builds, hides or fades hub props (no client controller touches lantern_post / HubDecor; Horizon's 'lantern' is the ship lamp), the server builds them independently of the screen, and the screen does not touch the camera. What is left is render-side work that only starts once the scene is actually drawn: the Background frame is a fullscreen, fully opaque (BackgroundTransparency 0) Frame in a ScreenGui with IgnoreGuiInset, which lets the engine skip drawing the 3D world behind it, and mesh / texture GPU upload and LOD selection happen on first draw. Result: the props start their render-side load only when the cover fades. (Engine behaviour, not visible in our code: treat as the working hypothesis; the logs below confirm or refute it.)\n\nChanges (Loading.client.luau, Config.Loading, DEFAULTS mirror every new key):\n1. Background frame transparency comes from Config.Loading.CoverTransparency = 0.03 (visually still solid, but not a fully opaque cover, so the 3D scene keeps rendering behind it). Title, tip, bar unchanged. The fade-out tweens still go to 1.\n2. Render warm-up: once the existing exit condition is met (preloadDone, spawned, hud, streamDone, MinVisibleSeconds), keep the screen for Config.Loading.WarmupSeconds = 1.5 more while the scene renders behind it; bar moves from BarCap to 1 during the warm-up. The warm-up still counts against MaxSeconds (20); if the cap is reached, skip it.\n3. Before the warm-up, make sure the camera looks at the player: if Workspace.CurrentCamera.CameraSubject is not the character's Humanoid, set it (do not change CameraType or position otherwise).\n4. Logs: '[Loading] warm-up X.Xs (cover transparency N)' and keep the existing lines.\n\nOut of scope: streaming settings, server code, MeshFactory, prop modes, screen visuals beyond the background transparency. Keep --!strict.",
+      "files": [
+        "src/replicatedfirst/Loading.client.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Config.Loading has CoverTransparency (0.03) and WarmupSeconds (1.5); DEFAULTS in Loading.client.luau mirror them.",
+        "The Background frame is created with BackgroundTransparency = CoverTransparency, never 0; the fade-out still ends fully transparent and destroys the gui.",
+        "After the existing exit condition, the screen stays WarmupSeconds more (bounded by MaxSeconds) and logs the warm-up line.",
+        "Reign's check (Studio Play and live client): when the screen fades, the lanterns and rocks near the spawn are already drawn with their meshes; no change in how the loading screen looks."
+      ],
+      "status": "done"
     }
   ]
 }
