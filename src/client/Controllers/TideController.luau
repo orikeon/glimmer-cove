@@ -22,13 +22,15 @@ TideController.nightChanged = Signal.new()
 local sea: Part? = nil
 local bloom: BloomEffect? = nil
 local grade: ColorCorrectionEffect? = nil
-local heartbeat: RBXScriptConnection? = nil
 
 local underwater = false
 local lastPhase: WorldClock.TidePhase? = nil
 local lastNight: boolean? = nil
 local waterColor: Color3 = W.Color
 local elapsed = 0
+-- Reused every update (WorldClock.tideInto) so the throttled Heartbeat allocates no tide table.
+local tide: WorldClock.TideState = WorldClock.tide()
+local seaLevel = tide.Level
 
 function TideController.isUnderwater(): boolean
 	return underwater
@@ -67,7 +69,8 @@ local function createSea(): Part
 	part.Size = W.Size
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.CFrame = CFrame.new(0, WorldClock.tide().Level - W.Size.Y / 2, 0)
+	seaLevel = WorldClock.tideInto(tide).Level
+	part.CFrame = CFrame.new(0, seaLevel - W.Size.Y / 2, 0)
 	part.Parent = workspace
 	return part
 end
@@ -78,15 +81,23 @@ local function update(dt: number)
 		return
 	end
 
-	local tide = WorldClock.tide()
+	WorldClock.tideInto(tide)
 	local night = WorldClock.isNight()
 	local alpha = math.clamp(W.BlendSpeed * dt, 0, 1)
 
-	part.CFrame = CFrame.new(0, tide.Level - W.Size.Y / 2, 0)
+	-- The level is constant through Low / High: move the sea only when it changed.
+	if tide.Level ~= seaLevel then
+		seaLevel = tide.Level
+		part.CFrame = CFrame.new(0, seaLevel - W.Size.Y / 2, 0)
+	end
 	Lighting.ClockTime = WorldClock.clockTime()
 
-	waterColor = waterColor:Lerp(if night then W.NightColor else W.Color, alpha)
-	part.Color = waterColor
+	-- Lerp towards an equal colour returns it unchanged, so skip once the blend has arrived.
+	local targetColor = if night then W.NightColor else W.Color
+	if waterColor ~= targetColor then
+		waterColor = waterColor:Lerp(targetColor, alpha)
+		part.Color = waterColor
+	end
 
 	local b = bloom
 	if b then
@@ -113,7 +124,8 @@ local function update(dt: number)
 
 	-- First update records the state silently; later updates fire only on change.
 	if lastPhase ~= nil and tide.Phase ~= lastPhase then
-		TideController.phaseChanged:Fire(tide)
+		-- Listeners get their own snapshot: `tide` is overwritten on the next update.
+		TideController.phaseChanged:Fire(table.clone(tide))
 	end
 	lastPhase = tide.Phase
 
@@ -132,7 +144,8 @@ function TideController.start()
 	-- Effects replicate from the server; look them up once without blocking the water.
 	task.spawn(findEffects)
 
-	heartbeat = RunService.Heartbeat:Connect(function(step: number)
+	-- Lives as long as the client (start() runs once), so the connection is never disconnected.
+	RunService.Heartbeat:Connect(function(step: number)
 		elapsed += step
 		if elapsed < W.UpdateInterval then
 			return

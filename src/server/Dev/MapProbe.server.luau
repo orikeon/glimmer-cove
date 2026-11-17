@@ -52,12 +52,21 @@ local function finding(kind: string, text: string)
 	table.insert(lines, `{LOG_PREFIX} {kind} {text}`)
 end
 
+local function fmt(n: number): string
+	return string.format("%.2f", n)
+end
+
 local sinceYield = 0
 
--- Every ray (including second casts) counts; the yield only happens here, never inside castBehind.
-local function cast(origin: Vector3, direction: Vector3): RaycastResult?
+-- Every ray (including second casts) counts towards the total and the yield budget.
+local function countRay()
 	rays += 1
 	sinceYield += 1
+end
+
+-- The yield only happens here, never inside castBehind.
+local function cast(origin: Vector3, direction: Vector3): RaycastResult?
+	countRay()
 	if sinceYield >= A.YieldEvery then
 		sinceYield = 0
 		task.wait()
@@ -73,8 +82,7 @@ local function castBehind(origin: Vector3, direction: Vector3, first: RaycastRes
 	local part = first.Instance
 	local canQuery = part.CanQuery
 	part.CanQuery = false
-	rays += 1
-	sinceYield += 1
+	countRay()
 	local ok, result = pcall(function(): RaycastResult?
 		return Workspace:Raycast(origin, direction, params)
 	end)
@@ -103,16 +111,14 @@ local function checkZFight(origin: Vector3, direction: Vector3, first: RaycastRe
 	end
 end
 
+-- X / Z offsets (in EdgeSkip units) tried in order: the point itself, then +-X, then +-Z.
+local DESIGN_OFFSETS: { { number } } = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- Coordinates go through Vector2 (float32) exactly as before, so the matches are bit-identical.
 local function matchesDesign(x: number, z: number, y: number): boolean
 	local tol, skip = A.Tolerance, A.EdgeSkip
-	local candidates = {
-		Vector2.new(x, z),
-		Vector2.new(x + skip, z),
-		Vector2.new(x - skip, z),
-		Vector2.new(x, z + skip),
-		Vector2.new(x, z - skip),
-	}
-	for _, p in candidates do
+	for _, o in DESIGN_OFFSETS do
+		local p = Vector2.new(x + o[1] * skip, z + o[2] * skip)
 		if math.abs(ZoneUtil.groundY(p.X, p.Y) - y) <= tol then
 			return true
 		end
@@ -121,32 +127,22 @@ local function matchesDesign(x: number, z: number, y: number): boolean
 end
 
 local function surfacePass()
-	local s = W.SeaFloor
 	local down = Vector3.new(0, -A.RayLength, 0)
-	local x = s.MinX + A.GridOffset
-	while x <= s.MaxX do
-		local z = s.MinZ + A.GridOffset
-		while z <= s.MaxZ do
-			local origin = Vector3.new(x, A.RayTop, z)
-			local hit = cast(origin, down)
-			local at = `x {string.format("%.2f", x)} z {string.format("%.2f", z)}`
-			if not hit then
-				finding(KIND_HOLE, at)
-			else
-				local got = hit.Position.Y
-				if not matchesDesign(x, z, got) then
-					local expected = ZoneUtil.groundY(x, z)
-					finding(
-						KIND_SURFACE,
-						`{at} expected {string.format("%.2f", expected)} got {string.format("%.2f", got)} {hit.Instance:GetFullName()}`
-					)
-				end
-				checkZFight(origin, down, hit, `top {at}`)
+	MapAudit.forSeaFloorGrid(A.ProbeGrid, function(x: number, z: number)
+		local origin = Vector3.new(x, A.RayTop, z)
+		local hit = cast(origin, down)
+		local at = `x {fmt(x)} z {fmt(z)}`
+		if not hit then
+			finding(KIND_HOLE, at)
+		else
+			local got = hit.Position.Y
+			if not matchesDesign(x, z, got) then
+				local expected = ZoneUtil.groundY(x, z)
+				finding(KIND_SURFACE, `{at} expected {fmt(expected)} got {fmt(got)} {hit.Instance:GetFullName()}`)
 			end
-			z += A.ProbeGrid
+			checkZFight(origin, down, hit, `top {at}`)
 		end
-		x += A.ProbeGrid
-	end
+	end)
 end
 
 local function voidPass()
@@ -165,7 +161,7 @@ local function voidPass()
 		while y <= top - A.VoidStep / 2 do
 			local origin = Vector3.new(edgeX + n.X * A.VoidStart, y, edgeZ + n.Z * A.VoidStart)
 			local where =
-				`{sample.Owner}#{sample.Piece} edge {sample.Edge} along {string.format("%.1f", sample.Along)} y {string.format("%.2f", y)}`
+				`{sample.Owner}#{sample.Piece} edge {sample.Edge} along {string.format("%.1f", sample.Along)} y {fmt(y)}`
 			local hit = cast(origin, direction)
 			if not hit then
 				finding(KIND_VOID, where)

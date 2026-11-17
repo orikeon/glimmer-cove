@@ -134,25 +134,35 @@ function WorldClock.tideLevel(from: number, to: number, progress: number): numbe
 	return heights[lo] + (heights[hi] - heights[lo]) * (e - w0) / (w1 - w0)
 end
 
-local function isSpringCycle(cycle: number): boolean
+-- Whether tide cycle `cycle` (floor(now / Config.Tide.Cycle)) ends in a Spring low.
+function WorldClock.isSpringCycle(cycle: number): boolean
 	return cycle % Config.Tide.SpringEvery == 0
 end
+
+local isSpringCycle = WorldClock.isSpringCycle
 
 local function lowLevel(cycle: number): number
 	return if isSpringCycle(cycle) then Config.Tide.LevelSpring else Config.Tide.LevelLow
 end
 
-function WorldClock.tide(now: number?): TideState
+-- Phase boundaries in seconds from a cycle's start: Rising start, High start, Falling start, Falling end.
+function WorldClock.phaseOffsets(): (number, number, number, number)
 	local T = Config.Tide
-	local n = resolve(now)
+	local riseStart = T.LowDur
+	local highStart = riseStart + T.RiseDur
+	local fallStart = highStart + T.HighDur
+	return riseStart, highStart, fallStart, fallStart + T.FallDur
+end
+
+-- The whole tide state at `n` as multiple returns (no table): Phase, Cycle, Spring, EndsAt, Progress, Level,
+-- NextSpringAt. Group is derived from Phase by the callers below.
+local function compute(n: number): (TidePhase, number, boolean, number, number, number, number)
+	local T = Config.Tide
 	local cycle = math.floor(n / T.Cycle)
 	local cycleStart = cycle * T.Cycle
 	local t = n - cycleStart
 
-	local riseStart = T.LowDur
-	local highStart = riseStart + T.RiseDur
-	local fallStart = highStart + T.HighDur
-	local fallEnd = fallStart + T.FallDur
+	local riseStart, highStart, fallStart, fallEnd = WorldClock.phaseOffsets()
 
 	local phase: TidePhase
 	local phaseStart: number
@@ -191,16 +201,35 @@ function WorldClock.tide(now: number?): TideState
 		nextSpringAt = nextCycle * T.Cycle
 	end
 
+	return phase, cycle, spring, cycleStart + phaseEnd, progress, level, nextSpringAt
+end
+
+function WorldClock.tide(now: number?): TideState
+	local phase, cycle, spring, endsAt, progress, level, nextSpringAt = compute(resolve(now))
 	return {
 		Phase = phase,
 		Group = if phase == "Low" then "Low" else "High",
 		Cycle = cycle,
 		Spring = spring,
-		EndsAt = cycleStart + phaseEnd,
+		EndsAt = endsAt,
 		Progress = progress,
 		Level = level,
 		NextSpringAt = nextSpringAt,
 	}
+end
+
+-- Same as WorldClock.tide, but overwrites every field of `out` instead of allocating (per-frame callers).
+function WorldClock.tideInto(out: TideState, now: number?): TideState
+	local phase, cycle, spring, endsAt, progress, level, nextSpringAt = compute(resolve(now))
+	out.Phase = phase
+	out.Group = if phase == "Low" then "Low" else "High"
+	out.Cycle = cycle
+	out.Spring = spring
+	out.EndsAt = endsAt
+	out.Progress = progress
+	out.Level = level
+	out.NextSpringAt = nextSpringAt
+	return out
 end
 
 function WorldClock.springActive(now: number?): boolean

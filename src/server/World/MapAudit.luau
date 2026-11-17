@@ -283,37 +283,52 @@ function MapAudit.overlaps(): { Finding }
 	return out
 end
 
+-- Walks the sea floor bounds in `step` studs from (MinX, MinZ) + Audit.GridOffset, X outer, Z inner: `column(x)`
+-- (optional) before each X column, then `visit(x, z)` per point. Shared by MapAudit.coverage and MapProbe's
+-- surface pass; `visit` may yield.
+function MapAudit.forSeaFloorGrid(step: number, visit: (x: number, z: number) -> (), column: ((x: number) -> ())?)
+	local s, offset = W.SeaFloor, W.Audit.GridOffset
+	local x = s.MinX + offset
+	while x <= s.MaxX do
+		if column then
+			column(x)
+		end
+		local z = s.MinZ + offset
+		while z <= s.MaxZ do
+			visit(x, z)
+			z += step
+		end
+		x += step
+	end
+end
+
 function MapAudit.coverage(): { Finding }
 	local out: { Finding } = {}
-	local s, audit = W.SeaFloor, W.Audit
-	local x = s.MinX + audit.GridOffset
-	while x <= s.MaxX do
-		local current: Finding? = nil
-		local z = s.MinZ + audit.GridOffset
-		while z <= s.MaxZ do
-			local _, owner = ZoneUtil.groundY(x, z)
-			if owner == nil and openRectAt(x, z) == nil then
-				if current then
-					current.To = z
-				else
-					current = {
-						Kind = KIND_UNCOVERED,
-						Owner = SEAFLOOR_OWNER,
-						Piece = 0,
-						Edge = `X={string.format("%.2f", x)}`,
-						From = z,
-						To = z,
-						Drop = 0,
-					}
-					table.insert(out, current :: Finding)
-				end
+	local current: Finding? = nil
+	MapAudit.forSeaFloorGrid(W.Audit.Grid, function(x: number, z: number)
+		local _, owner = ZoneUtil.groundY(x, z)
+		if owner == nil and openRectAt(x, z) == nil then
+			if current then
+				current.To = z
 			else
-				current = nil
+				local finding: Finding = {
+					Kind = KIND_UNCOVERED,
+					Owner = SEAFLOOR_OWNER,
+					Piece = 0,
+					Edge = `X={string.format("%.2f", x)}`,
+					From = z,
+					To = z,
+					Drop = 0,
+				}
+				current = finding
+				table.insert(out, finding)
 			end
-			z += audit.Grid
+		else
+			current = nil
 		end
-		x += audit.Grid
-	end
+	end, function()
+		current = nil
+	end)
 	return out
 end
 
@@ -363,12 +378,6 @@ local function topRange(s: SlabRef): (number, number)
 	return low, high
 end
 
--- Highest point of a slab's tilted top.
-local function highestTop(s: SlabRef): number
-	local _, high = topRange(s)
-	return high
-end
-
 -- The edge segment two footprints share (touching within SeamEpsilon, overlapping by more than SeamEpsilon
 -- along it): (endpoint 1, endpoint 2, edge name) or nil when they only meet at a corner or not at all.
 local function sharedEdge(a: SlabRef, b: SlabRef): (Vector2?, Vector2?, string?)
@@ -400,7 +409,8 @@ end
 -- top is a plane, so its lowest point on the segment is at an endpoint.
 local function seamDeficit(s: SlabRef, p1: Vector2, p2: Vector2): number
 	local seamLow = math.min(ZoneUtil.slabTop(s.Data, p1.X, p1.Y), ZoneUtil.slabTop(s.Data, p2.X, p2.Y))
-	return highestTop(s) - seamLow
+	local _, high = topRange(s)
+	return high - seamLow
 end
 
 -- Ridge rule (T76): two touching slabs with different Seaward may only meet at the highest edge of both (a
@@ -516,14 +526,10 @@ export type SweepStat = {
 	InBand: boolean,
 }
 
-local function isSpring(cycle: number): boolean
-	return WorldClock.tide(cycle * Config.Tide.Cycle).Spring
-end
-
 -- First cycle >= 1 whose Rising starts from (or whose Falling ends in) a Spring low exactly when `spring`.
 local function pickCycle(spring: boolean, falling: boolean): number
 	for cycle = 1, Config.Tide.SpringEvery + 1 do
-		local low = if falling then isSpring(cycle + 1) else isSpring(cycle)
+		local low = WorldClock.isSpringCycle(if falling then cycle + 1 else cycle)
 		if low == spring then
 			return cycle
 		end
@@ -531,11 +537,10 @@ local function pickCycle(spring: boolean, falling: boolean): number
 	return 1
 end
 
--- The four measured phases, built from Config.Tide (explicit `now` values for WorldClock.tide).
+-- The four measured phases (explicit `now` values for WorldClock.tide, phase offsets from WorldClock).
 local function sweepPhases(): { SweepPhase }
 	local T = Config.Tide
-	local riseAt = T.LowDur
-	local fallAt = T.LowDur + T.RiseDur + T.HighDur
+	local riseAt, _, fallAt = WorldClock.phaseOffsets()
 	local function at(cycle: number, offset: number): number
 		return cycle * T.Cycle + offset
 	end
