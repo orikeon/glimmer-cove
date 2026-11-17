@@ -12,6 +12,7 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
 local Bus = require(ServerRoot:WaitForChild("Bus"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -53,14 +54,7 @@ local function fill(text: string, name: string?, n: number?): string
 	return out
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[SocialService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("SocialService")
 
 local function countKeys(t: { [string]: boolean }): number
 	local n = 0

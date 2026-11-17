@@ -13,6 +13,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
@@ -62,14 +63,7 @@ local function cosmeticsOf(profile: Profile): { [string]: any }
 	return c
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[CosmeticService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("CosmeticService")
 
 local function equippedId(cosmetics: { [string]: any }, slot: string): string
 	local id = cosmetics.Equipped[slot]

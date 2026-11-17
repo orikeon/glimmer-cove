@@ -14,6 +14,7 @@ local QuestData = require(Shared:WaitForChild("Data"):WaitForChild("Quests"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
@@ -47,13 +48,8 @@ local QuestService = {}
 local dailyById: { [string]: QuestData.Daily } = {}
 local weeklyById: { [string]: QuestData.Weekly } = {}
 
-local function finite(n: any): boolean
-	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
-end
-
-local function levelOf(profile: { [string]: any }): number
-	return if finite(profile.level) then profile.level else 1
-end
+local finite = Util.finite
+local levelOf = Util.finiteLevelOf
 
 local function sanitizeEntry(raw: any): Entry
 	if type(raw) ~= "table" then
@@ -215,21 +211,26 @@ local function onBusEvent(player: Player, event: string, amount: number, _ctx: {
 end
 
 local function onClaim(player: Player, kind: any, index: any)
-	if typeof(kind) ~= "string" or #kind == 0 or #kind > Config.Remote.MaxStringLen then
+	if not Util.isId(kind) then
 		return
 	end
 	if kind ~= KIND_DAILY and kind ~= KIND_WEEKLY and kind ~= KIND_TRIO then
 		return
 	end
 	-- index selects a daily quest: a finite integer >= 1 (upper bound checked against the day's list below).
-	-- "weekly" and "trio" have a single target, so index is not read for them (the UI sends 0).
-	if kind == KIND_DAILY and (typeof(index) ~= "number" or not finite(index) or index % 1 ~= 0 or index < 1) then
+	-- "weekly" and "trio" have a single target; the UI always sends 0 for them and anything else is rejected.
+	if kind == KIND_DAILY then
+		if not Util.isInt(index, 1) then
+			return
+		end
+	elseif index ~= 0 then
 		return
 	end
 	if not RateLimit.check(player, "ClaimQuest") then
 		return
 	end
 	-- Roll the day/week first so yesterday's entries can never be claimed (and never re-arm the trio).
+	-- Nothing yields between the "claimed" checks below and their marks, so a second call in one frame sees the mark.
 	QuestService.ensure(player)
 	local profile = DataService.get(player)
 	if not profile or type(profile.quests) ~= "table" then

@@ -8,6 +8,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local SetInfo = require(Shared:WaitForChild("SetInfo"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
@@ -33,17 +34,11 @@ local function setsOf(profile: Profile): { [string]: any }
 	return profile.sets
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[SetService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("SetService")
 
+-- Nothing yields between the sets[id] check and the mark, so a second ClaimSet in the same frame sees the mark.
 local function onClaimSet(player: Player, id: any)
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "ClaimSet", RULES.RateInterval) then

@@ -14,6 +14,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -128,14 +129,7 @@ end
 
 -- Helpers -------------------------------------------------------------------------------------------
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[MonetizationService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("MonetizationService")
 
 local function validId(id: any): boolean
 	return type(id) == "number" and id == id and id > 0 and id % 1 == 0

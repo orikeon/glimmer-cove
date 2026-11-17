@@ -7,6 +7,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -25,17 +26,12 @@ local function findRow(id: string)
 	return nil
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[UpgradeService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("UpgradeService")
 
+-- Check and level bump run without yielding (spendPearls does not yield), and the RateLimit blocks a second
+-- call in the same frame, so one purchase can never be applied twice.
 local function onBuy(player: Player, id: any)
-	if typeof(id) ~= "string" or #id == 0 or #id > Config.Remote.MaxStringLen then
+	if not Util.isId(id) then
 		return
 	end
 	if not RateLimit.check(player, "BuyUpgrade") then
@@ -79,7 +75,8 @@ local TIDE = Config.TideRank
 
 function UpgradeService.tideRankOf(profile: { [string]: any }): number
 	local raw = profile.tideRank
-	if type(raw) ~= "number" or raw ~= raw or raw == math.huge then
+	-- -inf already gave max(0, floor(-inf)) = 0, so Util.finite keeps the old result.
+	if not Util.finite(raw) then
 		return 0
 	end
 	return math.max(0, math.floor(raw))

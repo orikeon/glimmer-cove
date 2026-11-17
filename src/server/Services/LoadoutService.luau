@@ -10,6 +10,7 @@ local ToolsData = require(Shared:WaitForChild("Data"):WaitForChild("Tools"))
 local CharmsData = require(Shared:WaitForChild("Data"):WaitForChild("Charms"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -46,18 +47,8 @@ for _, row in CHARMS do
 	charmById[row.Id] = row
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[LoadoutService] toast failed: {tostring(err)}`)
-	end
-end
-
-local function levelOf(profile: Profile): number
-	return if type(profile.level) == "number" then profile.level else 1
-end
+local toast = Util.toaster("LoadoutService")
+local levelOf = Util.levelOf
 
 local function isIndex(value: any): boolean
 	return typeof(value) == "number" and value == value and value % 1 == 0

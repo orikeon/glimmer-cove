@@ -13,6 +13,7 @@ local RewardText = require(Shared:WaitForChild("RewardText"))
 local Format = require(Shared:WaitForChild("Format"))
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
@@ -32,22 +33,9 @@ local LoginService = {}
 -- Day index the "streak" state was last synced for, per player.
 local syncedDay: { [Player]: number } = {}
 
-local function finite(n: any): boolean
-	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
-end
-
-local function levelOf(profile: { [string]: any }): number
-	return if finite(profile.level) then profile.level else 1
-end
-
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[LoginService] toast failed: {tostring(err)}`)
-	end
-end
+local finite = Util.finite
+local levelOf = Util.finiteLevelOf
+local toast = Util.toaster("LoginService")
 
 -- Returns profile.streak with every field in a valid shape (repairs it in place).
 local function streakOf(profile: { [string]: any }): Streak
@@ -85,7 +73,12 @@ local function unlocked(profile: { [string]: any }): boolean
 	return levelOf(profile) >= Config.Unlocks.Goals
 end
 
-local function onClaim(player: Player)
+-- ClaimStreak takes no arguments; extra arguments are rejected. Nothing yields between the nextCount check and
+-- the lastDay mark, so a second call in the same frame finds today already claimed.
+local function onClaim(player: Player, ...: any)
+	if select("#", ...) > 0 then
+		return
+	end
 	if not RateLimit.check(player, "ClaimStreak") then
 		return
 	end

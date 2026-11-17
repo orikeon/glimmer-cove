@@ -8,6 +8,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -21,10 +22,7 @@ local ProgressService = {}
 
 local leaderstats: { [Player]: Stats } = {}
 
-local function levelOf(profile: Profile): number
-	local level = profile.level
-	return if type(level) == "number" then level else 1
-end
+local levelOf = Util.levelOf
 
 local function glimCount(profile: Profile): number
 	local count = 0
@@ -67,7 +65,8 @@ end
 
 function ProgressService.addXp(player: Player, amount: number, _source: string?)
 	local profile = DataService.get(player)
-	if not profile or type(amount) ~= "number" or amount ~= amount or amount == math.huge then
+	-- -inf was already a no-op (floor(-inf) <= 0), so Util.finite keeps the old result.
+	if not profile or not Util.finite(amount) then
 		return
 	end
 	local n = math.floor(amount)

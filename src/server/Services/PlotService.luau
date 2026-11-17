@@ -17,6 +17,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local World = ServerRoot:WaitForChild("World")
 local CoveBuilder = require(World:WaitForChild("CoveBuilder"))
 local CoveUpgradeBuilder = require(World:WaitForChild("CoveUpgradeBuilder"))
@@ -88,14 +89,7 @@ local function coveOf(profile: Profile): Cove
 	return cove :: Cove
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[PlotService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("PlotService")
 
 -- Builds the owner's shown looks into their plot (no-op until both the plot and the profile exist).
 local function applyCove(player: Player)

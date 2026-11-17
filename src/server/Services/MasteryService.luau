@@ -10,6 +10,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RewardText = require(Shared:WaitForChild("RewardText"))
 local Bus = require(script.Parent.Parent:WaitForChild("Bus"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -30,13 +31,12 @@ local MasteryService = {}
 
 local dirty: { [Player]: boolean } = {}
 
+-- Not Util.finite: +-inf passes here (only NaN and non-numbers become 0).
 local function num(value: any): number
 	return if type(value) == "number" and value == value then value else 0
 end
 
-local function levelOf(profile: Profile): number
-	return if type(profile.level) == "number" then profile.level else 1
-end
+local levelOf = Util.levelOf
 
 -- Repairs profile.mastery / profile.masteryRank (GDD 12.9) and returns them.
 local function tablesOf(profile: Profile): ({ [string]: any }, { [string]: any })

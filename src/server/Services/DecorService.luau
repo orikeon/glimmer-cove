@@ -27,6 +27,7 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
 local Bus = require(ServerRoot:WaitForChild("Bus"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DecorBuilder = require(ServerRoot:WaitForChild("World"):WaitForChild("DecorBuilder"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
@@ -197,14 +198,7 @@ local function slotsForLevel(level: number): number
 	return count
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[DecorService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("DecorService")
 
 local function decorFolder(plot: PlotService.Plot): Instance?
 	return plot.Model:FindFirstChild(FOLDER_NAME)

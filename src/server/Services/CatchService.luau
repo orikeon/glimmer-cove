@@ -15,6 +15,7 @@ local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
 local Roll = require(ServerRoot:WaitForChild("Roll"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -77,14 +78,7 @@ end
 
 local toolModsProvider: ToolModsProvider = defaultToolMods
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[CatchService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("CatchService")
 
 -- Toast at most once per FullToastInterval per player and per kind of message.
 local function throttledToast(store: { [Player]: number }, player: Player, text: string)

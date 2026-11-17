@@ -13,6 +13,7 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local RewardText = require(Shared:WaitForChild("RewardText"))
 local ServerRoot = script.Parent.Parent
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
@@ -40,22 +41,9 @@ local SeasonService = {}
 -- for the new season during that window.
 local rolling: { [Player]: number } = {}
 
-local function finite(n: any): boolean
-	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
-end
-
-local function levelOf(profile: { [string]: any }): number
-	return if finite(profile.level) then profile.level else 1
-end
-
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[SeasonService] toast failed: {tostring(err)}`)
-	end
-end
+local finite = Util.finite
+local levelOf = Util.finiteLevelOf
+local toast = Util.toaster("SeasonService")
 
 local function claimMap(value: any): { [string]: boolean }
 	local map: { [string]: boolean } = {}
@@ -111,21 +99,20 @@ function SeasonService.rollover(player: Player)
 	local pending: { Reward } = {}
 	local old = season.number
 	if old >= 0 then
+		-- Config.Seasons is static and non-empty, so rowFor always returns a row.
 		local oldRow = rowFor(old)
-		if oldRow then
-			for t = 1, S.Tiers do
-				if reached(season, t) then
-					local key = tostring(t)
-					local free = oldRow.Free[t]
-					if free and not season.free[key] then
-						season.free[key] = true
-						table.insert(pending, free)
-					end
-					local premium = oldRow.Premium[t]
-					if premium and season.hasPremium and not season.premium[key] then
-						season.premium[key] = true
-						table.insert(pending, premium)
-					end
+		for t = 1, S.Tiers do
+			if reached(season, t) then
+				local key = tostring(t)
+				local free = oldRow.Free[t]
+				if free and not season.free[key] then
+					season.free[key] = true
+					table.insert(pending, free)
+				end
+				local premium = oldRow.Premium[t]
+				if premium and season.hasPremium and not season.premium[key] then
+					season.premium[key] = true
+					table.insert(pending, premium)
 				end
 			end
 		end
@@ -187,14 +174,16 @@ function SeasonService.setPremium(player: Player)
 	toast(player, "Premium track unlocked!", "good")
 end
 
+-- After rollover nothing yields between the "already claimed" check and the mark, so a second call in the same
+-- frame sees the mark.
 local function onClaim(player: Player, track: any, tier: any)
-	if typeof(track) ~= "string" or #track == 0 or #track > Config.Remote.MaxStringLen then
+	if not Util.isId(track) then
 		return
 	end
 	if track ~= TRACK_FREE and track ~= TRACK_PREMIUM then
 		return
 	end
-	if typeof(tier) ~= "number" or not finite(tier) or tier % 1 ~= 0 or tier < 1 or tier > S.Tiers then
+	if not Util.isInt(tier, 1, S.Tiers) then
 		return
 	end
 	if not RateLimit.check(player, "ClaimSeasonTier") then
@@ -211,9 +200,6 @@ local function onClaim(player: Player, track: any, tier: any)
 		return
 	end
 	local row = WorldClock.season().Row
-	if not row then
-		return
-	end
 	local key = tostring(t)
 	local reward: Reward?
 	if track == TRACK_FREE then

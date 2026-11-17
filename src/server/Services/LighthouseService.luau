@@ -15,6 +15,7 @@ local WorldMods = require(Shared:WaitForChild("WorldMods"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
@@ -50,9 +51,7 @@ for _, row in Cosmetics do
 	end
 end
 
-local function finite(n: any): boolean
-	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
-end
+local finite = Util.finite
 
 local function goal(): number
 	return L.BaseGoal + L.PerPlayer * #Players:GetPlayers()
@@ -193,14 +192,7 @@ end
 
 -- Donations (T117) ------------------------------------------------------------------------------------
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[LighthouseService] toast failed: {tostring(err)}`)
-	end
-end
+local toast = Util.toaster("LighthouseService")
 
 local function toastAll(text: string, kind: string)
 	local ok, err = pcall(function()

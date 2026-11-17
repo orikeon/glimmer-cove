@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RateLimit = require(script.Parent.Parent:WaitForChild("RateLimit"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
 
@@ -20,9 +21,7 @@ local ARG_COUNT = 2
 
 local SettingsService = {}
 
-local function finite(v: any): boolean
-	return typeof(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
+local finite = Util.finite
 
 -- Valid saved value or the default (old or damaged profiles).
 local function stored(v: any): number

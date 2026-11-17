@@ -2,8 +2,8 @@
 -- Small helpers shared by server services: player toasts, number checks, profile level and remote-argument validators.
 --
 -- Each helper reproduces the copies it replaces exactly. Copies that DIFFER and must keep their own version:
---   levelOf: LoginService, QuestService and SeasonService also reject NaN / inf levels (`finite(profile.level)`);
---            Util.levelOf only checks `type(level) == "number"` (the Loadout / Mastery / Progress / Stat body).
+--   levelOf: Util.levelOf only checks `type(level) == "number"` (the Loadout / Mastery / Progress / Stat body);
+--            Util.finiteLevelOf also rejects NaN / inf levels (the Login / Quest / Season body).
 --   validId: LoadoutService's is Util.isString (any string up to MaxStringLen); MonetizationService's (and
 --            SocialService's userId check) is Util.isInt(v, 1) (positive integer).
 --   Non-empty id checks (`#id == 0 or #id > MaxStringLen`) in Cosmetic / Decor / Plot / Quest / Set / Season /
@@ -45,6 +45,11 @@ end
 function Util.levelOf(profile: { [string]: any }?): number
 	local level = if profile then profile.level else nil
 	return if type(level) == "number" then level else 1
+end
+
+-- profile.level when it is a finite number (not NaN / +-inf), else 1.
+function Util.finiteLevelOf(profile: { [string]: any }): number
+	return if Util.finite(profile.level) then profile.level else 1
 end
 
 -- Remote argument: a string of at most maxLen bytes (default Config.Remote.MaxStringLen); empty allowed.
