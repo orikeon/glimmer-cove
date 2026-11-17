@@ -10,8 +10,8 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
--- NOTE: Defaults mirror Config.Loading so the screen can be built on the very first frame, before
--- Config has replicated. Timing values are overridden from Config.Loading once it is available.
+-- NOTE: Defaults mirror Config.Loading key for key (same values) so the screen can be built on the very first frame,
+-- before Config has replicated. Every key is overridden from Config.Loading once it is available.
 local DEFAULTS: { [string]: any } = {
 	MaxSeconds = 20,
 	MinVisibleSeconds = 1.5,
@@ -73,6 +73,15 @@ type Probe = {
 local FINAL_STATUS: { [string]: boolean } = { Success = true, Failure = true, TimedOut = true }
 local PROBE_PROPS = { "Transparency", "LocalTransparencyModifier", "Size", "Parent" }
 
+local function rootPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		return root.Position
+	end
+	return nil
+end
+
 local function startProbe(L: { [string]: any }, startTime: number, player: Player): Probe
 	local UserInputService = game:GetService("UserInputService")
 	local stopped = false
@@ -110,19 +119,11 @@ local function startProbe(L: { [string]: any }, startTime: number, player: Playe
 		end
 	end
 
-	local function rootPos(): Vector3?
-		local character = player.Character
-		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		if root and root:IsA("BasePart") then
-			return root.Position
-		end
-		return nil
-	end
 	local function vecText(v: Vector3): string
 		return `({math.round(v.X)}, {math.round(v.Y)}, {math.round(v.Z)})`
 	end
 	local function distText(p: Vector3): string
-		local r = rootPos()
+		local r = rootPosition(player)
 		return if r then string.format("%.1f", (p - r).Magnitude) else "n/a (no character)"
 	end
 	local function shortId(id: string): string
@@ -421,6 +422,8 @@ end
 
 -- Set by run() once Config is read and Config.Loading.Probe is true; nil otherwise (nothing of the probe runs).
 local probe: Probe? = nil
+-- Progress bar RenderStepped; module level so the error path below can disconnect it too.
+local barConn: RBXScriptConnection? = nil
 local function mark(text: string)
 	local p = probe
 	if p then
@@ -585,13 +588,15 @@ local function run()
 
 	-- 0..1 through the render warm-up (T131): lifts the bar ceiling from BarCap to 1.
 	local warmAlpha = 0
-	local barConn = RunService.RenderStepped:Connect(function(dt)
+	barConn = RunService.RenderStepped:Connect(function(dt)
 		local shown = fill.Size.X.Scale
 		local target = math.min(progress, L.BarCap + (1 - L.BarCap) * warmAlpha)
 		fill.Size = UDim2.fromScale(shown + (target - shown) * math.min(1, dt * L.BarEaseSpeed), 1)
 	end)
 
 	-- Preload key assets (optional: Assets IDs may be empty).
+	-- NOTE: this thread normally ends before the exit condition (it needs preloadDone). After an exit by the MaxSeconds
+	-- cap it may still sit in PreloadAsync, which cannot be cancelled; it then only sets the (unused) progress and ends.
 	local preloadDone = false
 	task.spawn(function()
 		local ok = pcall(function()
@@ -631,11 +636,7 @@ local function run()
 				return
 			end
 			local done = 0
-			local list: { any } = {}
-			for _, id in ids do
-				table.insert(list, id)
-			end
-			ContentProvider:PreloadAsync(list, function()
+			ContentProvider:PreloadAsync(ids :: { any }, function()
 				done += 1
 				setProgress(PRELOAD_SHARE * done / #ids)
 			end)
@@ -666,6 +667,10 @@ local function run()
 	-- Runs once after SpawnReady: hub decor flag -> stream request -> tagged props at their Config positions ->
 	-- preload by instance -> content queue drained. Every wait inside is bounded by the deadline (StreamMaxSeconds
 	-- after SpawnReady) and by the global MaxSeconds; the main loop stops waiting at either cap.
+	-- NOTE: HubReadyWait equals StreamMaxSeconds (T133), so in practice (a) is bounded by the shared deadline; both keys
+	-- stay so either can be tuned alone. The thread ends at that deadline (+ one Poll), before the screen is hidden;
+	-- only an uncancellable engine call (RequestStreamAroundAsync, PreloadAsync) can outlast it, and nothing after
+	-- such a call touches the (destroyed) screen.
 	local streamStart: number? = nil
 	local streamFrac = 0
 	local nearFrac = 0
@@ -683,17 +688,8 @@ local function run()
 			return math.max(0, deadline - os.clock())
 		end
 
-		local function rootPosition(): Vector3?
-			local character = player.Character
-			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-			if root and root:IsA("BasePart") then
-				return root.Position
-			end
-			return nil
-		end
-
 		local function streamAround(): string
-			local position = rootPosition()
+			local position = rootPosition(player)
 			if not position then
 				return "error"
 			end
@@ -734,7 +730,7 @@ local function run()
 
 				-- (c) Expected hub props: Config.World positions within NearRadius (horizontal) of the character.
 				-- Players spawning at their plot, far from the hub, get an empty list and skip (d).
-				local position = rootPosition()
+				local position = rootPosition(player)
 				local function flat(v: Vector3): Vector3
 					return Vector3.new(v.X, 0, v.Z)
 				end
@@ -783,7 +779,7 @@ local function run()
 				print(`[Loading] hub props near spawn: arrived {arrived}/{expectedCount} in {fmt(os.clock() - p0)}s`)
 
 				-- (e) Preload by instance: every BasePart of the arrived props + other near mesh/texture parts (T129).
-				position = rootPosition() or position
+				position = rootPosition(player) or position
 				local targets: { Instance } = {}
 				local seen: { [Instance]: boolean } = {}
 				local function addTarget(inst: Instance)
@@ -861,7 +857,6 @@ local function run()
 					task.wait(L.Poll)
 				end
 				local drained = not preloadTimedOut and ContentProvider.RequestQueueSize == 0
-				nearFrac = 1
 				print(
 					`[Loading] near preload: {n} instances, {if drained then "queue drained" else "timeout"} in {fmt(
 						os.clock() - q0
@@ -941,7 +936,9 @@ local function run()
 	if exitReady then
 		warmSeconds = math.max(0, math.min(L.WarmupSeconds, MAX_SECONDS - (os.clock() - startTime)))
 	end
-	mark(string.format("warm-up start (%.2fs)", warmSeconds))
+	if probe then
+		mark(string.format("warm-up start (%.2fs)", warmSeconds))
+	end
 	if warmSeconds > 0 then
 		-- Make sure the camera looks at the player (only the subject; type and position stay untouched).
 		pcall(function()
@@ -962,7 +959,11 @@ local function run()
 	print(`[Loading] warm-up {fmt(warmSeconds)}s (cover transparency {L.CoverTransparency})`)
 
 	task.wait(L.FinishHold)
-	barConn:Disconnect()
+	local conn = barConn
+	if conn then
+		conn:Disconnect()
+		barConn = nil
+	end
 	fill.Size = UDim2.fromScale(1, 1)
 
 	-- Fade out ----------------------------------------------------------------
@@ -990,6 +991,11 @@ end
 local ok, err = pcall(run)
 if not ok then
 	warn("[Loading] failed: " .. tostring(err))
+	local conn = barConn
+	if conn then
+		conn:Disconnect()
+		barConn = nil
+	end
 	-- Never leave a stuck cover on screen if the body errored.
 	pcall(function()
 		ReplicatedFirst:RemoveDefaultLoadingScreen()

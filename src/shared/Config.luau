@@ -603,7 +603,6 @@ local Config = {
 	-- (Workspace properties are not script-writable), so they are deliberately not duplicated here.
 	Perf = {
 		ShadowMaxExtent = 12, -- decor whose largest side is at or below this (studs) casts no shadow
-		FarPartWait = 5, -- seconds client scripts wait for streamed-in world parts before giving up
 		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
 		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
 		-- T120: + a declared cove upgrade allowance, now 576 (sized for 8 plots x (fence 24 + pool 16 + annex 30 +
@@ -622,7 +621,10 @@ local Config = {
 	},
 
 	Loading = {
-		MaxSeconds = 20, FadeTime = 0.5,
+		MaxSeconds = 20, MinVisibleSeconds = 1.5, FadeTime = 0.5,
+		-- Read before Config replicates (Loading.client mirrors them): ConfigWait bounds the Shared/Config waits,
+		-- DisplayOrder of the LoadingScreen gui.
+		ConfigWait = 5, DisplayOrder = 1000000,
 		-- Progress shares (sum to 1): string preload, SpawnReady, stream around spawn, near-instance preload, HUD.
 		PreloadShare = 0.3, SpawnShare = 0.15, StreamShare = 0.2, NearShare = 0.25, HudShare = 0.1,
 		PreloadPendingFactor = 0.5, BarCap = 0.97, BarEaseSpeed = 8,

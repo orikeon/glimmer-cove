@@ -1,5 +1,5 @@
 --!strict
--- Cheap-world helpers: apply collision/query/shadow/render settings to decorative parts.
+-- Cheap-world helpers: apply anchoring/collision/touch/query/shadow settings to decorative parts.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
