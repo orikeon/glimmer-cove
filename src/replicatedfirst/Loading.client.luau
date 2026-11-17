@@ -34,6 +34,10 @@ local DEFAULTS: { [string]: any } = {
 	PreloadPendingFactor = 0.5,
 	CoverTransparency = 0.03,
 	WarmupSeconds = 1.5,
+	Probe = true,
+	ProbeStopAfter = 20,
+	ProbeMarkKey = Enum.KeyCode.Equals,
+	ProbeKinds = { "palm", "lantern", "rock" },
 	BarCap = 0.97,
 	BarEaseSpeed = 8,
 	Poll = 0.1,
@@ -56,6 +60,373 @@ local TIPS = {
 	"Spring Tide opens the Sunken Shelf on the hour and the half hour.",
 	"Different Glims come out at high tide and at night.",
 }
+
+-- Load probe (T132) ----------------------------------------------------------------------------------------------
+-- Diagnostics only: logs when hub props (HubDecorTag models) arrive, load their mesh/texture assets, change and get
+-- removed, relative to the loading screen milestones. Never yields the loading flow (setup runs in its own thread,
+-- every handler is event driven and pcall-guarded) and stops ProbeStopAfter seconds after the screen is hidden.
+type Probe = {
+	milestone: (text: string) -> (),
+	hidden: () -> (),
+}
+
+local FINAL_STATUS: { [string]: boolean } = { Success = true, Failure = true, TimedOut = true }
+local PROBE_PROPS = { "Transparency", "LocalTransparencyModifier", "Size", "Parent" }
+
+local function startProbe(L: { [string]: any }, startTime: number, player: Player): Probe
+	local UserInputService = game:GetService("UserInputService")
+	local stopped = false
+	local hiddenCalled = false
+	local conns: { RBXScriptConnection } = {}
+
+	local function stamp(): number
+		return os.clock() - startTime
+	end
+	local function ts(t: number?): string
+		return if t then string.format("t=+%.2fs", t) else "never"
+	end
+	local function log(text: string)
+		if stopped then
+			return
+		end
+		pcall(function()
+			print(`[LoadProbe] {ts(stamp())} {text}`)
+		end)
+	end
+	local function connect(signal: RBXScriptSignal, handler: (...any) -> ())
+		local ok, conn = pcall(function()
+			return signal:Connect(function(...)
+				if stopped then
+					return
+				end
+				local okRun, err = pcall(handler, ...)
+				if not okRun then
+					warn("[LoadProbe] handler error: " .. tostring(err))
+				end
+			end)
+		end)
+		if ok then
+			table.insert(conns, conn)
+		end
+	end
+
+	local function rootPos(): Vector3?
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") then
+			return root.Position
+		end
+		return nil
+	end
+	local function vecText(v: Vector3): string
+		return `({math.round(v.X)}, {math.round(v.Y)}, {math.round(v.Z)})`
+	end
+	local function distText(p: Vector3): string
+		local r = rootPos()
+		return if r then string.format("%.1f", (p - r).Magnitude) else "n/a (no character)"
+	end
+	local function shortId(id: string): string
+		return string.match(id, "%d+") or id
+	end
+	local function valueText(value: any): string
+		if typeof(value) == "Vector3" then
+			return string.format("(%.2f, %.2f, %.2f)", value.X, value.Y, value.Z)
+		elseif typeof(value) == "number" then
+			return string.format("%.3f", value)
+		elseif typeof(value) == "Instance" then
+			return value:GetFullName()
+		elseif value == nil then
+			return "nil"
+		end
+		return tostring(value)
+	end
+	local function kindOf(name: string): string
+		local lower = string.lower(name)
+		for _, kind in L.ProbeKinds do
+			if string.find(lower, kind, 1, true) then
+				return kind
+			end
+		end
+		return "other"
+	end
+
+	local function context(label: string)
+		local quality = "unknown"
+		pcall(function()
+			local settings: any = UserSettings():GetService("UserGameSettings")
+			quality = settings.SavedQualityLevel.Name
+		end)
+		local cameraText = "no camera"
+		pcall(function()
+			local camera = Workspace.CurrentCamera
+			if camera then
+				local subject = camera.CameraSubject
+				cameraText = `CameraType={camera.CameraType.Name} CameraSubject={if subject
+					then subject:GetFullName()
+					else "nil"} cameraDist={distText(camera.CFrame.Position)}`
+			end
+		end)
+		log(`context ({label}): SavedQualityLevel={quality} StreamingEnabled={tostring(Workspace.StreamingEnabled)} {cameraText}`)
+	end
+
+	-- Per-kind bookkeeping for the summary.
+	local kindFirstSeen: { [string]: number } = {}
+	local kindAssets: { [string]: { [string]: boolean } } = {}
+	local assetFinal: { [string]: number } = {}
+	local trackedAssets: { [string]: boolean } = {}
+	local trackedParts: { [BasePart]: boolean } = {}
+	local seenModels: { [Model]: boolean } = {}
+	local firstByKey: { [string]: Model } = {}
+	local marks: { number } = {}
+
+	local function trackAsset(id: string, kind: string, label: string)
+		local set = kindAssets[kind] or {}
+		kindAssets[kind] = set
+		set[id] = true
+		if trackedAssets[id] then
+			return
+		end
+		trackedAssets[id] = true
+		local okStatus, status = pcall(function(): any
+			return ContentProvider:GetAssetFetchStatus(id)
+		end)
+		local statusName = if okStatus and status then status.Name else "unknown"
+		log(`asset {label} id={shortId(id)} status at first sight: {statusName}`)
+		if FINAL_STATUS[statusName] then
+			assetFinal[id] = stamp()
+		end
+		local okSignal, signal = pcall(function()
+			return ContentProvider:GetAssetFetchStatusChangedSignal(id)
+		end)
+		if okSignal and signal then
+			connect(signal, function(newStatus: any)
+				local name = if newStatus then newStatus.Name else "nil"
+				local final = FINAL_STATUS[name] == true
+				log(`asset id={shortId(id)} ({label}) status -> {name}{if final then " (final)" else ""}`)
+				if final and not assetFinal[id] then
+					assetFinal[id] = stamp()
+				end
+			end)
+		else
+			log(`asset id={shortId(id)} ({label}) status signal unavailable`)
+		end
+	end
+
+	local function trackMeshIds(meshPart: MeshPart, kind: string, label: string)
+		local function checkMeshId()
+			if meshPart.MeshId == "" then
+				log(`{label} MeshId EMPTY (mesh content not addressable by id)`)
+			else
+				trackAsset(meshPart.MeshId, kind, label .. " MeshId")
+			end
+		end
+		local function checkTextureId()
+			if meshPart.TextureID == "" then
+				log(`{label} TextureID empty`)
+			else
+				trackAsset(meshPart.TextureID, kind, label .. " TextureID")
+			end
+		end
+		checkMeshId()
+		checkTextureId()
+		local okMesh, meshSignal = pcall(function()
+			return meshPart:GetPropertyChangedSignal("MeshId")
+		end)
+		if okMesh and meshSignal then
+			connect(meshSignal, function()
+				log(`{label} MeshId -> {if meshPart.MeshId == "" then "EMPTY" else shortId(meshPart.MeshId)}`)
+				checkMeshId()
+			end)
+		end
+		local okTex, texSignal = pcall(function()
+			return meshPart:GetPropertyChangedSignal("TextureID")
+		end)
+		if okTex and texSignal then
+			connect(texSignal, function()
+				log(`{label} TextureID -> {if meshPart.TextureID == "" then "empty" else shortId(meshPart.TextureID)}`)
+				checkTextureId()
+			end)
+		end
+	end
+
+	local function trackPart(part: BasePart, kind: string, modelName: string)
+		if trackedParts[part] then
+			return
+		end
+		trackedParts[part] = true
+		local label = `{modelName}/{part.Name}`
+		log(
+			`{label} ({part.ClassName}) at first sight: Transparency={valueText(part.Transparency)} LocalTransparencyModifier={valueText(
+				part.LocalTransparencyModifier
+			)} Size={valueText(part.Size)}`
+		)
+		if part:IsA("MeshPart") then
+			trackMeshIds(part, kind, label)
+		end
+		for _, prop in PROBE_PROPS do
+			local okSignal, signal = pcall(function()
+				return part:GetPropertyChangedSignal(prop)
+			end)
+			if okSignal and signal then
+				connect(signal, function()
+					log(`{label} {prop} -> {valueText((part :: any)[prop])}`)
+				end)
+			end
+		end
+	end
+
+	local function onModel(inst: Instance)
+		if not inst:IsA("Model") then
+			return
+		end
+		local model = inst :: Model
+		local pivot = model:GetPivot().Position
+		local key = model.Name .. "@" .. vecText(pivot)
+		local kind = kindOf(model.Name)
+		if seenModels[model] then
+			log(`model {model.Name} {vecText(pivot)} tag re-added (same instance)`)
+			return
+		end
+		seenModels[model] = true
+		local prior = firstByKey[key]
+		if prior then
+			log(
+				`model {model.Name} {vecText(pivot)} SEEN AGAIN as a new instance (re-creation / stream-out-in); old instance parent={valueText(
+					prior.Parent
+				)}`
+			)
+		else
+			firstByKey[key] = model
+		end
+		local baseParts, meshParts = 0, 0
+		local partList: { BasePart } = {}
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				baseParts += 1
+				table.insert(partList, d)
+				if d:IsA("MeshPart") then
+					meshParts += 1
+				end
+			end
+		end
+		log(
+			`model first seen: {model.Name} kind={kind} pivot={vecText(pivot)} dist={distText(pivot)} BaseParts={baseParts} MeshParts={meshParts}`
+		)
+		if not kindFirstSeen[kind] then
+			kindFirstSeen[kind] = stamp()
+		end
+		if not kindAssets[kind] then
+			kindAssets[kind] = {}
+		end
+		for _, part in partList do
+			trackPart(part, kind, model.Name)
+		end
+		connect(model.AncestryChanged, function(_child: any, parent: any)
+			if parent == nil then
+				log(`model {model.Name} {vecText(pivot)} AncestryChanged -> nil (left the DataModel)`)
+			end
+		end)
+		connect(model.DescendantAdded, function(d: any)
+			if typeof(d) == "Instance" and d:IsA("BasePart") then
+				log(`model {model.Name} late {d.ClassName} added: {d.Name}`)
+				trackPart(d, kind, model.Name)
+			end
+		end)
+	end
+
+	local function summary()
+		local kinds = table.clone(L.ProbeKinds)
+		if kindFirstSeen.other then
+			table.insert(kinds, "other")
+		end
+		local markParts: { string } = {}
+		for _, t in marks do
+			table.insert(markParts, ts(t))
+		end
+		local markText = if #markParts > 0 then table.concat(markParts, ", ") else "none"
+		for _, kind in kinds do
+			local total, done, last = 0, 0, nil :: number?
+			for id in pairs(kindAssets[kind] or {}) do
+				total += 1
+				local t = assetFinal[id]
+				if t then
+					done += 1
+					last = if last then math.max(last, t) else t
+				end
+			end
+			local loadedText = if total == 0
+				then "no asset ids"
+				elseif done == total then ts(last)
+				else `pending ({done}/{total} final)`
+			log(`SUMMARY {kind}: first-seen {ts(kindFirstSeen[kind])}, assets-loaded {loadedText}, MARK {markText}`)
+		end
+	end
+
+	local function stop()
+		if stopped then
+			return
+		end
+		pcall(summary)
+		log("probe stopped")
+		stopped = true
+		for _, conn in conns do
+			conn:Disconnect()
+		end
+		table.clear(conns)
+	end
+
+	task.spawn(function()
+		local ok, err = pcall(function()
+			log(`probe start; Workspace.{L.HubReadyAttr} = {tostring(Workspace:GetAttribute(L.HubReadyAttr))}`)
+			context("start")
+			connect(Workspace:GetAttributeChangedSignal(L.HubReadyAttr), function()
+				log(`milestone: Workspace.{L.HubReadyAttr} -> {tostring(Workspace:GetAttribute(L.HubReadyAttr))}`)
+			end)
+			connect(UserInputService.InputBegan, function(input: any)
+				if input.KeyCode == L.ProbeMarkKey and UserInputService:GetFocusedTextBox() == nil then
+					table.insert(marks, stamp())
+					log("MARK (seen by Reign)")
+				end
+			end)
+			connect(CollectionService:GetInstanceAddedSignal(L.HubDecorTag), onModel)
+			connect(CollectionService:GetInstanceRemovedSignal(L.HubDecorTag), function(inst: any)
+				log(`model removed from tag: {inst.Name} parent={valueText(inst.Parent)}`)
+			end)
+			local tagged = CollectionService:GetTagged(L.HubDecorTag)
+			log(`HubDecor tagged at probe start: {#tagged}`)
+			for _, inst in tagged do
+				onModel(inst)
+			end
+		end)
+		if not ok then
+			warn("[LoadProbe] setup failed: " .. tostring(err))
+		end
+	end)
+
+	return {
+		milestone = function(text: string)
+			log("milestone: " .. text)
+		end,
+		hidden = function()
+			if hiddenCalled then
+				return
+			end
+			hiddenCalled = true
+			log("milestone: screen hidden")
+			pcall(context, "hide")
+			task.delay(L.ProbeStopAfter, stop)
+		end,
+	}
+end
+
+-- Set by run() once Config is read and Config.Loading.Probe is true; nil otherwise (nothing of the probe runs).
+local probe: Probe? = nil
+local function mark(text: string)
+	local p = probe
+	if p then
+		pcall(p.milestone, text)
+	end
+end
 
 local function run()
 	local startTime = os.clock()
@@ -149,6 +520,7 @@ local function run()
 		ReplicatedFirst:RemoveDefaultLoadingScreen()
 	end)
 	print("[Loading] screen shown")
+	local shownAt = os.clock() - startTime
 
 	-- Optional Config override (timing/colours) -------------------------------
 	-- Also reads where the hub props must stand (Config.World Palms/Lanterns/Rocks, T130). Without Config the list
@@ -187,6 +559,17 @@ local function run()
 		tip.TextColor3 = L.Text
 	else
 		warn("[Loading] Config.Loading unavailable; using built-in defaults")
+	end
+
+	-- T132 load probe: own thread, pcall-guarded; with Probe = false nothing of it runs.
+	if L.Probe == true then
+		local okProbe, created = pcall(startProbe, L, startTime, player)
+		if okProbe then
+			probe = created
+			mark(string.format("screen shown (at t=+%.2fs)", shownAt))
+		else
+			warn("[LoadProbe] start failed: " .. tostring(created))
+		end
 	end
 
 	local MAX_SECONDS: number = L.MaxSeconds
@@ -343,7 +726,9 @@ local function run()
 
 				-- (b) THEN one stream request around the character, now that the props exist on the server.
 				local t0 = os.clock()
+				mark("stream request start")
 				local result = streamAround()
+				mark(`stream request end ({result})`)
 				print(`[Loading] stream around spawn: {result} in {fmt(os.clock() - t0)}s`)
 				streamFrac = 1
 
@@ -501,6 +886,7 @@ local function run()
 		if spawned then
 			extra += L.SpawnShare
 			if streamStart == nil then
+				mark("SpawnReady (attribute + character root)")
 				startStreamSteps()
 			end
 		end
@@ -535,12 +921,16 @@ local function run()
 		end
 		if preloadDone and spawned and hud and streamDone and os.clock() - startTime >= MIN_VISIBLE then
 			exitReady = true
+			mark("exit condition met")
 			break
 		end
 		task.wait(L.Poll)
 	end
 	if not serverReadyLogged then
 		warn("[Loading] server ready signal timed out; hiding anyway")
+	end
+	if not exitReady then
+		mark("exit by MaxSeconds cap")
 	end
 
 	-- Render warm-up (T131) ------------------------------------------------------
@@ -551,6 +941,7 @@ local function run()
 	if exitReady then
 		warmSeconds = math.max(0, math.min(L.WarmupSeconds, MAX_SECONDS - (os.clock() - startTime)))
 	end
+	mark(string.format("warm-up start (%.2fs)", warmSeconds))
 	if warmSeconds > 0 then
 		-- Make sure the camera looks at the player (only the subject; type and position stay untouched).
 		pcall(function()
@@ -583,12 +974,17 @@ local function run()
 		TweenService:Create(barBack, info, { BackgroundTransparency = 1 }),
 		TweenService:Create(fill, info, { BackgroundTransparency = 1 }),
 	}
+	mark("fade start")
 	for _, t in tweens do
 		t:Play()
 	end
 	task.wait(FADE_TIME + L.FadeTail)
 	gui:Destroy()
 	print("[Loading] hidden")
+	local p = probe
+	if p then
+		pcall(p.hidden)
+	end
 end
 
 local ok, err = pcall(run)
@@ -603,4 +999,9 @@ if not ok then
 			stuck:Destroy()
 		end
 	end)
+	-- The screen is gone either way: let the probe log the hide context and stop on its normal schedule.
+	local p = probe
+	if p then
+		pcall(p.hidden)
+	end
 end

@@ -645,6 +645,12 @@ local Config = {
 		-- is done, so meshes/textures near the spawn get their first draw (GPU upload, LOD) before the fade; counts
 		-- against MaxSeconds and is skipped once that cap is reached.
 		CoverTransparency = 0.03, WarmupSeconds = 1.5,
+		-- T132 load probe (diagnostics only): '[LoadProbe] t=+X.XXs' Output log of hub props (HubDecorTag models, their
+		-- MeshPart asset fetch status and property changes) around the loading screen. ProbeStopAfter: seconds after the
+		-- screen is hidden before the probe prints its summary and disconnects. ProbeMarkKey: key that prints a MARK
+		-- line. ProbeKinds: lowercase name fragments that classify a model for the summary. Set Probe false when done.
+		Probe = true, ProbeStopAfter = 20, ProbeMarkKey = Enum.KeyCode.Equals,
+		ProbeKinds = { "palm", "lantern", "rock" },
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},
 
