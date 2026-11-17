@@ -1269,7 +1269,7 @@ local Config = {
 		-- stay soft silhouettes. Final numbers are tuned by Reign in Studio (Play, Client view, Lighting > Atmosphere,
 		-- day and night) and copied here. LightingService writes all six onto the Atmosphere at startup, overriding
 		-- whatever the place file holds (T128): Config is the single source of truth.
-		Atmosphere = { Density = 0.28, Offset = 0.15, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.6 },
+		Atmosphere = { Density = 0.5, Offset = 1.888, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.6 },
 		-- Terrain Clouds (T94), created once by the server and replicated. Roblox scales cloud rendering with the graphics level.
 		Clouds = {
 			Enabled = true, -- false: LightingService neither creates nor touches a Terrain Clouds instance
