@@ -62,6 +62,15 @@ local function uniform(d: number): Vector3
 	return Vector3.new(d, d, d)
 end
 
+-- Sets the part's PointLight (made when it has none).
+local function addLight(part: BasePart, range: number, brightness: number, color: Color3)
+	local light = part:FindFirstChildOfClass("PointLight") or Instance.new("PointLight")
+	light.Range = range
+	light.Brightness = brightness
+	light.Color = color
+	light.Parent = part
+end
+
 local BUILDERS: { [string]: Builder } = {}
 local ORDER = { "Lantern", "Flag", "Palm", "Bench", "Buoy", "Sandcastle", "Arch", "Fountain" }
 
@@ -71,11 +80,7 @@ BUILDERS.Lantern = function(model, base, main, accent)
 	cylinder(model, base, 0, c.PostHeight / 2, 0, c.PostHeight, c.PostDiameter, plain(main), GHOST)
 	local bulb = ball(model, base, CFrame.new(0, c.PostHeight + c.Bulb / 2, 0), uniform(c.Bulb), glow(accent), GHOST)
 	bulb.Name = GLOW_NAME
-	local light = Instance.new("PointLight")
-	light.Range = c.LightRange
-	light.Brightness = c.LightBrightness
-	light.Color = accent
-	light.Parent = bulb
+	addLight(bulb, c.LightRange, c.LightBrightness, accent)
 end
 
 -- 3 parts: pole, cloth hanging off the top to the side, tip ball.
@@ -167,14 +172,6 @@ end
 -- Wonders (T114) ------------------------------------------------------------------------------------
 
 local WONDERS: { [string]: Builder } = {}
-
-local function addLight(part: BasePart, range: number, brightness: number, color: Color3)
-	local light = part:FindFirstChildOfClass("PointLight") or Instance.new("PointLight")
-	light.Range = range
-	light.Brightness = brightness
-	light.Color = color
-	light.Parent = part
-end
 
 -- Swaps the primitive tower for the lighthouse mesh once it loads (MeshFactory may yield), then sets the lamp on
 -- the mesh top. Deferred so the model is parented first; a model rebuilt meanwhile (Parent nil) is left alone.

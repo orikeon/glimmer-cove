@@ -157,6 +157,23 @@ local function accentOf(key: string): Color3
 	return accent
 end
 
+-- Runs add / remove for every instance tagged `tag` as it comes and goes (session-long, like start()).
+local function watchTag(tag: string, add: (Instance) -> (), remove: (Instance) -> ())
+	CollectionService:GetInstanceAddedSignal(tag):Connect(add)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(remove)
+	for _, inst in CollectionService:GetTagged(tag) do
+		add(inst)
+	end
+end
+
+-- Logs (once, at start) when graphics level changes cannot be watched; `what` names the feature in the warning.
+local function watchQuality(fn: () -> (), what: string)
+	local _, err = Quality.onChanged(fn)
+	if err then
+		warn(`[CoveVisuals] {what}graphics level changes not watched: {err}`)
+	end
+end
+
 -- World Y of the top face of a (possibly rotated) part.
 local function topY(part: BasePart): number
 	local cf = part.CFrame
@@ -568,8 +585,7 @@ local function groundAt(x: number, z: number, fromY: number): number
 		end
 	end
 	-- NOTE: folder missing or nothing streamed in under this X/Z: use the designed ground height instead.
-	local y = ZoneUtil.groundY(x, z)
-	return y
+	return ZoneUtil.groundY(x, z)
 end
 
 -- True while the humanoid is jumping, falling or swimming (followers may then rise with the player).
@@ -886,24 +902,10 @@ local function stepDecor(now: number)
 end
 
 local function startDecorMotion()
-	CollectionService:GetInstanceAddedSignal(MOTION.SpinTag):Connect(trackSpinner)
-	CollectionService:GetInstanceRemovedSignal(MOTION.SpinTag):Connect(untrackSpinner)
-	for _, inst in CollectionService:GetTagged(MOTION.SpinTag) do
-		trackSpinner(inst)
-	end
-	CollectionService:GetInstanceAddedSignal(MOTION.BlinkTag):Connect(trackBlinker)
-	CollectionService:GetInstanceRemovedSignal(MOTION.BlinkTag):Connect(untrackBlinker)
-	for _, inst in CollectionService:GetTagged(MOTION.BlinkTag) do
-		trackBlinker(inst)
-	end
+	watchTag(MOTION.SpinTag, trackSpinner, untrackSpinner)
+	watchTag(MOTION.BlinkTag, trackBlinker, untrackBlinker)
 	spinOn = Quality.level() >= MOTION.SpinMinQuality
-	local ok, err = pcall(function()
-		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshSpinQuality)
-	end)
-	if not ok then
-		warn(`[CoveVisuals] graphics level changes not watched: {tostring(err)}`)
-	end
+	watchQuality(refreshSpinQuality, "")
 end
 
 -- Glim statues (T116) ------------------------------------------------------------------------
@@ -1024,18 +1026,8 @@ local function refreshStatueQuality()
 end
 
 local function startStatues()
-	CollectionService:GetInstanceAddedSignal(ST.Tag):Connect(trackStatue)
-	CollectionService:GetInstanceRemovedSignal(ST.Tag):Connect(untrackStatue)
-	for _, inst in CollectionService:GetTagged(ST.Tag) do
-		trackStatue(inst)
-	end
-	local ok, err = pcall(function()
-		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshStatueQuality)
-	end)
-	if not ok then
-		warn(`[CoveVisuals] statue graphics level changes not watched: {tostring(err)}`)
-	end
+	watchTag(ST.Tag, trackStatue, untrackStatue)
+	watchQuality(refreshStatueQuality, "statue ")
 end
 
 -- Cove upgrades (T120) -----------------------------------------------------------------------
@@ -1237,27 +1229,13 @@ local function stepShimmer(now: number)
 	end
 end
 
-local function watchTag(tag: string, add: (Instance) -> (), remove: (Instance) -> ())
-	CollectionService:GetInstanceAddedSignal(tag):Connect(add)
-	CollectionService:GetInstanceRemovedSignal(tag):Connect(remove)
-	for _, inst in CollectionService:GetTagged(tag) do
-		add(inst)
-	end
-end
-
 local function startCoveUpgrades()
 	lampsNight = WorldClock.isNight()
 	shimmerOn = Quality.level() >= SHIMMER.MinQuality
 	watchTag(CU.NightLampTag, trackLamp, untrackLamp)
 	watchTag(CU.DetailTag, trackDetail, untrackDetail)
 	watchTag(CU.ShimmerTag, trackShimmer, untrackShimmer)
-	local ok, err = pcall(function()
-		local settings = UserSettings():GetService("UserGameSettings")
-		settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(refreshUpgradeQuality)
-	end)
-	if not ok then
-		warn(`[CoveVisuals] cove upgrade graphics level changes not watched: {tostring(err)}`)
-	end
+	watchQuality(refreshUpgradeQuality, "cove upgrade ")
 	task.spawn(function()
 		while started do
 			refreshLamps()
@@ -1346,11 +1324,7 @@ function CoveVisuals.start()
 	started = true
 	getFolder()
 
-	CollectionService:GetInstanceAddedSignal(TAG):Connect(trackPlot)
-	CollectionService:GetInstanceRemovedSignal(TAG):Connect(untrackPlot)
-	for _, inst in CollectionService:GetTagged(TAG) do
-		trackPlot(inst)
-	end
+	watchTag(TAG, trackPlot, untrackPlot)
 
 	Players.PlayerAdded:Connect(trackPlayer)
 	Players.PlayerRemoving:Connect(untrackPlayer)

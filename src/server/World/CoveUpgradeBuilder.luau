@@ -62,9 +62,7 @@ for _, track in Config.CoveUpgradeTracks do
 	levelsOf[track.Id] = set
 end
 
-local function style(material: string, color: Color3): Style
-	return Geometry.style(material, color)
-end
+local style = Geometry.style
 
 local COLLIDER_STYLE = style(CU.ColliderMaterial, CU.ColliderColor)
 
@@ -190,6 +188,11 @@ local function pitchedRoof(
 	return ridgeY
 end
 
+-- Ridge rod along local X across the whole roof width, at height y over local Z z.
+local function ridge(parent: Instance, base: CFrame, y: number, z: number, width: number, diameter: number, s: Style)
+	rod(parent, base, Vector3.new(-width / 2, y, z), Vector3.new(width / 2, y, z), diameter, s)
+end
+
 local BUILDERS: { [string]: Builder } = {}
 
 -- Fences ---------------------------------------------------------------------------------------------------
@@ -217,16 +220,21 @@ local function fenceColliders(model: Model, base: CFrame)
 	end
 end
 
+-- Round posts plus one horizontal rod per run at railHeight (rope posts, pearl rail).
+local function postsAndRods(model: Model, base: CFrame, withMid: boolean, postHeight: number, postDiameter: number, post: Style, railHeight: number, railDiameter: number, rail: Style)
+	for _, p in fencePosts(withMid) do
+		cylinder(model, base, p + up(postHeight / 2), postHeight, postDiameter, post)
+	end
+	for _, run in LAYOUT.Runs do
+		rod(model, base, run.A + up(railHeight), run.B + up(railHeight), railDiameter, rail)
+	end
+end
+
 BUILDERS.rope_posts = function(model, base)
 	local c = F.RopePosts
 	local post = style(c.PostMaterial, c.PostColor)
 	local rope = style(c.RopeMaterial, c.RopeColor)
-	for _, p in fencePosts(true) do
-		cylinder(model, base, p + up(c.PostHeight / 2), c.PostHeight, c.PostDiameter, post)
-	end
-	for _, run in LAYOUT.Runs do
-		rod(model, base, run.A + up(c.RopeHeight), run.B + up(c.RopeHeight), c.RopeDiameter, rope)
-	end
+	postsAndRods(model, base, true, c.PostHeight, c.PostDiameter, post, c.RopeHeight, c.RopeDiameter, rope)
 	fenceColliders(model, base)
 end
 
@@ -262,12 +270,7 @@ BUILDERS.pearl_rail = function(model, base)
 	local c = F.PearlRail
 	local post = style(c.PostMaterial, c.PostColor)
 	local rail = style(c.RailMaterial, c.RailColor)
-	for _, p in fencePosts(false) do
-		cylinder(model, base, p + up(c.PostHeight / 2), c.PostHeight, c.PostDiameter, post)
-	end
-	for _, run in LAYOUT.Runs do
-		rod(model, base, run.A + up(c.RailHeight), run.B + up(c.RailHeight), c.RailDiameter, rail)
-	end
+	postsAndRods(model, base, false, c.PostHeight, c.PostDiameter, post, c.RailHeight, c.RailDiameter, rail)
 	for _, p in LAYOUT.GapPosts do
 		lamp(model, base, p + up(c.PostHeight + c.Lamp / 2), c.Lamp, c.LampColor, c.LightRange, c.LightBrightness)
 	end
@@ -282,6 +285,11 @@ local function water(model: Model, base: CFrame, at: Vector3, top: number, diame
 	local part = cylinder(model, base, at + up(top - height / 2), height, diameter, style(PS.WaterMaterial, PS.WaterColor))
 	part.Transparency = PS.WaterTransparency
 	return part
+end
+
+-- The round rim of a pool shape, standing on the ground like the default rim (collides).
+local function poolRim(model: Model, base: CFrame, diameter: number)
+	cylinder(model, base, POOL_AT + up(C.RimHeight / 2), C.RimHeight, diameter, style(PS.RimMaterial, PS.RimColor), SOLID)
 end
 
 local function onCircle(radius: number, degrees: number): Vector3
@@ -305,8 +313,7 @@ end
 
 BUILDERS.cascade = function(model, base)
 	local c = PS.Cascade
-	local rim = style(PS.RimMaterial, PS.RimColor)
-	cylinder(model, base, POOL_AT + up(C.RimHeight / 2), C.RimHeight, c.LowerRim, rim, SOLID)
+	poolRim(model, base, c.LowerRim)
 	local shimmer = { water(model, base, POOL_AT, C.PoolTopAbove, c.LowerWater, C.PoolHeight) }
 	cylinder(model, base, POOL_AT + up(c.UpperRimHeight / 2), c.UpperRimHeight, c.UpperRim, style(c.UpperMaterial, c.UpperColor), SOLID)
 	table.insert(shimmer, water(model, base, POOL_AT, c.UpperWaterTop, c.UpperWater, C.PoolHeight))
@@ -330,7 +337,7 @@ BUILDERS.grand_fountain_pool = function(model, base)
 	local c = PS.Fountain
 	local stone = style(c.StoneMaterial, c.StoneColor)
 	local accent = style(c.AccentMaterial, c.AccentColor)
-	cylinder(model, base, POOL_AT + up(C.RimHeight / 2), C.RimHeight, c.Rim, style(PS.RimMaterial, PS.RimColor), SOLID)
+	poolRim(model, base, c.Rim)
 	water(model, base, POOL_AT, C.PoolTopAbove, c.Water, C.PoolHeight)
 	cylinder(model, base, POOL_AT + up(c.ColumnHeight / 2), c.ColumnHeight, c.ColumnDiameter, stone, SOLID)
 	cylinder(model, base, POOL_AT + up(c.ColumnHeight + c.BowlHeight / 2), c.BowlHeight, c.BowlDiameter, stone)
@@ -372,7 +379,7 @@ BUILDERS.beach_hut = function(model, plotBase)
 		block(model, base, CFrame.new(side * c.WindowX, c.WindowY, front + c.Window.Z / 2), c.Window, glass)
 	end
 	local ridgeY = pitchedRoof(model, base, c.BodyZ, body.Z / 2, c.RoofOverhang, c.RoofPitch, c.RoofWidth, c.RoofThickness, body.Y, roof)
-	rod(model, base, Vector3.new(-c.RoofWidth / 2, ridgeY, c.BodyZ), Vector3.new(c.RoofWidth / 2, ridgeY, c.BodyZ), c.Ridge, trim)
+	ridge(model, base, ridgeY, c.BodyZ, c.RoofWidth, c.Ridge, trim)
 	-- Porch: deck, two posts at its front corners, awning on the posts.
 	local porch = c.Porch
 	block(model, base, CFrame.new(0, porch.Y / 2, front + porch.Z / 2), porch, trim)
@@ -467,7 +474,7 @@ BUILDERS.glim_greenhouse = function(model, plotBase)
 	for _, pane in panes do
 		pane.Transparency = c.GlassTransparency
 	end
-	rod(model, base, Vector3.new(-c.RoofWidth / 2, ridgeY, 0), Vector3.new(c.RoofWidth / 2, ridgeY, 0), c.Ridge, frame)
+	ridge(model, base, ridgeY, 0, c.RoofWidth, c.Ridge, frame)
 	block(model, base, CFrame.new(0, b.Y + c.Door.Y / 2, b.Z / 2 + c.Door.Z / 2), c.Door, frame)
 	collider(model, base, CFrame.new(0, (b.Y + c.WallHeight) / 2, 0), Vector3.new(b.X, b.Y + c.WallHeight, b.Z))
 	-- Detail: planters with glowing sea plants, two hanging night lamps.
@@ -511,7 +518,7 @@ BUILDERS.boat_shed = function(model, plotBase)
 	block(model, base, CFrame.new(0, c.WallHeight - c.Lintel.Y / 2, lintelZ), c.Lintel, trim)
 	local roof = style(c.RoofMaterial, c.RoofColor)
 	local ridgeY = pitchedRoof(model, base, 0, c.Depth / 2, c.RoofOverhang, c.RoofPitch, c.RoofWidth, c.RoofThickness, c.WallHeight, roof)
-	rod(model, base, Vector3.new(-c.RoofWidth / 2, ridgeY, 0), Vector3.new(c.RoofWidth / 2, ridgeY, 0), c.Ridge, trim)
+	ridge(model, base, ridgeY, 0, c.RoofWidth, c.Ridge, trim)
 	-- Detail: boat with two seats, oars against the back wall, crates, buoys on the side walls, rope coil, lantern.
 	local detail = detailModel(model)
 	ball(detail, base, Vector3.new(0, c.HullLift, 0), c.Hull, style(c.HullMaterial, c.HullColor))
@@ -639,29 +646,30 @@ end
 
 -- Build-time checks (warn only) ---------------------------------------------------------------------------------
 
+-- The four axis-aligned flat points at distance r from `center` (enough for the circle / rect checks below).
+local function rimPoints(center: Vector3, r: number): { Vector3 }
+	local points: { Vector3 } = {}
+	for _, d in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+		table.insert(points, center + d * r)
+	end
+	return points
+end
+
 -- Flat (X/Z) points bounding `part` in world space: box corners, or the rim points of round shapes.
 local function flatPoints(part: BasePart): { Vector3 }
 	local cf, size = part.CFrame, part.Size
-	local points: { Vector3 } = {}
 	local round = part:FindFirstChildOfClass("SpecialMesh") ~= nil
 		or (part:IsA("Part") and (part.Shape == Enum.PartType.Ball or part.Shape == Enum.PartType.Cylinder))
 	local axis = cf.XVector
 	local upright = math.abs(axis.Y) > math.max(math.abs(axis.X), math.abs(axis.Z))
-	if round and part:IsA("Part") and part.Shape == Enum.PartType.Cylinder and upright then
-		-- Upright disc: the four axis-aligned rim points (enough for circle / rect checks below).
-		local r = size.Y / 2
-		for _, d in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-			table.insert(points, cf.Position + d * r)
-		end
-		return points
+	local isCylinder = part:IsA("Part") and part.Shape == Enum.PartType.Cylinder
+	if round and isCylinder and upright then
+		return rimPoints(cf.Position, size.Y / 2) -- upright disc
 	end
-	if round and not (part:IsA("Part") and part.Shape == Enum.PartType.Cylinder) then
-		local r = math.max(size.X, size.Z) / 2
-		for _, d in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-			table.insert(points, cf.Position + d * r)
-		end
-		return points
+	if round and not isCylinder then
+		return rimPoints(cf.Position, math.max(size.X, size.Z) / 2)
 	end
+	local points: { Vector3 } = {}
 	local h = size / 2
 	for _, sx in { -1, 1 } do
 		for _, sy in { -1, 1 } do
