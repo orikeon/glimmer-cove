@@ -1,0 +1,68 @@
+--!strict
+-- Small helpers shared by server services: player toasts, number checks, profile level and remote-argument validators.
+--
+-- Each helper reproduces the copies it replaces exactly. Copies that DIFFER and must keep their own version:
+--   levelOf: LoginService, QuestService and SeasonService also reject NaN / inf levels (`finite(profile.level)`);
+--            Util.levelOf only checks `type(level) == "number"` (the Loadout / Mastery / Progress / Stat body).
+--   validId: LoadoutService's is Util.isString (any string up to MaxStringLen); MonetizationService's (and
+--            SocialService's userId check) is Util.isInt(v, 1) (positive integer).
+--   Non-empty id checks (`#id == 0 or #id > MaxStringLen`) in Cosmetic / Decor / Plot / Quest / Set / Season /
+--   Upgrade are Util.isId.
+--   CatchService.throttledToast and LighthouseService.toastAll are not plain toasts and stay local.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+export type ToastFn = (player: Player, text: string, kind: string) -> ()
+
+local Util = {}
+
+-- Fires the Toast remote; a failure is warned as "[<label>] toast failed: ..." (label = calling service).
+function Util.toast(player: Player, text: string, kind: string, label: string?)
+	local ok, err = pcall(function()
+		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
+	end)
+	if not ok then
+		warn(`[{label or "Util"}] toast failed: {tostring(err)}`)
+	end
+end
+
+-- Returns a toast(player, text, kind) bound to a service label: `local toast = Util.toaster("CatchService")`.
+function Util.toaster(label: string): ToastFn
+	return function(player: Player, text: string, kind: string)
+		Util.toast(player, text, kind, label)
+	end
+end
+
+-- True for a number that is not NaN and not +/-inf.
+function Util.finite(n: any): boolean
+	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+
+-- profile.level when it is a number, else 1 (also 1 for a nil profile).
+function Util.levelOf(profile: { [string]: any }?): number
+	local level = if profile then profile.level else nil
+	return if type(level) == "number" then level else 1
+end
+
+-- Remote argument: a string of at most maxLen bytes (default Config.Remote.MaxStringLen); empty allowed.
+function Util.isString(v: any, maxLen: number?): boolean
+	return typeof(v) == "string" and #v <= (maxLen or Config.Remote.MaxStringLen)
+end
+
+-- Remote argument: a non-empty string of at most Config.Remote.MaxStringLen bytes.
+function Util.isId(v: any): boolean
+	return Util.isString(v) and #v > 0
+end
+
+-- Remote argument: a finite whole number, optionally within [min, max].
+function Util.isInt(v: any, min: number?, max: number?): boolean
+	if not Util.finite(v) or v % 1 ~= 0 then
+		return false
+	end
+	return (min == nil or v >= min) and (max == nil or v <= max)
+end
+
+return Util

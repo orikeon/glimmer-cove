@@ -4,10 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
+
+local PEARLS_FIELD = "pearls"
 
 -- TelemetryService is required lazily inside report(), pcall-protected and without yielding, so an analytics
 -- load failure can never stop this module (and the pearl economy) from loading.
-local PEARLS_FIELD = "pearls"
 type Telemetry = { economy: (Player, string, boolean, number, string, string?) -> () }
 local telemetry: Telemetry? = nil
 local telemetryFailed = false
@@ -42,9 +44,11 @@ local function balance(profile: { [string]: any }, field: string): number
 	return if type(value) == "number" then value else 0
 end
 
+-- Amounts must be finite numbers (NaN / +-inf rejected); fractions are floored to whole units, as callers pass
+-- multiplied amounts. Check and deduct run without yielding, so two spends in the same frame cannot overdraw.
 local function add(player: Player, field: string, amount: number)
 	local profile = DataService.get(player)
-	if not profile or type(amount) ~= "number" or amount ~= amount then
+	if not profile or not Util.finite(amount) then
 		return
 	end
 	local n = math.floor(amount)
@@ -57,7 +61,7 @@ end
 
 local function spend(player: Player, field: string, amount: number): boolean
 	local profile = DataService.get(player)
-	if not profile or type(amount) ~= "number" or amount ~= amount or amount < 0 then
+	if not profile or not Util.finite(amount) or amount < 0 then
 		return false
 	end
 	local n = math.floor(amount)

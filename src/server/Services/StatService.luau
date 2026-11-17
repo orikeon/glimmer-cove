@@ -8,6 +8,7 @@ local SwimUtil = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 local WorldClock = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorldClock"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local StateService = require(script.Parent:WaitForChild("StateService"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 
 export type Derived = {
 	BucketCap: number,
@@ -104,11 +105,6 @@ local function finalize(d: Derived)
 	d.HoldTimes = holdTimes
 end
 
-local function levelOf(profile: Profile?): number
-	local level = if profile then profile.level else nil
-	return if type(level) == "number" then level else 1
-end
-
 local function tempAdd(player: Player): number
 	local t = temps[player]
 	if t and os.clock() < t.expiry then
@@ -199,17 +195,17 @@ local function watchPlayer(player: Player)
 	end
 end
 
-local function onPlayerRemoving(player: Player)
-	local conn = charConns[player]
+local function disconnect(conns: { [Player]: RBXScriptConnection }, player: Player)
+	local conn = conns[player]
 	if conn then
 		conn:Disconnect()
+		conns[player] = nil
 	end
-	charConns[player] = nil
-	local removeConn = removeConns[player]
-	if removeConn then
-		removeConn:Disconnect()
-	end
-	removeConns[player] = nil
+end
+
+local function onPlayerRemoving(player: Player)
+	disconnect(charConns, player)
+	disconnect(removeConns, player)
 	stored[player] = nil
 	temps[player] = nil
 	swimming[player] = nil
@@ -233,7 +229,7 @@ function StatService.recompute(player: Player)
 	end
 
 	-- (a) base
-	local d = base(levelOf(profile))
+	local d = base(Util.levelOf(profile))
 
 	-- (b) upgrades
 	local upgrades = if type(profile.upgrades) == "table" then profile.upgrades else {}
@@ -274,7 +270,7 @@ function StatService.get(player: Player): Derived
 	if d then
 		return d
 	end
-	local fallback = base(levelOf(DataService.get(player)))
+	local fallback = base(Util.levelOf(DataService.get(player)))
 	finalize(fallback)
 	return fallback
 end
@@ -294,11 +290,6 @@ function StatService.setTempSpeed(player: Player, add: number, seconds: number)
 			applyWalkSpeed(player)
 		end
 	end)
-end
-
--- True while the server considers the player floating in deep water (T90; for quests / telemetry).
-function StatService.isSwimming(player: Player): boolean
-	return swimming[player] == true
 end
 
 function StatService.init()

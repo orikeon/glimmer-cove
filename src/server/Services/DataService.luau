@@ -7,8 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
 local ProfileTemplate = require(script.Parent.Parent:WaitForChild("ProfileTemplate"))
+local Util = require(script.Parent.Parent:WaitForChild("Util"))
 
 type Profile = ProfileTemplate.Profile
 type Callback = (player: Player, profile: Profile) -> ()
@@ -80,15 +80,6 @@ local function runCallback(kind: string, cb: Callback, player: Player, profile: 
 	end
 end
 
-local function toast(player: Player, text: string, kind: string)
-	local ok, err = pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
-	end)
-	if not ok then
-		warn(`[DataService] toast failed: {tostring(err)}`)
-	end
-end
-
 local function loadProfile(player: Player)
 	if profiles[player] or loading[player] then
 		return
@@ -128,7 +119,7 @@ local function loadProfile(player: Player)
 	else
 		loaded = ProfileTemplate.new()
 		temporary[player] = true
-		toast(player, LOAD_FAILED_TEXT, "bad")
+		Util.toast(player, LOAD_FAILED_TEXT, "bad", "DataService")
 	end
 
 	profiles[player] = loaded
