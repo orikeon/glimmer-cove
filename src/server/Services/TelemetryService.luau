@@ -15,6 +15,7 @@ local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local T = Config.Telemetry
@@ -112,9 +113,6 @@ end
 
 -- Unthrottled send; callers apply their own rate limit.
 local function sendCustom(player: Player, name: string, value: number, fields: Fields?)
-	if not active(player) then
-		return
-	end
 	safeCall(player, function()
 		if fields and next(fields) ~= nil then
 			AnalyticsService:LogCustomEvent(player, name, value, fields)
@@ -296,13 +294,12 @@ local function logStoreStep(player: Player, row: FunnelStep, sku: any)
 end
 
 -- The profile field whose analytics currency is Config.Telemetry.Currency (e.g. "pearls"); nil if none.
-local function reportedField(): string?
-	for field, currency in T.CurrencyByField :: { [string]: string } do
-		if currency == T.Currency then
-			return field
-		end
+local REPORTED_FIELD: string? = nil
+for field, currency in T.CurrencyByField :: { [string]: string } do
+	if currency == T.Currency then
+		REPORTED_FIELD = field
+		break
 	end
-	return nil
 end
 
 -- Step 2 'PromptShown'. Called by MonetizationService before a pass or product prompt. Never yields.
@@ -318,7 +315,7 @@ end
 -- no store row grants pearls today, so nothing is double counted.
 function TelemetryService.storePurchased(player: Player, sku: string, pearls: number?)
 	logStoreStep(player, FUNNEL.Purchased, sku)
-	local field = reportedField()
+	local field = REPORTED_FIELD
 	if field and type(pearls) == "number" and pearls > 0 then
 		local skuName = str(sku)
 		TelemetryService.economy(player, field, true, pearls, T.Tx.IAP, skuName)
@@ -328,7 +325,7 @@ end
 -- Panel telemetry -------------------------------------------------------------------------------------
 
 local function onPanelEvent(player: Player, panel: any)
-	if typeof(panel) ~= "string" or #panel == 0 or #panel > T.MaxNameLength then
+	if not Util.isString(panel, T.MaxNameLength) or #panel == 0 then
 		return
 	end
 	if PANELS[panel] ~= true then

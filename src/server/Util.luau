@@ -29,6 +29,13 @@ function Util.toast(player: Player, text: string, kind: string, label: string?)
 	end
 end
 
+-- Fires the Toast remote and ignores any failure without logging (SafetyService's rescue toast).
+function Util.toastSilent(player: Player, text: string, kind: string)
+	pcall(function()
+		Remotes.event("Toast"):FireClient(player, { Text = text, Kind = kind })
+	end)
+end
+
 -- Returns a toast(player, text, kind) bound to a service label: `local toast = Util.toaster("CatchService")`.
 function Util.toaster(label: string): ToastFn
 	return function(player: Player, text: string, kind: string)

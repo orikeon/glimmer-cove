@@ -11,9 +11,10 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
 local ZoneUtil = require(Shared:WaitForChild("ZoneUtil"))
-local Geometry = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Geometry"))
+local ServerRoot = script.Parent.Parent
+local Geometry = require(ServerRoot:WaitForChild("World"):WaitForChild("Geometry"))
+local Util = require(ServerRoot:WaitForChild("Util"))
 
 local S = Config.Safety
 
@@ -67,9 +68,8 @@ local function rescue(player: Player, character: Model, root: BasePart, state: P
 	root.AssemblyLinearVelocity = Vector3.zero
 	state.pitTime = 0
 	state.cooldownUntil = now + S.Cooldown
-	pcall(function()
-		Remotes.event("Toast"):FireClient(player, { Text = S.Toast, Kind = "info" })
-	end)
+	-- Silent on failure, exactly like the original inline pcall.
+	Util.toastSilent(player, S.Toast, "info")
 end
 
 local function check(player: Player, now: number, dt: number)

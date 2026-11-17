@@ -90,10 +90,6 @@ local function bonusFor(player: Player): number
 	return math.min(S.FriendBonusMax, S.FriendBonus * (friendCount[player] or 0))
 end
 
-local function validUserId(userId: any): boolean
-	return typeof(userId) == "number" and userId == userId and userId > 0 and userId % 1 == 0
-end
-
 -- A loaded player in this server other than `sender`, or nil.
 local function otherPlayer(sender: Player, userId: number): Player?
 	local target = Players:GetPlayerByUserId(userId)
@@ -161,7 +157,7 @@ end
 -- Gifts and visits ----------------------------------------------------------------------------------
 
 local function onSendGift(sender: Player, userId: any)
-	if not validUserId(userId) then
+	if not Util.isInt(userId, 1) then
 		return
 	end
 	if not RateLimit.check(sender, "SendGift", Config.Remote.DefaultInterval) then
@@ -197,7 +193,7 @@ local function onSendGift(sender: Player, userId: any)
 end
 
 local function onVisitCove(player: Player, userId: any)
-	if not validUserId(userId) then
+	if not Util.isInt(userId, 1) then
 		return
 	end
 	local target = otherPlayer(player, userId)
@@ -266,14 +262,14 @@ local function checkFriends(player: Player)
 		checkedPairs[key] = true
 		task.spawn(function()
 			local ok, friends = false, false
-			for attempt = 1, Config.Social.FriendCheckAttempts do
+			for attempt = 1, S.FriendCheckAttempts do
 				ok, friends = isFriend(player, other)
 				-- Either may have left while the lookup yielded.
 				if ok or not bothPresent(player, other, key) then
 					break
 				end
-				if attempt < Config.Social.FriendCheckAttempts then
-					task.wait(Config.Social.FriendCheckRetryDelay)
+				if attempt < S.FriendCheckAttempts then
+					task.wait(S.FriendCheckRetryDelay)
 					if not bothPresent(player, other, key) then
 						break
 					end
@@ -311,9 +307,9 @@ local function onPlayerRemoving(player: Player)
 			affected[other] = true
 		end
 	end
+	local mine = tostring(player.UserId)
 	for key in checkedPairs do
 		local ids = string.split(key, ":")
-		local mine = tostring(player.UserId)
 		if ids[1] == mine or ids[2] == mine then
 			checkedPairs[key] = nil
 		end
