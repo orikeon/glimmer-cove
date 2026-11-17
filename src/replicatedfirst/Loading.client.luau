@@ -4,6 +4,7 @@ print("[Loading] started")
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -20,12 +21,15 @@ local DEFAULTS: { [string]: any } = {
 	StreamShare = 0.2,
 	NearShare = 0.25,
 	HudShare = 0.1,
-	StreamMaxSeconds = 10,
+	StreamMaxSeconds = 12,
 	StreamTimeout = 8,
 	NearRadius = 160,
 	HubReadyAttr = "HubDecorReady",
-	HubReadyWait = 6,
+	HubReadyWait = 10,
 	WorldRootName = "World",
+	HubDecorTag = "HubDecor",
+	PropMatchRadius = 6,
+	NearPropsFrac = 0.5,
 	StreamRequestFrac = 0.5,
 	PreloadPendingFactor = 0.5,
 	BarCap = 0.97,
@@ -143,6 +147,9 @@ local function run()
 	print("[Loading] screen shown")
 
 	-- Optional Config override (timing/colours) -------------------------------
+	-- Also reads where the hub props must stand (Config.World Palms/Lanterns/Rocks, T130). Without Config the list
+	-- stays empty and the props wait is skipped.
+	local hubPropPositions: { Vector3 } = {}
 	local okCfg, cfgLoading = pcall(function()
 		local shared = ReplicatedStorage:WaitForChild("Shared", L.ConfigWait)
 		local module = if shared then shared:WaitForChild("Config", L.ConfigWait) else nil
@@ -150,6 +157,18 @@ local function run()
 			return nil
 		end
 		local cfg: any = require(module)
+		local world = cfg.World
+		if type(world) == "table" then
+			for _, list in { world.Palms, world.Lanterns, world.Rocks } do
+				if type(list) == "table" then
+					for _, position in list do
+						if typeof(position) == "Vector3" then
+							table.insert(hubPropPositions, position)
+						end
+					end
+				end
+			end
+		end
 		return cfg.Loading
 	end)
 	if okCfg and type(cfgLoading) == "table" then
@@ -253,9 +272,10 @@ local function run()
 			and character:FindFirstChild("HumanoidRootPart") ~= nil
 	end
 
-	-- Stream the world around the spawn + preload nearby meshes/textures (T129) ---------------------------
-	-- Runs once after SpawnReady. Every wait inside is bounded by streamDeadline (StreamMaxSeconds after
-	-- SpawnReady) and by the global MaxSeconds; the main loop stops waiting at either cap.
+	-- Stream the world around the spawn + wait for the hub props + preload nearby meshes (T129, T130) --------------
+	-- Runs once after SpawnReady: hub decor flag -> stream request -> tagged props at their Config positions ->
+	-- preload by instance -> content queue drained. Every wait inside is bounded by the deadline (StreamMaxSeconds
+	-- after SpawnReady) and by the global MaxSeconds; the main loop stops waiting at either cap.
 	local streamStart: number? = nil
 	local streamFrac = 0
 	local nearFrac = 0
@@ -288,6 +308,9 @@ local function run()
 				return "error"
 			end
 			local timeout = math.min(L.StreamTimeout, remaining())
+			if timeout <= 0 then
+				return "timeout"
+			end
 			local t0 = os.clock()
 			local ok = pcall(function()
 				player:RequestStreamAroundAsync(position, timeout)
@@ -301,38 +324,97 @@ local function run()
 
 		task.spawn(function()
 			local ok, err = pcall(function()
-				-- 4a. Stream around the final spawn position.
-				local hubWasReady = Workspace:GetAttribute(L.HubReadyAttr) == true
-				local t0 = os.clock()
-				local result = streamAround()
-				print(`[Loading] stream around spawn: {result} in {fmt(os.clock() - t0)}s`)
-				streamFrac = L.StreamRequestFrac
-
-				-- 4b. Wait for hub decor (bounded by HubReadyWait and the stream cap).
-				local hubDeadline = math.min(os.clock() + L.HubReadyWait, deadline)
+				-- (a) Wait for the server to finish hub decor (bounded by HubReadyWait and the stream cap).
+				local h0 = os.clock()
+				local hubDeadline = math.min(h0 + L.HubReadyWait, deadline)
 				while Workspace:GetAttribute(L.HubReadyAttr) ~= true and os.clock() < hubDeadline do
 					task.wait(L.Poll)
 				end
 				local hubReady = Workspace:GetAttribute(L.HubReadyAttr) == true
-				print(`[Loading] hub decor ready: {if hubReady then "yes" else "timeout"}`)
+				print(`[Loading] hub decor ready: {if hubReady then "yes" else "timeout"} in {fmt(os.clock() - h0)}s`)
+				streamFrac = L.StreamRequestFrac
 
-				-- 4c. Hub decor finished after the first request: stream once more so it is replicated.
-				if hubReady and not hubWasReady and remaining() > 0 then
-					streamAround()
-				end
+				-- (b) THEN one stream request around the character, now that the props exist on the server.
+				local t0 = os.clock()
+				local result = streamAround()
+				print(`[Loading] stream around spawn: {result} in {fmt(os.clock() - t0)}s`)
 				streamFrac = 1
 
-				-- 5. Preload nearby mesh/texture instances (not id strings).
+				-- (c) Expected hub props: Config.World positions within NearRadius (horizontal) of the character.
+				-- Players spawning at their plot, far from the hub, get an empty list and skip (d).
 				local position = rootPosition()
+				local function flat(v: Vector3): Vector3
+					return Vector3.new(v.X, 0, v.Z)
+				end
+				local expected: { Vector3 } = {}
+				if position then
+					local here = flat(position)
+					for _, p in hubPropPositions do
+						if (flat(p) - here).Magnitude <= L.NearRadius then
+							table.insert(expected, flat(p))
+						end
+					end
+				end
+
+				-- (d) Poll until a HubDecor-tagged (Atomic, so complete) model stands at every expected position.
+				-- NOTE: matched horizontally: a mesh prop's pivot is its bounding-box centre, half its height above
+				-- the Config position, which for a tall palm is more than PropMatchRadius in 3D.
+				local matched: { [Model]: boolean } = {}
+				local function countArrived(): number
+					local models: { Model } = {}
+					for _, inst in CollectionService:GetTagged(L.HubDecorTag) do
+						if inst:IsA("Model") then
+							table.insert(models, inst)
+						end
+					end
+					local arrived = 0
+					for _, p in expected do
+						for _, model in models do
+							if (flat(model:GetPivot().Position) - p).Magnitude <= L.PropMatchRadius then
+								arrived += 1
+								matched[model] = true
+								break
+							end
+						end
+					end
+					return arrived
+				end
+				local expectedCount = #expected
+				local p0 = os.clock()
+				local arrived = countArrived()
+				while arrived < expectedCount and remaining() > 0 do
+					nearFrac = L.NearPropsFrac * arrived / expectedCount
+					task.wait(L.Poll)
+					arrived = countArrived()
+				end
+				nearFrac = L.NearPropsFrac
+				print(`[Loading] hub props near spawn: arrived {arrived}/{expectedCount} in {fmt(os.clock() - p0)}s`)
+
+				-- (e) Preload by instance: every BasePart of the arrived props + other near mesh/texture parts (T129).
+				position = rootPosition() or position
+				local targets: { Instance } = {}
+				local seen: { [Instance]: boolean } = {}
+				local function addTarget(inst: Instance)
+					if not seen[inst] then
+						seen[inst] = true
+						table.insert(targets, inst)
+					end
+				end
+				for model in matched do
+					for _, inst in model:GetDescendants() do
+						if inst:IsA("BasePart") then
+							addTarget(inst)
+						end
+					end
+				end
 				-- World folder replicates; wait for it, bounded by StreamMaxSeconds / MaxSeconds.
 				local worldWait = remaining()
 				local worldRoot = if worldWait > 0
 					then Workspace:WaitForChild(L.WorldRootName, worldWait)
 					else Workspace:FindFirstChild(L.WorldRootName)
-				local targets: { Instance } = {}
 				if position and worldRoot then
 					for _, inst in worldRoot:GetDescendants() do
-						if inst:IsA("BasePart") and (inst.Position - position).Magnitude <= L.NearRadius then
+						if inst:IsA("BasePart") and not seen[inst] and (inst.Position - position).Magnitude <= L.NearRadius then
 							local keep = false
 							if inst:IsA("MeshPart") then
 								keep = inst.MeshId ~= "" or inst.TextureID ~= ""
@@ -342,13 +424,13 @@ local function run()
 									or inst:FindFirstChildWhichIsA("Decal") ~= nil
 							end
 							if keep then
-								table.insert(targets, inst)
+								addTarget(inst)
 							end
 						end
 					end
 				end
 				local n = #targets
-				local p0 = os.clock()
+				local q0 = os.clock()
 				local preloadTimedOut = false
 				if n > 0 then
 					-- PreloadAsync has no timeout of its own, so race it against the stream deadline: the call runs
@@ -366,7 +448,7 @@ local function run()
 									return
 								end
 								done += 1
-								nearFrac = math.min(1, done / n)
+								nearFrac = L.NearPropsFrac + (1 - L.NearPropsFrac) * math.min(1, done / n)
 							end)
 						end)
 						if not preloadOk and not abandoned then
@@ -382,9 +464,17 @@ local function run()
 						preloadTimedOut = true
 					end
 				end
+				-- (f) Wait for the content request queue to drain (bounded by the same deadline).
+				while ContentProvider.RequestQueueSize > 0 and remaining() > 0 do
+					task.wait(L.Poll)
+				end
+				local drained = not preloadTimedOut and ContentProvider.RequestQueueSize == 0
 				nearFrac = 1
-				local suffix = if preloadTimedOut then " (stopped waiting: stream cap)" else ""
-				print(`[Loading] near preload: {n} instances in {fmt(os.clock() - p0)}s{suffix}`)
+				print(
+					`[Loading] near preload: {n} instances, {if drained then "queue drained" else "timeout"} in {fmt(
+						os.clock() - q0
+					)}s`
+				)
 			end)
 			if not ok then
 				warn("[Loading] stream steps failed: " .. tostring(err))

@@ -632,8 +632,13 @@ local Config = {
 		-- NearRadius: studs around the character whose parts are preloaded; HubReadyAttr: Workspace attribute
 		-- WorldService sets after hub decoration; HubReadyWait: max seconds to wait for it. WorldRootName mirrors
 		-- the server Geometry root folder (Workspace.World).
-		StreamMaxSeconds = 10, StreamTimeout = 8, NearRadius = 160,
-		HubReadyAttr = "HubDecorReady", HubReadyWait = 6, WorldRootName = "World",
+		-- T130: HubDecorTag: CollectionService tag on every hub palm / lantern post / rock Model (ModelStreamingMode
+		-- Atomic); the screen waits until a tagged model's pivot is within PropMatchRadius studs (horizontal) of each
+		-- Config.World Palms/Lanterns/Rocks position inside NearRadius of the character.
+		StreamMaxSeconds = 12, StreamTimeout = 8, NearRadius = 160,
+		HubReadyAttr = "HubDecorReady", HubReadyWait = 10, WorldRootName = "World",
+		HubDecorTag = "HubDecor", PropMatchRadius = 6,
+		NearPropsFrac = 0.5, -- part of NearShare filled by the hub props arriving; the rest by preload + queue drain
 		StreamRequestFrac = 0.5, -- part of StreamShare shown once the first stream request returned
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},

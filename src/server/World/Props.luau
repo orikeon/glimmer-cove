@@ -223,32 +223,39 @@ local function primitiveSpec(diameter: number, height: number, sink: number): Co
 	}
 end
 
-local function finish(model: Model, parent: Instance): Model
+-- `hub` (T130): hub props (palm, lantern post, rock) stream as one unit (ModelStreamingMode Atomic) and carry the
+-- Config.Loading.HubDecorTag, so the loading screen can wait for the whole model at its Config.World position.
+-- Set before parenting so the model replicates atomic and tagged from its first frame. Zone decor passes nil.
+local function finish(model: Model, parent: Instance, hub: boolean?): Model
+	if hub then
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		CollectionService:AddTag(model, Config.Loading.HubDecorTag)
+	end
 	model.Parent = parent
 	return model
 end
 
-function Props.rock(position: Vector3, scale: number, parent: Instance): Model
+function Props.rock(position: Vector3, scale: number, parent: Instance, hub: boolean?): Model
 	local s, t = SPEC.Rock, TUNE.Rock
 	local meshModel = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	if meshModel then
-		return finish(meshModel, parent)
+		return finish(meshModel, parent, hub)
 	end
 	local model = newModel("Rock", position)
 	local size = t.Size * scale
 	local style = Geometry.style("Slate", s.Color, s.Variant)
 	Geometry.ball(position + Vector3.new(0, size.Y / 2, 0), size, style, model, s.Collide)
-	return finish(model, parent)
+	return finish(model, parent, hub)
 end
 
-function Props.palm(position: Vector3, scale: number, parent: Instance): Model
+function Props.palm(position: Vector3, scale: number, parent: Instance, hub: boolean?): Model
 	local s, t = SPEC.Palm, TUNE.Palm
 	-- Leaves and trunk visuals never collide (s.Collide false); one invisible trunk collider does (T101). It stops
 	-- under the crown on purpose, so players walk freely under the leaves.
 	local meshModel, _, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	if meshModel then
 		addCollider(meshModel, colliderBase(meshModel, position.Y), t.Collider, k)
-		return finish(meshModel, parent)
+		return finish(meshModel, parent, hub)
 	end
 	-- Fallback: the same Palm.Collider spec with k = scale (native units = studs at scale 1). The primitive trunk
 	-- and crown are centred on the collider offset (not on `position`), so the 1.9 wide collider fully covers the
@@ -275,7 +282,7 @@ function Props.palm(position: Vector3, scale: number, parent: Instance): Model
 	end
 	-- Height 5 * scale stops well below the leaf balls at the trunk top, so walking under the crown stays free.
 	addCollider(model, colliderBase(model, position.Y), t.Collider, scale)
-	return finish(model, parent)
+	return finish(model, parent, hub)
 end
 
 local function topMostPart(model: Model): BasePart?
@@ -294,7 +301,7 @@ local function topMostPart(model: Model): BasePart?
 	return best
 end
 
-function Props.lanternPost(position: Vector3, scale: number, parent: Instance): Model
+function Props.lanternPost(position: Vector3, scale: number, parent: Instance, hub: boolean?): Model
 	local s, t = SPEC.Lantern, TUNE.Lantern
 	local model, height, k = tryMesh(s.Mesh, t.Size, scale, s.Collide, position)
 	local spec: ColliderSpec = t.Collider
@@ -347,7 +354,7 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 	end
 	if shape then
 		local postPart = addLanternColliders(built, shape, height, t.Collider.Sink)
-		finish(built, parent)
+		finish(built, parent, hub)
 		-- Self-check (T102): against the placed mesh (its own part frame + an upward ray), after parenting so the
 		-- ray can see it.
 		local ok, msg = PropProbe.verifyPlaced(shape, built, postPart)
@@ -359,7 +366,7 @@ function Props.lanternPost(position: Vector3, scale: number, parent: Instance): 
 	-- Primitive: centred post collider (the primitive has no arm). Mesh with a failed probe: T101 Config spec,
 	-- UNVERIFIED (from the .obj, whose axes do not match the uploaded asset).
 	addCollider(built, colliderBase(built, position.Y), spec, k)
-	return finish(built, parent)
+	return finish(built, parent, hub)
 end
 
 -- One kelp stalk from a KelpLayout.Stalk (T82) standing on the floor at baseY. color / color2 override the

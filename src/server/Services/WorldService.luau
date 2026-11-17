@@ -270,17 +270,25 @@ function WorldService.init()
 	end
 end
 
+-- Hub prop models built so far (T130); read after decorateHub for the build log, also when it failed midway.
+local hubDecorBuilt = 0
+
 local function decorateHub()
 	local decor = Geometry.folder("HubDecor")
+	-- The Lighthouse stays Persistent (T126) and is not counted as a streamed hub prop.
 	buildLighthouse(decor)
+	-- hub = true: Atomic streaming + Config.Loading.HubDecorTag, so the loading screen can wait for them (T130).
 	for _, position in W.Palms do
-		Props.palm(position, 1, decor)
+		Props.palm(position, 1, decor, true)
+		hubDecorBuilt += 1
 	end
 	for _, position in W.Lanterns do
-		Props.lanternPost(position, 1, decor)
+		Props.lanternPost(position, 1, decor, true)
+		hubDecorBuilt += 1
 	end
 	for _, position in W.Rocks do
-		Props.rock(position, 1, decor)
+		Props.rock(position, 1, decor, true)
+		hubDecorBuilt += 1
 	end
 end
 
@@ -290,11 +298,13 @@ function WorldService.start()
 		ZoneBuilder.decorate(entry.zone, entry.folder)
 	end
 	task.spawn(function()
+		local began = os.clock()
 		local ok, err = pcall(decorateHub)
 		if not ok then
 			warn(`[WorldService] hub decoration failed: {err}`)
 		end
 		Workspace:SetAttribute(Config.Loading.HubReadyAttr, true)
+		print(`[WorldService] hub decor built: {hubDecorBuilt} models in {string.format("%.1f", os.clock() - began)}s`)
 	end)
 	-- Part budget (GDD 8): first count after decorators and the first node spawns had time to run,
 	-- then re-checked (debounced) whenever node parts are added later.
