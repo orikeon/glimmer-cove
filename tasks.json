@@ -2672,7 +2672,7 @@
         "Config.Loading has HubDecorTag and PropMatchRadius; HubReadyWait 10, StreamMaxSeconds 12; the DEFAULTS table mirrors these keys.",
         "Reign's check (Studio Play and live client): when the screen fades, the lanterns and rocks around the spawn are already visible with their meshes; the output shows the four [Loading] lines and the [WorldService] hub decor line."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
