@@ -2620,6 +2620,22 @@
         "Reign's visual check, day and night, graphics 10: from the hub the far kelp edge appears inside haze (no hard pop), horizon islands still read as silhouettes."
       ],
       "status": "done"
+    },
+    {
+      "id": "T128",
+      "title": "Atmosphere: apply Config values to the existing Atmosphere, remove the Studio tune hook",
+      "description": "Bug found after T127: LightingService.ensureAtmosphere() returns an Atmosphere that already exists in Lighting untouched. The place file already contains one, so Config.Lighting.Atmosphere (T127 numbers) is never applied; the game shows whatever is saved in the .rbxl. The T127 Studio live-tune hook (Workspace attributes AtmosDensity/AtmosOffset/AtmosHaze/AtmosGlare) is not needed: Reign tunes by editing Lighting.Atmosphere directly in the Client view during Play and copies the numbers into Config.\n\nChanges:\n1. LightingService.ensureAtmosphere(): find the existing Atmosphere in Lighting or create one (never a second one), then ALWAYS write Density, Offset, Color, Decay, Glare, Haze from Config.Lighting.Atmosphere onto it before returning. Config is the single source of truth.\n2. Remove bindAtmosTuneHook and its call in init, the comment block above it, and the now-unused RunService require if nothing else uses it.\n3. Config.Lighting: delete AtmosTuneAttrs and its comment. Keep Atmosphere = { Density = 0.28, Offset = 0.15, Color = hex(\"#CFEFFF\"), Decay = hex(\"#9ED8F0\"), Glare = 0.2, Haze = 1.6 } (Color/Decay unchanged). Update the comment above it: final numbers are tuned by Reign in Studio (Play, Client view, Lighting > Atmosphere) and copied here; the script overrides whatever the place file holds.\n4. Do not touch Clouds, Bloom, Grade, Horizon, streaming settings; no FogStart/FogEnd.\n\nOut of scope: changing the haze numbers themselves.",
+      "files": [
+        "src/server/Services/LightingService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "LightingService keeps --!strict; ensureAtmosphere applies all six Config.Lighting.Atmosphere values to an existing Atmosphere as well as a new one; exactly one Atmosphere in Lighting.",
+        "No AtmosTuneAttrs / AtmosDensity / bindAtmosTuneHook left anywhere in src (grep is empty).",
+        "Config.Lighting.Atmosphere = Density 0.28, Offset 0.15, Haze 1.6, Glare 0.2, Color/Decay unchanged.",
+        "Studio Play: Lighting > Atmosphere in the Client view shows Density 0.28, Offset 0.15, Haze 1.6, Glare 0.2 even though the place file has its own Atmosphere."
+      ],
+      "status": "pending"
     }
   ]
 }

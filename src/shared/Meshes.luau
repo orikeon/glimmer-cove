@@ -71,9 +71,9 @@ local Meshes: {[string]: MeshInfo} = {
 		},
 	},
 	["kelp_stalk"] = {
-		BoundingBox = Vector3.new(4, 7.44, 3.11),
+		BoundingBox = Vector3.new(4.01, 7.43, 3.13),
 		Parts = {
-			{ Name = "body_geom", Key = "kelp_stalk__body_geom", Size = Vector3.new(4, 7.44, 3.11), CFrame = CFrame.new(0.0073528, -0.0094604, 0.0087204, 1, 0, 0, 0, 1, 0, 0, 0, 1) },
+			{ Name = "body_geom", Key = "kelp_stalk__body_geom", Size = Vector3.new(4.01, 7.43, 3.13), CFrame = CFrame.new(0.0073528, -0.0094604, 0.0087204, 1, 0, 0, 0, 1, 0, 0, 0, 1) },
 		},
 	},
 	["lantern_post"] = {
