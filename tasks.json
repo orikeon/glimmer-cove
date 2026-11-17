@@ -2583,7 +2583,7 @@
         "PartCaps.clam and the cove upgrade allowance updated together; MapAudit 0 findings and 'worst case N parts ... allowance N'.",
         "Studio check (manual, after Reign sets the MeshId): cycle every clam skin and back to default twice; tune PearlOffset so the pearl sits in the shell."
       ],
-      "status": "pending"
+      "status": "blocked"
     },
     {
       "id": "T126",
