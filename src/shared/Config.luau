@@ -1264,9 +1264,14 @@ local Config = {
 	Lighting = {
 		Brightness = 2, Ambient = hex("#8FA6B8"), OutdoorAmbient = hex("#B8C7D6"), ColorShiftTop = hex("#FFF1D0"),
 		EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.4, ShadowSoftness = 0.4, Exposure = -0.3,
-		-- Atmosphere Density and Haze also decide how far the T92 horizon islands read: 0.22 / 1.2 keeps islands at
-		-- 550-950 studs as soft silhouettes; lower Density if playtests show they vanish.
-		Atmosphere = { Density = 0.22, Offset = 0.1, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.2 },
+		-- Atmosphere is the only distance fog (FogStart/FogEnd are ignored while it exists). It must hide the streaming
+		-- edge (kelp/props popping at ~450-512 studs, T126) while the client-only T92 horizon islands at 550-950 studs
+		-- stay soft silhouettes. T127 starting values (were 0.22 / 0.1 / 1.2): Reign confirms the final numbers in
+		-- Studio, day and night, via the live-tune Workspace attributes below; lower Density if the islands vanish.
+		Atmosphere = { Density = 0.28, Offset = 0.15, Color = hex("#CFEFFF"), Decay = hex("#9ED8F0"), Glare = 0.2, Haze = 1.6 },
+		-- T127 Studio-only live-tune hook: LightingService mirrors these Atmosphere properties onto Workspace attributes
+		-- and applies attribute edits (server side) live. Key = Atmosphere property, value = Workspace attribute name.
+		AtmosTuneAttrs = { Density = "AtmosDensity", Offset = "AtmosOffset", Haze = "AtmosHaze", Glare = "AtmosGlare" },
 		-- Terrain Clouds (T94), created once by the server and replicated. Roblox scales cloud rendering with the graphics level.
 		Clouds = {
 			Enabled = true, -- false: LightingService neither creates nor touches a Terrain Clouds instance
