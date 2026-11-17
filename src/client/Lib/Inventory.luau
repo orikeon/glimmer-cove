@@ -351,9 +351,7 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 
 	local function paintSelection()
 		for id, cell in cells do
-			local selected = id == selectedId
-			cell.stroke.Color = if selected then Ui.colors.Accent else P.SubText
-			cell.stroke.Thickness = if selected then P.JournalSelectedStroke else P.SlotStroke
+			SlotGrid.paintStroke(cell.stroke, id == selectedId)
 		end
 	end
 
@@ -468,22 +466,7 @@ function Inventory.open(panel: Panel.PanelObj, opts: Opts): Handle
 	end
 
 	local function makeCell(id: string): ItemCell
-		local button = Ui.button({
-			Name = id,
-			Text = "",
-			BackgroundColor3 = Ui.colors.Panel,
-			BackgroundTransparency = 0,
-			Selectable = true,
-			Parent = scroll,
-		})
-		Ui.corner(button)
-		local stroke = Ui.stroke(button, P.SubText, P.SlotStroke)
-		local inset = Instance.new("UIPadding")
-		inset.PaddingTop = UDim.new(0, P.JournalCellInset)
-		inset.PaddingBottom = UDim.new(0, P.JournalCellInset)
-		inset.PaddingLeft = UDim.new(0, P.JournalCellInset)
-		inset.PaddingRight = UDim.new(0, P.JournalCellInset)
-		inset.Parent = button
+		local button, stroke = SlotGrid.cellButton(scroll, id, P.JournalCellInset)
 
 		local iconArea = plainFrame("IconArea", button)
 		iconArea.Size = UDim2.fromScale(1, P.InvIconFrac)

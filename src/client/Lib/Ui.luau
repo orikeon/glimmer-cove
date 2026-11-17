@@ -50,17 +50,6 @@ function Ui.screen(name: string, fullscreen: boolean?): ScreenGui
 	return gui
 end
 
--- Caps a panel to its design size, keeps its aspect ratio, and never lets it exceed the viewport.
-function Ui.fitPanel(panel: GuiObject, designSize: Vector2)
-	local aspect = Instance.new("UIAspectRatioConstraint")
-	aspect.AspectRatio = designSize.X / designSize.Y
-	aspect.DominantAxis = Enum.DominantAxis.Width
-	aspect.Parent = panel
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = designSize
-	limit.Parent = panel
-end
-
 -- Wrapping, readable hint text: TextScaled + wrap, never smaller than the configured minimum.
 function Ui.hintText(label: TextLabel)
 	label.TextScaled = true
@@ -141,12 +130,11 @@ function Ui.tween(inst: Instance, time: number, props: { [string]: any }, style:
 	return tween
 end
 
--- Set by the side-menu section below (a side tab hidden in the closed phone drawer redirects to the handle).
-local attentionRedirect: ((GuiObject) -> GuiObject)? = nil
+-- Defined in the side-menu section below (a side tab hidden in the closed phone drawer redirects to the handle).
+local attentionTarget: (inst: GuiObject) -> GuiObject
 
 function Ui.pop(target: GuiObject)
-	local redirect = attentionRedirect
-	local inst = if redirect then redirect(target) else target
+	local inst = attentionTarget(target)
 	local scale = inst:FindFirstChildOfClass("UIScale")
 	if scale == nil then
 		scale = Instance.new("UIScale")
@@ -609,21 +597,15 @@ function Ui.sideDrawerOpen(): boolean
 	return drawerOpen
 end
 
--- Total shown on the drawer handle's summary badge (sum of visible tab badges; "!" counts 1).
-function Ui.sideBadgeTotal(): number
-	return summaryTotal()
-end
-
 -- Where attention effects (Ui.pop) on `inst` should play: a side tab hidden in the closed drawer
 -- redirects to the drawer handle; everything else plays on itself.
-function Ui.attentionTarget(inst: GuiObject): GuiObject
+attentionTarget = function(inst: GuiObject): GuiObject
 	local handle = handleButton
 	if sideButtons[inst] and handle and handle.Visible and not drawerOpen and Responsive.isTouch() then
 		return handle
 	end
 	return inst
 end
-attentionRedirect = Ui.attentionTarget
 
 function Ui.setOpenPanel(name: string?)
 	local screen = sideScreen()

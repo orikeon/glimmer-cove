@@ -37,14 +37,12 @@ export type SlotGridOpts = { Count: number, LayoutOrder: number? }
 export type Grid = {
 	Frame: Frame,
 	set: (i: number, state: SlotState) -> (),
-	destroy: () -> (),
 }
 
 type Cell = {
 	button: TextButton,
 	stroke: UIStroke,
 	caption: TextLabel,
-	iconArea: Frame,
 	icon: Frame,
 	label: TextLabel,
 	badge: TextLabel,
@@ -92,6 +90,34 @@ function SlotGrid.badge(parent: GuiObject, zIndex: number): TextLabel
 	return badge
 end
 
+-- Selectable cell button shared with Inventory cells: opaque panel colour, corner, SubText stroke and `inset`
+-- padding on every side. Returns the button and its stroke (repainted by paintStroke).
+function SlotGrid.cellButton(parent: Instance, name: string, inset: number): (TextButton, UIStroke)
+	local button = Ui.button({
+		Name = name,
+		Text = "",
+		BackgroundColor3 = Ui.colors.Panel,
+		BackgroundTransparency = 0,
+		Selectable = true,
+		Parent = parent,
+	})
+	Ui.corner(button)
+	local stroke = Ui.stroke(button, P.SubText, P.SlotStroke)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, inset)
+	pad.PaddingBottom = UDim.new(0, inset)
+	pad.PaddingLeft = UDim.new(0, inset)
+	pad.PaddingRight = UDim.new(0, inset)
+	pad.Parent = button
+	return button, stroke
+end
+
+-- Highlighted (selected) cells get the thick accent stroke, the rest the thin SubText one.
+function SlotGrid.paintStroke(stroke: UIStroke, lit: boolean)
+	stroke.Color = if lit then Ui.colors.Accent else P.SubText
+	stroke.Thickness = if lit then P.JournalSelectedStroke else P.SlotStroke
+end
+
 local function press(cell: Cell, target: GuiObject)
 	local state = cell.state
 	if state == nil or state.Locked ~= nil then
@@ -106,23 +132,8 @@ local function press(cell: Cell, target: GuiObject)
 end
 
 local function makeCell(parent: Frame, index: number): Cell
-	local button = Ui.button({
-		Name = `Slot{index}`,
-		Text = "",
-		BackgroundColor3 = Ui.colors.Panel,
-		BackgroundTransparency = 0,
-		Selectable = true,
-		LayoutOrder = index,
-		Parent = parent,
-	})
-	Ui.corner(button)
-	local stroke = Ui.stroke(button, P.SubText, P.SlotStroke)
-	local inner = Instance.new("UIPadding")
-	inner.PaddingTop = UDim.new(0, P.SlotInset)
-	inner.PaddingBottom = UDim.new(0, P.SlotInset)
-	inner.PaddingLeft = UDim.new(0, P.SlotInset)
-	inner.PaddingRight = UDim.new(0, P.SlotInset)
-	inner.Parent = button
+	local button, stroke = SlotGrid.cellButton(parent, `Slot{index}`, P.SlotInset)
+	button.LayoutOrder = index
 
 	local caption = Ui.label({
 		Name = "Caption",
@@ -207,7 +218,6 @@ local function makeCell(parent: Frame, index: number): Cell
 		button = button,
 		stroke = stroke,
 		caption = caption,
-		iconArea = iconArea,
 		icon = icon,
 		label = label,
 		badge = badge,
@@ -254,9 +264,7 @@ local function apply(cell: Cell, state: SlotState)
 	cell.action.Text = actionText or ""
 	cell.action.Visible = actionText ~= nil and locked == nil
 
-	local lit = state.Highlight == true
-	cell.stroke.Color = if lit then Ui.colors.Accent else P.SubText
-	cell.stroke.Thickness = if lit then P.JournalSelectedStroke else P.SlotStroke
+	SlotGrid.paintStroke(cell.stroke, state.Highlight == true)
 end
 
 function SlotGrid.new(parent: GuiObject, opts: SlotGridOpts): Grid
@@ -307,9 +315,6 @@ function SlotGrid.new(parent: GuiObject, opts: SlotGridOpts): Grid
 				return
 			end
 			apply(cell, state)
-		end,
-		destroy = function()
-			frame:Destroy()
 		end,
 	}
 	return grid

@@ -5,8 +5,7 @@
 --
 -- Layout mode (T55): phoneLayout() depends on the viewport and TouchEnabled only, so the Studio device
 -- emulator (touch + mouse) and a real phone of the same size get the same layout. isTouch() is kept for
--- compatibility and means "touch/phone LAYOUT" (every existing caller uses it for layout); touchInput()
--- is the raw "touch and no mouse" input check.
+-- compatibility and means "touch/phone LAYOUT" (every existing caller uses it for layout).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
@@ -71,11 +70,6 @@ local function probes(): (ScreenGui?, ScreenGui?)
 	return fullProbe, safeProbe
 end
 
--- Raw input check: touch screen and no mouse (a real phone/tablet).
-function Responsive.touchInput(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
-end
-
 function Responsive.viewport(): Vector2
 	local o = override
 	if o then
@@ -101,7 +95,7 @@ function Responsive.phoneLayout(): boolean
 	return math.min(vp.X, vp.Y) <= R.PhoneLayoutMaxShortPx
 end
 
--- Kept for compatibility: means the touch/phone LAYOUT (see header). Use touchInput() for raw input.
+-- Kept for compatibility: means the touch/phone LAYOUT (see header).
 function Responsive.isTouch(): boolean
 	return Responsive.phoneLayout()
 end
@@ -307,32 +301,12 @@ function Responsive.tideWidthScale(): number
 	return math.min(HUD.TideWidthScalePhone, room / R.GoalSizeTouch.X)
 end
 
--- Kept for compatibility (T56 API): the factor the tide card's text and vertical sizes use.
-function Responsive.tideCardScale(): number
-	return Responsive.tideTextScale()
-end
-
 function Responsive.goalSize(): Vector2
 	if Responsive.isTouch() then
 		local base = R.GoalSizeTouch
 		return Vector2.new(base.X * Responsive.tideWidthScale(), base.Y * Responsive.tideTextScale())
 	end
 	return Config.Goal.Size
-end
-
-function Responsive.sideRowTop(): number
-	if Responsive.isTouch() then
-		return Responsive.goalPosition().Y.Offset + Responsive.goalSize().Y + R.SideRowGapTouch
-	end
-	return HUD.SideRowTop
-end
-
--- Bottom edge of the touch top stack (Config.Hud.TopStackBottomDesktop on desktop).
-function Responsive.topStackBottom(): number
-	if Responsive.isTouch() then
-		return Responsive.sideRowTop() + R.SideButtonTouch.Y
-	end
-	return HUD.TopStackBottomDesktop
 end
 
 -- Right edge of the left side-menu column (desktop), in UI units. Touch uses a pull-out drawer instead,
@@ -407,11 +381,6 @@ function Responsive.sideChipPosition(side: number, chipSize: Vector2, gap: numbe
 		return UDim2.new(0.5, x, 1, -(Responsive.barBottom() + bar.Y + above))
 	end
 	return UDim2.new(0.5, side * (bar.X / 2 + gap + chipSize.X / 2), 1, -Responsive.barBottom())
-end
-
--- Convert a screen/viewport pixel coordinate to the local space of a ScreenGui's children.
-function Responsive.toGui(gui: ScreenGui, point: Vector2): Vector2
-	return (point - gui.AbsolutePosition) / Responsive.scale()
 end
 
 -- Size of a ScreenGui in its children's units.

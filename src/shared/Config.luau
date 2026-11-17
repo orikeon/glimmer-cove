@@ -260,17 +260,15 @@ local Config = {
 	},
 
 	-- Shared panel helper (client/Lib/Panel) and the panels built on it. Sizes in UI units.
-	Panel = { Size = Vector2.new(640, 440), SizeTouch = Vector2.new(900, 560), RowHeight = 56, RowHeightTouch = 72,
+	Panel = { RowHeight = 56, RowHeightTouch = 72,
 		TabHeight = 44, TabHeightTouch = 60, CloseSize = 48, Pad = 12, ButtonMin = Vector2.new(96, 48),
 		SideOrder = { Journal = 1, Cove = 2, Gear = 3, Goals = 4, Friends = 5, Store = 6 }, -- side button order (GDD 12.4)
-		ScreenFrac = 0.94, -- share of the screen the panel may fill before Ui.fitPanel caps it at its design size
-		-- T105 fill rule (default for every Panel.create without opts.Size): the frame fills the FREE area of its
+		-- T105 fill rule (every Panel.create): the frame fills the FREE area of its
 		-- ScreenGui (UI units): gui size minus, on desktop, the side-menu column (Responsive.leftColumnRight() +
 		-- FillGap) on the left so the side buttons stay clickable; nothing on the phone layout (the drawer closes on
 		-- tab choice). Then FillMargin (FillMarginTouch on the phone layout) on every side; size = min(free, FillMax)
 		-- per axis (caps ultrawide / 4K), centred in the free area; no aspect constraint. Recomputed on
-		-- Responsive.onChanged and gui AbsoluteSize changes. Size / SizeTouch / ScreenFrac above are kept for the
-		-- opt-out: a caller passing opts.Size gets the old ScreenFrac + Ui.fitPanel layout.
+		-- Responsive.onChanged and gui AbsoluteSize changes.
 		FillMargin = 16, FillMarginTouch = 8, FillGap = 12, FillMax = Vector2.new(1500, 940),
 		TabGap = 6, ListPadding = 6, ScrollBarThickness = 6, RowInset = 4, RowTextPad = 10,
 		FriendsHeaderLines = 3, -- Friends panel: header text lines above the player list (gifts, splashes+bonus, hint)
@@ -457,20 +455,17 @@ local Config = {
 		StackGapPx = 10, -- gap between the tool button and the HUD stack above the controls
 		ToolEdgePx = 24, -- tool button margin from the screen edge / bottom on touch
 		ToolThumbMaxPx = 76, -- comfortable thumb size cap for the tool button (px)
-		NarrowRiderAbove = 48, NarrowHintExtra = 12, -- units above the bar top (phones); hint extra pushes hints above the rider chip
+		NarrowHintExtra = 12, -- units above the bar top (phones); hint extra pushes hints above the rider chip
 		HintMinTextSize = 14, HintTouchHeight = 48,
-		HintWidthTouch = 0.62, HintHeightTouch = 0.07,
+		HintHeightTouch = 0.07,
 		HintSizeTouch = Vector2.new(380, 48), HintMaxTouch = Vector2.new(420, 50), -- HintMaxTouch: UISizeConstraint cap for the storm hint
 		-- Touch top stack (UI units): pill, goal card, side-button row, supercell chip
 		PillSizeTouch = Vector2.new(170, 40), PillTopTouch = 4, BannerGapTouch = 6,
 		GoalSizeTouch = Vector2.new(240, 58), GoalXTouch = 12, GoalGapTouch = 6, -- GoalGapTouch: gap under the pill
-		SideRowGapTouch = 8, SideRowSpacingTouch = 8, -- SideRowGapTouch: gap under the goal card
-		SideButtonTouch = Vector2.new(124, 60), -- side-menu button size on touch (UI units)
-		SupercellChipTouch = Vector2.new(240, 30), SupercellGapTouch = 8,
-		ThumbZoneTopFrac = 0.55, -- fraction of the ScreenGui height below which the left thumbstick zone starts
+		SideRowSpacingTouch = 8,
+		SupercellGapTouch = 8,
 		AuditEnabled = true, AuditTag = "LayoutBlock", AuditDelay = 0.5,
 		OverlapTolerancePx = 2, -- px of intersection ignored per axis by the layout audit
-		ThumbZoneWidthPx = 320, -- legacy (unused since T55): the audit's thumbstick zone is ThumbSidePx x ThumbZoneHeightPx
 		SideButtonMaxUnits = Vector2.new(180, 90), -- UISizeConstraint cap for side-menu buttons (UI units)
 		SideButtonMinUnits = Vector2.new(80, 32), -- UISizeConstraint floor for side-menu buttons (UI units)
 		HintMaxDesktop = Vector2.new(520, 56), -- UISizeConstraint cap for the bottom hint bars on desktop (stops before the side column)

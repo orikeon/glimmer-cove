@@ -19,7 +19,6 @@ export type PanelOpts = {
 	Name: string,
 	Title: string,
 	Tabs: { string }?,
-	Size: Vector2?,
 }
 
 export type PanelObj = {
@@ -65,7 +64,6 @@ end
 
 function Panel.create(opts: PanelOpts): PanelObj
 	local name = opts.Name
-	local explicitSize = opts.Size
 
 	local gui = Ui.screen(name .. GUI_SUFFIX)
 	gui.DisplayOrder = SIDE.PanelDisplayOrder
@@ -74,25 +72,19 @@ function Panel.create(opts: PanelOpts): PanelObj
 	local frame = Ui.frame({
 		Name = "Frame",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(P.ScreenFrac, P.ScreenFrac),
 		Parent = gui,
 	})
-	if explicitSize ~= nil then
-		-- Opt-out: the previous ScreenFrac + design-size cap layout.
-		Ui.fitPanel(frame, explicitSize)
-	else
-		-- T105: fill the free area of the gui (Config.Panel Fill* rule), in UI units. The anchor stays at the
-		-- centre so the OpenScale tween grows from the middle of the panel.
-		local function layoutFrame()
-			local pos, size = Responsive.panelFillRect(gui)
-			frame.Size = UDim2.fromOffset(size.X, size.Y)
-			frame.Position = UDim2.fromOffset(pos.X + size.X / 2, pos.Y + size.Y / 2)
-		end
-		layoutFrame()
-		Responsive.onChanged(layoutFrame)
-		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutFrame)
+	-- T105: fill the free area of the gui (Config.Panel Fill* rule), in UI units. The anchor stays at the
+	-- centre so the OpenScale tween grows from the middle of the panel. Both connections live as long as the
+	-- panel (panels are created once per session).
+	local function layoutFrame()
+		local pos, size = Responsive.panelFillRect(gui)
+		frame.Size = UDim2.fromOffset(size.X, size.Y)
+		frame.Position = UDim2.fromOffset(pos.X + size.X / 2, pos.Y + size.Y / 2)
 	end
+	layoutFrame()
+	Responsive.onChanged(layoutFrame)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutFrame)
 	Ui.corner(frame)
 	Ui.stroke(frame, Ui.colors.Accent)
 

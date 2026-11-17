@@ -24,10 +24,6 @@ GlimIcon.JournalView = {
 	Distance = P.JournalCamDistance,
 } :: View
 
-local function alive(viewport: ViewportFrame): boolean
-	return viewport.Parent ~= nil
-end
-
 function GlimIcon.create(speciesId: string, variantId: string, parent: Instance, view: View?): ViewportFrame
 	local v = view or GlimIcon.JournalView
 	local viewport = Instance.new("ViewportFrame")
@@ -43,7 +39,7 @@ function GlimIcon.create(speciesId: string, variantId: string, parent: Instance,
 			warn(`[GlimIcon] build failed for {speciesId}: {tostring(model)}`)
 			return
 		end
-		if not alive(viewport) then
+		if viewport.Parent == nil then
 			model:Destroy()
 			return
 		end
