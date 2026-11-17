@@ -16,6 +16,7 @@ local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Responsive = require(Lib:WaitForChild("Responsive"))
 local Sound = require(Lib:WaitForChild("Sound"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 local SettingsPanel = require(script.Parent:WaitForChild("SettingsPanel"))
@@ -106,9 +107,7 @@ local function fraction(a: number, b: number): number
 	return math.clamp(a / b, 0, 1)
 end
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
+local num = Read.num
 
 -- Layout ------------------------------------------------------------------------------------
 
@@ -558,18 +557,13 @@ function Hud.start()
 	State.onChanged("pearls", setPearls)
 	State.onChanged("shells", setShells)
 	State.onChanged("level", setLevel)
-	State.onChanged("xp", function()
-		refreshXp()
-	end)
-	State.onChanged("xpNext", function()
-		refreshXp()
-	end)
-	State.onChanged("bucket", function()
-		refreshBucket()
-	end)
-	State.onChanged("stats", function()
-		refreshBucket()
-	end)
+	-- Both refreshers read State themselves and ignore the listener's value argument.
+	for _, key in { "xp", "xpNext" } do
+		State.onChanged(key, refreshXp)
+	end
+	for _, key in { "bucket", "stats" } do
+		State.onChanged(key, refreshBucket)
+	end
 	refreshBucket()
 	refreshXp()
 end

@@ -224,6 +224,8 @@ function EventBanner.start()
 
 	task.spawn(weekdayToast)
 
+	-- Session-long by design (no GUI to outlive): the signals above and this poll run until the client leaves.
+	-- The only per-frame work, the beam's Heartbeat, is disconnected in hideBeam when Glow Hour ends.
 	task.spawn(function()
 		while true do
 			local now = WorldClock.now()

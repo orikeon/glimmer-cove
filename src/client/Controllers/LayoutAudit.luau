@@ -216,10 +216,6 @@ local function schedule()
 	end)
 end
 
-function LayoutAudit.init()
-	-- Nothing to prepare; hooks are made in start().
-end
-
 function LayoutAudit.start()
 	if started or not enabled() then
 		return

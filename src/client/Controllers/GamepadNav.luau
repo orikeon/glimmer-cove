@@ -26,8 +26,7 @@ local openGen = 0
 
 local function playerGui(): PlayerGui?
 	local player = Players.LocalPlayer
-	local pg = player and player:FindFirstChildOfClass("PlayerGui")
-	return pg
+	return player and player:FindFirstChildOfClass("PlayerGui")
 end
 
 local function usingGamepad(): boolean
@@ -137,10 +136,6 @@ local function onOpenPanelChanged(screen: ScreenGui)
 			GuiService.SelectedObject = button
 		end
 	end)
-end
-
-function GamepadNav.init()
-	-- Nothing to prepare; bindings are made in start().
 end
 
 function GamepadNav.start()

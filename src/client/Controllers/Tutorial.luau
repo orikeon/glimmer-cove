@@ -16,6 +16,7 @@ local Upgrades = require(Shared:WaitForChild("Data"):WaitForChild("Upgrades"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Responsive = require(Lib:WaitForChild("Responsive"))
+local Read = require(Lib:WaitForChild("Read"))
 local State = require(script.Parent:WaitForChild("State"))
 
 local T = Config.Tutorial
@@ -58,20 +59,14 @@ local gui: ScreenGui? = nil
 local bar: Frame? = nil
 local label: TextLabel? = nil
 local targetPart: Part? = nil
-local targetAttachment: Attachment? = nil
 local rootAttachment: Attachment? = nil
 local beam: Beam? = nil
 local lastPulse = -math.huge
 local conns: { RBXScriptConnection } = {}
 local unsubs: { () -> () } = {}
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
-
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
+local num = Read.num
+local tbl = Read.tbl
 
 local function rootPart(): BasePart?
 	local character = player.Character
@@ -231,7 +226,6 @@ local function ensureBeam(): Beam
 	part.Parent = Workspace
 
 	targetPart = part
-	targetAttachment = attach
 	beam = b
 	return b
 end
@@ -291,7 +285,7 @@ local function cleanup()
 	if gui then
 		gui:Destroy()
 	end
-	targetPart, targetAttachment, rootAttachment, beam = nil, nil, nil, nil
+	targetPart, rootAttachment, beam = nil, nil, nil
 	gui, bar, label = nil, nil, nil
 end
 

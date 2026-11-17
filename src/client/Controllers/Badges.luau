@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
+local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
 
@@ -23,13 +24,8 @@ local goalsBadge: TextLabel? = nil
 local coveBadge: TextLabel? = nil
 local started = false
 
-local function num(v: any): number
-	return if type(v) == "number" and v == v then v else 0
-end
-
-local function tbl(v: any): { [any]: any }
-	return if type(v) == "table" then v else {}
-end
+local num = Read.num
+local tbl = Read.tbl
 
 local function questClaimable(q: { [any]: any }): boolean
 	return num(q.Progress) >= num(q.Target) and q.Claimed ~= true

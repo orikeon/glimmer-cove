@@ -296,6 +296,8 @@ function SettingsPanel.start()
 	end
 	started = true
 
+	-- Session-long by design: the panel and its sliders are built once in init and never rebuilt, so these
+	-- connections (and the per-slider ones in makeSlider, owned by their Instances) live as long as the client.
 	UserInputService.InputChanged:Connect(function(input: InputObject)
 		local slider = dragSlider
 		local start = dragInput
