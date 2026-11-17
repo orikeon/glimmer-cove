@@ -2722,7 +2722,7 @@
         "Config.Loading.HubReadyWait = 14 and StreamMaxSeconds = 14; Loading.client.luau DEFAULTS mirror them.",
         "Reign's Studio check with the probe on: '[WorldService] hub decor built' reports well under 10 s, lanterns and rocks are 'first seen' before 'screen hidden', and no lantern pop-in after the screen fades."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
