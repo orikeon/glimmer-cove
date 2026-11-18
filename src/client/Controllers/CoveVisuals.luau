@@ -30,6 +30,7 @@ local WorldClock = require(Shared:WaitForChild("WorldClock"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Fx = require(Lib:WaitForChild("Fx"))
 local GlimBuilder = require(Lib:WaitForChild("GlimBuilder"))
+local GlimFx = require(Lib:WaitForChild("GlimFx"))
 local Sound = require(Lib:WaitForChild("Sound"))
 local Quality = require(Lib:WaitForChild("Quality"))
 
@@ -64,6 +65,7 @@ type Slot = {
 	pos: Vector3,
 	facing: Vector3,
 	phase: number,
+	fx: (() -> ())?, -- GlimFx aura cleanup (T156), nil for residents without an aura
 }
 
 type PlotEntry = {
@@ -204,6 +206,11 @@ local function removeSlot(e: PlotEntry, i: number)
 		return
 	end
 	e.slots[i] = nil
+	local fx = slot.fx
+	slot.fx = nil
+	if fx then
+		fx()
+	end
 	local m = slot.model
 	slot.model = nil
 	if m then
@@ -216,7 +223,8 @@ local function addSlot(e: PlotEntry, i: number, key: string, pool: BasePart, bur
 	local out = Vector3.new(math.cos(a), 0, math.sin(a))
 	local c = pool.Position
 	local pos = Vector3.new(c.X, topY(pool) + P.Lift, c.Z) + out * Config.Cove.ResidentRadius
-	local slot: Slot = { key = key, model = nil, pos = pos, facing = out, phase = rng:NextNumber(0, L.BobPhaseMax) }
+	local slot: Slot =
+		{ key = key, model = nil, pos = pos, facing = out, phase = rng:NextNumber(0, L.BobPhaseMax), fx = nil }
 	e.slots[i] = slot
 	if burst then
 		Fx.burst(pos, accentOf(key), P.BurstCount)
@@ -235,6 +243,7 @@ local function addSlot(e: PlotEntry, i: number, key: string, pool: BasePart, bur
 		result:PivotTo(CFrame.lookAt(pos, pos + out))
 		result.Parent = getFolder()
 		slot.model = result
+		slot.fx = GlimFx.attach(result, key, V.ResidentScale)
 	end)
 end
 

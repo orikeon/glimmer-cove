@@ -1182,6 +1182,32 @@ local Config = {
 		} },
 	},
 
+	-- Rare-Glim sparkle aura (T156, client/Lib/GlimFx; used by CoveVisuals residents and pets). A species whose
+	-- Rarity is true in Rarities gets an Attachment + ParticleEmitter + PointLight on its model's PrimaryPart.
+	-- Rate (particles/s), Lifetime (s, min..max), Size (studs, shrinks to 0), Speed (studs/s, min..max) are scaled
+	-- by the model scale passed to GlimFx.attach (Rate too, so smaller models emit fewer). Spread: SpreadAngle in
+	-- degrees. Colour = species Accent lerped toward the rarity colour by ColorBlend (0 = accent, 1 = rarity);
+	-- LightEmission 0..1. LightRange (studs, scaled) / LightBrightness: the soft PointLight. Below MinQuality
+	-- (Enum.SavedQualitySetting 1..10) the emitters run at Rate 0; the light stays.
+	GlimFx = {
+		MinQuality = 4,
+		Rate = 6,
+		LifetimeMin = 0.8, LifetimeMax = 1.6,
+		Size = 0.35,
+		SpeedMin = 0.5, SpeedMax = 1.5,
+		Spread = Vector2.new(180, 180),
+		LightEmission = 1,
+		ColorBlend = 0.5,
+		LightRange = 6,
+		LightBrightness = 0.8,
+		Name = "GlimFxAura",
+		-- Assets.get key for the sparkle particle texture; nil ID keeps the default ParticleEmitter texture.
+		TextureKey = "fx_sparkle",
+		-- Warning when Quality.onChanged fails to subscribe; %s = the error.
+		WarnWatch = "[GlimFx] graphics level changes not watched: %s",
+		Rarities = { Legendary = true } :: { [string]: boolean },
+	},
+
 	-- Client effects (client/Lib/Fx). Pools are instance counts; TextRise in studs, TextTime in seconds.
 	Fx = {
 		EmitterPool = 12, RingPool = 6, TextPool = 8, TextRise = 3, TextTime = 0.8,
