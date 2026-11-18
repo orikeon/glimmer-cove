@@ -3267,7 +3267,7 @@
         "No require cycle (CoveService does not require PetService).",
         "Studio check (manual): with a pass forced owned (temporary hasPass override in Studio only, not committed) take a resident as a pet and put it back."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T158",
