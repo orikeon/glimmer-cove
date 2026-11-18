@@ -3220,7 +3220,7 @@
         "CoveVisuals only gains pickResident; residents, followers, decor, statues behave exactly as before; Glim parts stay CanQuery = false.",
         "Studio check (manual): click own and a visited pool's Glims on desktop and phone emulator."
       ],
-      "status": "blocked"
+      "status": "done"
     },
     {
       "id": "T156",
