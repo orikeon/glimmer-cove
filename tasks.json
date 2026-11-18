@@ -3473,7 +3473,7 @@
         "A player who already redeemed RELEASE never gets the prompt.",
         "Works in Staging and Live (no store ids involved)."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
