@@ -3450,7 +3450,7 @@
         "Store has a Codes tab with input, Redeem button and result line, usable on phone; StorePanel.openCodes(prefill) exists.",
         "Data/Promos.Codes ships with no active code (RELEASE is task 2/2)."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T166",
