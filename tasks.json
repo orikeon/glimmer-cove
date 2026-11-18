@@ -3423,7 +3423,7 @@
         "Config.Loading.Probe and Config.Responsive.Probe come from Env.pick and are false in every environment; Loading.client.luau fallback Probe stays false.",
         "Server prints one '[Env] ...' line at start; no gameplay, remote, DataStore or UI change."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
