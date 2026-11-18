@@ -1,0 +1,22 @@
+{
+  "id": "T-NEXT",
+  "title": "Promo codes 2/2: check-in strip in Goals -> Today, code RELEASE (7 days x 10 Star Shells) and welcome prompt for new players",
+  "max_turns": 30,
+  "description": "POST-FREEZE CHANGE: Reign explicitly asked for this feature after the release feature freeze (2026-11-18). Keep the risk small: new code in new modules, only thin hooks in existing services, no change to existing save fields, purchases, streak or quest logic. Must work the same in Staging and Live (T164, src/shared/Env.luau): codes are not tied to store ids, so a code that grants a pass works even where that pass Id/StagingId is 0 (ownership comes from the profile, see below). Each universe has its own DataStore, so redemptions are per universe, that is expected. Needs task 1/2 (PromoService, 'promos' state, ClaimPromoCheckIn, StorePanel.openCodes).\n\n1. GoalsPanel, Today tab: under the normal login streak section, one section per entry of State 'promos'.CheckIns: header '<Title>: check-in <Count>/<Days>', a row of Days small cells (claimed / today / upcoming, same look as the streak day cells, reuse the existing helpers) and a Claim button when CanClaim (fires ClaimPromoCheckIn with the code), otherwise 'Come back tomorrow'. Rebuild on State.onChanged('promos') like 'streak'. The strip must also show while Goals is locked (level 1): the locked view then shows only the promo strips plus the existing lock text, or (simpler, pick one and say which) keep it as is if Goals is unlocked at level 2 for every new player within the first minutes. Claimable promo check-in counts toward the existing Goals 'something to claim' badge if one exists.\n\n2. Add the first code to Data/Promos.luau:\n   RELEASE = { CheckIn = { Days = 7, Title = 'Launch week gift', Rewards = { { Kind = 'StarShells', Amount = 10 } } }, Welcome = true }  (no Expires for now; comment that Reign can set one).\n\n3. Welcome prompt for new players. Server (PromoService): state 'promoWelcome' = the Welcome code (first enabled row with Welcome = true) when the player has NOT redeemed it and profile.promoWelcomeSeen ~= true, else nil. New profile field promoWelcomeSeen (default false, ProfileTemplate). RemoteEvent 'PromoWelcomeSeen' (no args, rate-limited) sets it true and syncs. Client: new small controller PromoWelcome.luau shows a centred modal card once 'promoWelcome' is set AND the tutorial is done (State 'tutorial' == true; wait for it, do not interrupt the first-60-seconds onboarding) and no other panel is open (wait / retry like other popups). Text (Config.Promos.Text.Welcome*, {code} substituted):\n   Title: 'Welcome to Glimmer Cove!'\n   Body: 'Thanks for joining us at launch! Here is a gift code: RELEASE. It unlocks a launch-week check-in: 10 Star Shells every day for 7 days. Redeem it now?'\n   Buttons: 'Redeem' (primary) and 'Later'.\n   'Redeem' -> StorePanel.openCodes(code) (box prefilled, the player presses Redeem themselves) + fire PromoWelcomeSeen. 'Later' -> fire PromoWelcomeSeen and close; the code still works from the Store any time. Shown at most once per profile. Existing profiles that never saw it also get it once (fine: at launch everyone is new).\n   Phone-friendly, uses the Ui/Panel style (fonts, colours, button min size), closes on Escape/B = Later.\n\nIn the final message: files changed, a screenshot-free description of where the strip and the prompt appear, and the exact prompt text.",
+  "files": [
+    "src/client/Controllers/GoalsPanel.luau",
+    "src/client/Controllers/PromoWelcome.luau",
+    "src/shared/Data/Promos.luau",
+    "src/shared/Config.luau",
+    "src/shared/Remotes.luau",
+    "src/server/ProfileTemplate.luau",
+    "src/server/Services/PromoService.luau"
+  ],
+  "acceptance": [
+    "Every touched Luau file starts with --!strict; task.* only; strings and numbers in Config.Promos.",
+    "After redeeming RELEASE, Goals -> Today shows 'Launch week gift: check-in 0/7' next to the normal streak; one claim per UTC day gives exactly 10 Star Shells; after 7 claims the strip disappears; the normal streak is unchanged.",
+    "The welcome prompt appears once per profile, only after the tutorial is done, never on top of an open panel; Redeem opens Store -> Codes with RELEASE prefilled; Later closes it; neither redeems automatically.",
+    "A player who already redeemed RELEASE never gets the prompt.",
+    "Works in Staging and Live (no store ids involved)."
+  ]
+}
