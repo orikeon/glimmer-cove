@@ -3382,7 +3382,7 @@
         "No server, remote, profile, Lure/Scoop/CatchService or NodeVisuals change; the default world prompts are untouched.",
         "Studio check (manual): phone emulator in Kelp Shallows after Chime, catch several curious Glims in a row with the button only; Shell Flats shells; release early cancels; no '[Lure] ignored hold' warning on full holds; LayoutAudit clean on phone viewports."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T163",
