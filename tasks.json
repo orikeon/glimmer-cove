@@ -3283,7 +3283,7 @@
         "Pets in locked slots (pass not owned) give nothing; no double counting when a key moves between pool and pet slot.",
         "Studio check (manual): pool rate in CovePanel rises by 2x the Glim's own rate after taking it as a pet (it left the pool, so net +1x)."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T159",
