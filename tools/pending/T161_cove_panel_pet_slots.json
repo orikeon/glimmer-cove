@@ -1,0 +1,20 @@
+[
+  {
+    "id": "T161",
+    "title": "Cove panel, Pool tab: two pet slots (lock / pet / empty) with an inventory to choose or send a pet back",
+    "max_turns": 50,
+    "description": "User request 2026-11-18 (Glim click card + pets, part 7 of 7). Pets must also be manageable without clicking the pool. CovePanel's Pool tab gets a 'Pets' row of Config.Pets.MaxSlots slots under the pool slots, built with the T106 kit (SlotGrid, Inventory, ItemIcon / drawGlim) exactly like the pool slots; do not build a second slot or inventory implementation.\n\nCurrent code (read first): CovePanel buildPoolTab, poolGrid (SlotGrid.new), lockedCell, emptyCell, drawGlim, ownedGlims, inventoryItems, openInventory, glimLines, placeResident (fires SetResident). State 'pets' { Slots, Keys }, 'passes', remote 'SetPet'.\n\n1. 'Pets' SlotGrid (Count = MaxSlots, Caption 'Left' / 'Right'): slot > Slots -> locked cell 'Unlock' (press = same pass prompt as T160, shared helper); empty unlocked -> emptyCell 'Add pet'; filled -> drawGlim icon, Label name, Action 'Change'.\n2. Pressing an unlocked slot opens Inventory 'Choose a pet': owned Glims (same ordering as the pool inventory), lines show the x2 bonus (2 x rate, trait x2); badges 'In pool' for residents and 'Pet' for the other slot's pet. Actions: 'Make pet' (SetPet(slot, key); a resident leaves the pool, server handles it); for the current pet 'Send to pool' only if a pool slot is free (fires SetResident(freeSlot, key)) and 'Remove' (SetPet(slot, '')).\n3. Pool inventory: a Glim that is currently a pet shows a 'Pet' badge; placing it in the pool still works (server clears the pet slot, T157).\n4. Refresh on State 'pets' and 'passes' changes (coalesce like the existing refresh).",
+    "files": [
+      "src/client/Controllers/CovePanel.luau",
+      "src/client/Controllers/GlimCard.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "Use the T106 kit (SlotGrid, Inventory, ItemIcon) exactly like the pool slots; no second slot or inventory implementation.",
+      "Pool tab shows Left / Right pet slots: locked ones prompt the pass, unlocked ones open the pet inventory with Make pet / Send to pool / Remove firing only SetPet / SetResident.",
+      "Residents and pets are badged in both inventories; existing pool, decor and upgrade tabs are unchanged.",
+      "Studio check (manual): add, swap and remove pets from the panel on desktop and phone."
+    ]
+  }
+]

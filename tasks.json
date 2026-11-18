@@ -3201,6 +3201,146 @@
         "Final message lists the changes per file with line counts before -> after and the 'KEPT (unsure)' / 'TO DELETE' lists."
       ],
       "status": "done"
+    },
+    {
+      "id": "T155",
+      "title": "Click a Glim in a cove pool: info card (BillboardGui) above it",
+      "max_turns": 50,
+      "description": "User request 2026-11-18 (Glim click card + pets, part 1 of 7). Clicking (mouse) or tapping (touch) a resident Glim floating around any CovePlot pool shows a small info card above that Glim. Client only; no server, remote or profile change.\n\nCurrent code (read first): client/Controllers/CoveVisuals.luau builds residents per plot from the plot Model attribute 'Residents' (comma list of 'species:variant', '' = empty) only near the camera (buildResidents/unbuildResidents, PlotEntry.slots[i] = { key, model, pos, facing, phase }); GlimBuilder parts are CanQuery = false, so world raycasts never hit them. shared/GlimInfo.luau has displayName, species, variant, rarityRow, rarityColor, trait (Line), poolRate(key, count), stars(count). Client State: 'glims' (raw profile glims: key -> times caught), 'residents', 'pool'. CovePanel already formats rate text (P.PoolRateBadgeText) and bond text (P.PoolBondText): reuse those Config strings, do not duplicate them.\n\n1. CoveVisuals: add a read-only export `CoveVisuals.pickResident(ray: Ray, maxDistance: number, radius: number): Pick?` where Pick = { key: string, model: Model, plot: Model, slot: number, ownerId: number } (ownerId via the existing ownerId(e) helper). It tests every built slot with a model (ray vs sphere of `radius` around the model pivot, only hits closer than maxDistance) and returns the nearest hit. Do not change any existing CoveVisuals behaviour, and do not set CanQuery on Glim parts.\n2. New client/Controllers/GlimCard.luau (init/start like other controllers, registered in client Main the same way): UserInputService input. Mouse: MouseButton1 InputBegan -> InputEnded with gameProcessedEvent false. Touch: a tap = touch ended within Config.GlimCard.TapTime seconds and Config.GlimCard.TapSlop pixels of its start (camera drags never open the card). Ignore input while a fullscreen panel is open (Ui.openPanelName() ~= ''). Build the ray with Camera:ViewportPointToRay and call pickResident(ray, Config.GlimCard.PickDistance, Config.GlimCard.PickRadius).\n3. Card = one reused BillboardGui (AlwaysOnTop, Adornee = picked model.PrimaryPart, StudsOffset / Size from Config.GlimCard, built with Ui.frame/Ui.label/Ui.corner/Ui.stroke) parented to the player's PlayerGui. Lines: (a) GlimInfo.displayName in the rarity colour; (b) '<Rarity>' plus ' · <Variant name>' when the variant is not normal; (c) the trait Line; and only when ownerId == LocalPlayer.UserId: (d) pool rate of this resident (GlimInfo.poolRate(key, State glims[key])) with the existing rate format, (e) bond stars text. On someone else's pool show only (a)-(c). Leave an empty bottom row Frame named 'Actions' (T160 puts buttons there).\n4. The card closes on: a click/tap that picks nothing or another Glim (that one opens instead), Escape, Config.GlimCard.AutoHide seconds, the model being destroyed/unbuilt (Adornee Parent nil, checked on a cheap interval), or the camera farther than Config.GlimCard.CloseDistance. Pop it in with Ui.pop. Disconnect everything on close.\n5. Config: new section Config.GlimCard { PickDistance, PickRadius, TapTime, TapSlop, AutoHide, CloseDistance, Size, StudsOffset, colours, text formats } with one comment line per key.",
+      "files": [
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/client/Controllers/GlimCard.luau",
+        "src/client/Main.client.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Clicking / tapping a resident Glim in any pool shows a card above it with name (rarity colour), rarity (+ variant), trait line; on the own pool also pearls/min and bond stars from existing GlimInfo functions.",
+        "Camera drags on touch never open the card; clicks on UI never open it; clicking empty space, Escape, timeout, distance or the Glim being unbuilt closes it.",
+        "CoveVisuals only gains pickResident; residents, followers, decor, statues behave exactly as before; Glim parts stay CanQuery = false.",
+        "Studio check (manual): click own and a visited pool's Glims on desktop and phone emulator."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T156",
+      "title": "Legendary Glims in pools get a sparkle particle aura (shared GlimFx helper)",
+      "description": "User request 2026-11-18 (Glim click card + pets, part 2 of 7). Legendary residents (species Rarity == 'Legendary') get a special particle aura so they stand out in the pool. The effect lives in a small reusable helper so T159 (pets) uses the same one.\n\nCurrent code: CoveVisuals.addSlot builds a resident with GlimBuilder.build(speciesId, variantId, V.ResidentScale) and parents it to the CoveVisuals folder; removeSlot destroys the model. Quality: client/Lib/Quality.luau (level(), onChanged(fn)); CoveVisuals already uses watchQuality for other effects. Fx.luau has one-shot bursts only.\n\n1. New client/Lib/GlimFx.luau: `GlimFx.attach(model: Model, key: string, scale: number): (() -> ())?` returns nil for non-legendary keys; for legendary ones adds to model.PrimaryPart an Attachment with a ParticleEmitter (sparkles in the species Accent colour blended with the Legendary rarity colour, LightEmission, Size/Rate/Lifetime/Speed/SpreadAngle scaled by `scale`, Texture = Assets.get('fx_sparkle') or leave the default texture when nil) and a soft PointLight (Range/Brightness from Config). Returns a cleanup function. Emitter Rate is 0 below Config.GlimFx.MinQuality; `GlimFx.setQuality(level)` is not needed: the helper subscribes once to Quality.onChanged and updates every live emitter it created (weak-keyed table, entries removed on cleanup / model Destroying).\n2. CoveVisuals: after a resident model is built call GlimFx.attach(model, key, V.ResidentScale) and keep the cleanup in the Slot; call it in removeSlot before Destroy. Nothing else changes.\n3. Config.GlimFx { MinQuality, Rate, Lifetime, Size, Speed, Spread, LightRange, LightBrightness, Rarities = { Legendary = true } } (Rarities so Epic can be switched on later without code).",
+      "files": [
+        "src/client/Lib/GlimFx.luau",
+        "src/client/Controllers/CoveVisuals.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Every Legendary resident in any built pool shows the sparkle aura and light; other rarities show nothing new.",
+        "Below Config.GlimFx.MinQuality the emitters stop (Rate 0) and resume when quality goes back up; nothing leaks when residents are rebuilt or the plot is culled.",
+        "GlimFx.attach is a standalone helper (no CoveVisuals dependency) usable by other controllers.",
+        "Studio check (manual): a pool with a Legendary resident at high and low graphics quality."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T157",
+      "title": "Pets, server core: two pet slots unlocked by game passes, SetPet remote, profile + state + player attribute",
+      "max_turns": 55,
+      "description": "User request 2026-11-18 (Glim click card + pets, part 3 of 7). A Glim from the player's own collection can be taken as a pet (it floats near a shoulder, T159, and gives x2 its normal bonus, T158). There are two pet slots (slot 1 = left shoulder, slot 2 = right shoulder); each is unlocked by its own game pass. A key is either a resident OR a pet, never both: taking a resident as a pet empties its pool slot; placing a pet into the pool clears its pet slot. This task: data, passes, remote, state, replication only (no bonus, no visuals, no UI).\n\nCurrent code (read first): server/ProfileTemplate.luau (residents array, deepFill gives old profiles new fields); server/Services/CoveService.luau (residentsOf, residentAt, slotCount, place(player, profile, slot, key, vacate) with accrue before/after, onSetResident validation, StateService.sync(player, 'residents')); StatService Derived + Config.Base; MonetizationService (PASSES from Config.Store.Passes, hasPass, 'passes' StatService source, applyChange); shared/Data/Store.luau Passes rows (Id = 0 = disabled, StorePanel lists them automatically); shared/Remotes.luau name lists; server/RateLimit.luau; server/Util.luau validators; CatchService sets the player attribute 'Bucket' the same way pets will be replicated.\n\n1. Profile: `pets = { '', '' }` (array of keys, '' = empty), comment 'T157'.\n2. Store.luau Passes: two rows Key 'pet_slot_1' and 'pet_slot_2', Id = 0, Price from Config placeholder (99 and 149 Robux), Name 'Pet Perch (Left)' / 'Pet Perch (Right)', Line 'Carry a Glim on your shoulder', Contents { 'Unlocks a pet slot', 'A pet gives double its usual bonus' }, no Grants.\n3. Derived.PetSlots (Config.Base.PetSlots = 0). MonetizationService 'passes' source: each owned pet pass adds 1, clamp to Config.Pets.MaxSlots (2). Slots are counted, not tied to a pass: the first owned slot is slot 1 (left).\n4. New server/Pets.luau (pure profile helpers, no service requires, so CoveService and PetService can both use it without a require cycle): petsOf(profile) (normalises to Config.Pets.MaxSlots strings), slotOf(profile, key): number?, clear(profile, key): boolean, publish(player, profile, slots) sets player attribute Config.Pets.Attribute ('Pets') to the comma list of keys in slots 1..slots (locked slots publish '').\n5. New server/Services/PetService.luau (added to Main ORDER after CoveService and before MonetizationService): remote 'SetPet'(slot, key). Validate: Util int slot 1..Derived.PetSlots, string key; key '' clears the slot; otherwise GlimInfo.valid(key) and profile.glims[key] >= 1. If the key is a resident: remove it from the pool through a new CoveService.removeResident(player, key) (uses place with EMPTY, so pool accrual and 'residents' sync stay correct). If the key is in the other pet slot, move it. Rate-limit like SetResident (new RateLimit key 'SetPet', same Config shape). After a change: StatService.recompute, CoveService.refresh, sync 'pets', Pets.publish.\n6. CoveService.onSetResident: when the placed key is a pet, Pets.clear it first (same change) then publish + sync 'pets' via a small callback set by PetService (CoveService.onPetCleared(fn)) or by firing Bus; pick one, no require cycle.\n7. State 'pets' provider: { Slots = Derived.PetSlots, Keys = petsOf(profile) }. Re-publish attribute + sync 'pets' on load, on CharacterAdded and after pass changes (hook MonetizationService.applyChange through StatService recompute: add a PetService.refresh(player) that MonetizationService.applyChange calls).\n8. Config.Pets { MaxSlots = 2, Attribute = 'Pets', PassKeys = { 'pet_slot_1', 'pet_slot_2' } } + Config.Monetization prices if the Store rows read them.",
+      "files": [
+        "src/server/ProfileTemplate.luau",
+        "src/server/Pets.luau",
+        "src/server/Services/PetService.luau",
+        "src/server/Services/CoveService.luau",
+        "src/server/Services/StatService.luau",
+        "src/server/Services/MonetizationService.luau",
+        "src/server/Main.server.luau",
+        "src/server/RateLimit.luau",
+        "src/shared/Remotes.luau",
+        "src/shared/Data/Store.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Server is authoritative: SetPet validates typeof and range of both arguments, slot <= Derived.PetSlots, ownership of the key, and is rate-limited; bad calls are ignored silently.",
+        "With no pet pass Derived.PetSlots = 0 and SetPet does nothing; each owned pet pass adds one slot (max 2).",
+        "A key is never both a resident and a pet: taking a resident as a pet empties its pool slot (pool rate accrued before the change), placing a pet in the pool clears the pet slot.",
+        "profile.pets saves and loads; old profiles get { '', '' }; state 'pets' and the 'Pets' player attribute update after every change, on load and on respawn.",
+        "No require cycle (CoveService does not require PetService).",
+        "Studio check (manual): with a pass forced owned (temporary hasPass override in Studio only, not committed) take a resident as a pet and put it back."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T158",
+      "title": "Pets give double their normal bonus: pool pearls and archetype trait x Config.Pets.BonusMult",
+      "description": "User request 2026-11-18 (Glim click card + pets, part 4 of 7). A pet gives x2 its usual Glim bonus while it is in an unlocked pet slot. 'Usual bonus' = what the same Glim gives as a pool resident: (a) its pearls per minute GlimInfo.poolRate(key, count) into the clam, and (b) its archetype trait (Traits in Data/Glims: PoolFactor is already inside poolRate; ClamMinutes, XpAdd, LighthouseAdd, SpeedAdd).\n\nCurrent code: CoveService.rate sums GlimInfo.poolRate over residents, then * Derived.PoolMult * WorldMods Pearls * boost; CoveService.traitsSource adds trait values of residents to Derived. T157 added server/Pets.luau (petsOf) and Derived.PetSlots.\n\n1. CoveService.rate: also add, for every pet in slots 1..Derived.PetSlots, GlimInfo.poolRate(key, glims[key]) * Config.Pets.BonusMult (before the existing PoolMult / WorldMods / boost multipliers, so they apply to pets the same way). Offline accrual and the clam cap follow automatically because they use rate().\n2. CoveService.traitsSource: also add each pet's trait values * Config.Pets.BonusMult (ClamMinutes, XpAdd, LighthouseAdd, SpeedAdd). Locked slots (> PetSlots) give nothing.\n3. Config.Pets.BonusMult = 2 with a comment. Make sure pool state 'pool' (Rate) refreshes after pet changes (T157 already calls CoveService.refresh).",
+      "files": [
+        "src/server/Services/CoveService.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "A pet in an unlocked slot adds exactly BonusMult x its resident pool rate to CoveService.rate and BonusMult x its trait values to Derived; a resident is unaffected.",
+        "Pets in locked slots (pass not owned) give nothing; no double counting when a key moves between pool and pet slot.",
+        "Studio check (manual): pool rate in CovePanel rises by 2x the Glim's own rate after taking it as a pet (it left the pool, so net +1x)."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T159",
+      "title": "Pets visuals: small Glims hovering at each player's shoulders, seen by everyone",
+      "max_turns": 45,
+      "description": "User request 2026-11-18 (Glim click card + pets, part 5 of 7). Every player's pets (player attribute Config.Pets.Attribute 'Pets', comma list, slot 1 = left shoulder, slot 2 = right; '' = empty, set by T157) are rendered on all clients as small Glims hovering near the shoulders.\n\nCurrent code to follow: CoveVisuals bucket followers (trackPlayer/untrackPlayer, onCharacter, PlayerEntry, bucketKeys reads the 'Bucket' attribute, GlimBuilder.build in task.spawn with the stale-result check, single Heartbeat step, bob()). Keep pets in a NEW controller, do not grow CoveVisuals further. T156 GlimFx.attach for the legendary aura.\n\n1. New client/Controllers/PetVisuals.luau (registered in client Main): tracks players and their 'Pets' attribute; per pet slot builds GlimBuilder.build(species, variant, Config.Pets.Scale) + GlimFx.attach(model, key, Config.Pets.Scale), parented to its own Workspace folder (no collisions, CanQuery false as built).\n2. One RenderStepped/Heartbeat step: target = HumanoidRootPart.CFrame * CFrame.new(Config.Pets.Offsets[slot]) (left = -X, right = +X, a bit up and back so it sits above the shoulder), plus a gentle bob and slow yaw sway; smooth with exp lerp (Config.Pets.FollowSpeed) and snap when farther than Config.Pets.SnapDistance (teleports, respawn). Face the player's look direction.\n3. Culling: other players' pets only within Config.Pets.RenderRadius of the camera; local player's pets hidden while in first person (camera within Config.Pets.FirstPersonDistance of the head). Rebuild only changed slots; destroy on CharacterRemoving / PlayerRemoving; disconnect everything.\n4. Small Fx.burst at the shoulder when a pet appears (Config.Pets.SpawnBurst).\n5. Config.Pets: Scale, Offsets = { Vector3 left, Vector3 right }, FollowSpeed, SnapDistance, BobHeight, BobRate, RenderRadius, FirstPersonDistance, SpawnBurst.",
+      "files": [
+        "src/client/Controllers/PetVisuals.luau",
+        "src/client/Main.client.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Each player's pets hover at the left / right shoulder, scaled down, bobbing, following smoothly while walking, swimming and jumping; visible to other players.",
+        "Legendary pets show the GlimFx aura; pets vanish when the slot empties, the player respawns cleanly, and nothing leaks on leave.",
+        "Bucket followers, residents and CoveVisuals are unchanged.",
+        "Studio check (manual, 2-player test server): both players see each other's pets; first person hides your own."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T160",
+      "title": "Glim card: 'Take as pet' / 'Unlock pet slot' / replace buttons for Glims in your own pool",
+      "max_turns": 45,
+      "description": "User request 2026-11-18 (Glim click card + pets, part 6 of 7). The T155 card (client/Controllers/GlimCard.luau, empty 'Actions' row) gets pet actions, only when the picked Glim is in the LOCAL player's own pool (Pick.ownerId == LocalPlayer.UserId).\n\nData: client State 'pets' = { Slots, Keys } (T157), 'passes' (owned pass keys), Config.Pets.PassKeys, Config.Store.Passes rows (Id 0 = disabled), remote 'SetPet'(slot, key). StorePanel already prompts pass purchases with MarketplaceService:PromptGamePassPurchase (StorePanel ~line 117): reuse that logic (export a small StorePanel.promptPass(key) if needed) instead of copying it.\n\n1. Preview line on the card (own pool): 'As a pet: +<x2 rate>/min, <trait line> x2' (format in Config.GlimCard).\n2. Actions: Slots == 0 -> 'Unlock pet slot' (prompts the first not-owned pet pass with Id ~= 0; when all are Id 0 show a Toasts message Config.GlimCard.PetSoonText instead). A free unlocked slot -> 'Take as pet' (fires SetPet(firstFreeSlot, key), closes the card, small toast). All unlocked slots full -> one button per slot 'Swap with <pet name>' (fires SetPet(slot, key)); if fewer than MaxSlots are unlocked, also an 'Unlock 2nd slot' button as above.\n3. Buttons use the existing Ui.button style and Config colours; the card resizes for 1-3 buttons. Other players' pools: no Actions row content.",
+      "files": [
+        "src/client/Controllers/GlimCard.luau",
+        "src/client/Controllers/StorePanel.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Own pool card shows the x2 preview and exactly the right buttons for 0 slots / free slot / all full; other pools show none.",
+        "'Take as pet' fires only SetPet with a valid slot; the Glim leaves the pool and appears at the shoulder (server does the work).",
+        "Unlock prompts the real game pass via the existing StorePanel purchase path; disabled passes (Id 0) show a toast, never call MarketplaceService.",
+        "Studio check (manual): all three button states on desktop and phone."
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "T161",
+      "title": "Cove panel, Pool tab: two pet slots (lock / pet / empty) with an inventory to choose or send a pet back",
+      "max_turns": 50,
+      "description": "User request 2026-11-18 (Glim click card + pets, part 7 of 7). Pets must also be manageable without clicking the pool. CovePanel's Pool tab gets a 'Pets' row of Config.Pets.MaxSlots slots under the pool slots, built with the T106 kit (SlotGrid, Inventory, ItemIcon / drawGlim) exactly like the pool slots; do not build a second slot or inventory implementation.\n\nCurrent code (read first): CovePanel buildPoolTab, poolGrid (SlotGrid.new), lockedCell, emptyCell, drawGlim, ownedGlims, inventoryItems, openInventory, glimLines, placeResident (fires SetResident). State 'pets' { Slots, Keys }, 'passes', remote 'SetPet'.\n\n1. 'Pets' SlotGrid (Count = MaxSlots, Caption 'Left' / 'Right'): slot > Slots -> locked cell 'Unlock' (press = same pass prompt as T160, shared helper); empty unlocked -> emptyCell 'Add pet'; filled -> drawGlim icon, Label name, Action 'Change'.\n2. Pressing an unlocked slot opens Inventory 'Choose a pet': owned Glims (same ordering as the pool inventory), lines show the x2 bonus (2 x rate, trait x2); badges 'In pool' for residents and 'Pet' for the other slot's pet. Actions: 'Make pet' (SetPet(slot, key); a resident leaves the pool, server handles it); for the current pet 'Send to pool' only if a pool slot is free (fires SetResident(freeSlot, key)) and 'Remove' (SetPet(slot, '')).\n3. Pool inventory: a Glim that is currently a pet shows a 'Pet' badge; placing it in the pool still works (server clears the pet slot, T157).\n4. Refresh on State 'pets' and 'passes' changes (coalesce like the existing refresh).",
+      "files": [
+        "src/client/Controllers/CovePanel.luau",
+        "src/client/Controllers/GlimCard.luau",
+        "src/shared/Config.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+        "Use the T106 kit (SlotGrid, Inventory, ItemIcon) exactly like the pool slots; no second slot or inventory implementation.",
+        "Pool tab shows Left / Right pet slots: locked ones prompt the pass, unlocked ones open the pet inventory with Make pet / Send to pool / Remove firing only SetPet / SetResident.",
+        "Residents and pets are badged in both inventories; existing pool, decor and upgrade tabs are unchanged.",
+        "Studio check (manual): add, swap and remove pets from the panel on desktop and phone."
+      ],
+      "status": "pending"
     }
   ]
 }

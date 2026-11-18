@@ -1,0 +1,30 @@
+[
+  {
+    "id": "T157",
+    "title": "Pets, server core: two pet slots unlocked by game passes, SetPet remote, profile + state + player attribute",
+    "max_turns": 55,
+    "description": "User request 2026-11-18 (Glim click card + pets, part 3 of 7). A Glim from the player's own collection can be taken as a pet (it floats near a shoulder, T159, and gives x2 its normal bonus, T158). There are two pet slots (slot 1 = left shoulder, slot 2 = right shoulder); each is unlocked by its own game pass. A key is either a resident OR a pet, never both: taking a resident as a pet empties its pool slot; placing a pet into the pool clears its pet slot. This task: data, passes, remote, state, replication only (no bonus, no visuals, no UI).\n\nCurrent code (read first): server/ProfileTemplate.luau (residents array, deepFill gives old profiles new fields); server/Services/CoveService.luau (residentsOf, residentAt, slotCount, place(player, profile, slot, key, vacate) with accrue before/after, onSetResident validation, StateService.sync(player, 'residents')); StatService Derived + Config.Base; MonetizationService (PASSES from Config.Store.Passes, hasPass, 'passes' StatService source, applyChange); shared/Data/Store.luau Passes rows (Id = 0 = disabled, StorePanel lists them automatically); shared/Remotes.luau name lists; server/RateLimit.luau; server/Util.luau validators; CatchService sets the player attribute 'Bucket' the same way pets will be replicated.\n\n1. Profile: `pets = { '', '' }` (array of keys, '' = empty), comment 'T157'.\n2. Store.luau Passes: two rows Key 'pet_slot_1' and 'pet_slot_2', Id = 0, Price from Config placeholder (99 and 149 Robux), Name 'Pet Perch (Left)' / 'Pet Perch (Right)', Line 'Carry a Glim on your shoulder', Contents { 'Unlocks a pet slot', 'A pet gives double its usual bonus' }, no Grants.\n3. Derived.PetSlots (Config.Base.PetSlots = 0). MonetizationService 'passes' source: each owned pet pass adds 1, clamp to Config.Pets.MaxSlots (2). Slots are counted, not tied to a pass: the first owned slot is slot 1 (left).\n4. New server/Pets.luau (pure profile helpers, no service requires, so CoveService and PetService can both use it without a require cycle): petsOf(profile) (normalises to Config.Pets.MaxSlots strings), slotOf(profile, key): number?, clear(profile, key): boolean, publish(player, profile, slots) sets player attribute Config.Pets.Attribute ('Pets') to the comma list of keys in slots 1..slots (locked slots publish '').\n5. New server/Services/PetService.luau (added to Main ORDER after CoveService and before MonetizationService): remote 'SetPet'(slot, key). Validate: Util int slot 1..Derived.PetSlots, string key; key '' clears the slot; otherwise GlimInfo.valid(key) and profile.glims[key] >= 1. If the key is a resident: remove it from the pool through a new CoveService.removeResident(player, key) (uses place with EMPTY, so pool accrual and 'residents' sync stay correct). If the key is in the other pet slot, move it. Rate-limit like SetResident (new RateLimit key 'SetPet', same Config shape). After a change: StatService.recompute, CoveService.refresh, sync 'pets', Pets.publish.\n6. CoveService.onSetResident: when the placed key is a pet, Pets.clear it first (same change) then publish + sync 'pets' via a small callback set by PetService (CoveService.onPetCleared(fn)) or by firing Bus; pick one, no require cycle.\n7. State 'pets' provider: { Slots = Derived.PetSlots, Keys = petsOf(profile) }. Re-publish attribute + sync 'pets' on load, on CharacterAdded and after pass changes (hook MonetizationService.applyChange through StatService recompute: add a PetService.refresh(player) that MonetizationService.applyChange calls).\n8. Config.Pets { MaxSlots = 2, Attribute = 'Pets', PassKeys = { 'pet_slot_1', 'pet_slot_2' } } + Config.Monetization prices if the Store rows read them.",
+    "files": [
+      "src/server/ProfileTemplate.luau",
+      "src/server/Pets.luau",
+      "src/server/Services/PetService.luau",
+      "src/server/Services/CoveService.luau",
+      "src/server/Services/StatService.luau",
+      "src/server/Services/MonetizationService.luau",
+      "src/server/Main.server.luau",
+      "src/server/RateLimit.luau",
+      "src/shared/Remotes.luau",
+      "src/shared/Data/Store.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "Server is authoritative: SetPet validates typeof and range of both arguments, slot <= Derived.PetSlots, ownership of the key, and is rate-limited; bad calls are ignored silently.",
+      "With no pet pass Derived.PetSlots = 0 and SetPet does nothing; each owned pet pass adds one slot (max 2).",
+      "A key is never both a resident and a pet: taking a resident as a pet empties its pool slot (pool rate accrued before the change), placing a pet in the pool clears the pet slot.",
+      "profile.pets saves and loads; old profiles get { '', '' }; state 'pets' and the 'Pets' player attribute update after every change, on load and on respawn.",
+      "No require cycle (CoveService does not require PetService).",
+      "Studio check (manual): with a pass forced owned (temporary hasPass override in Studio only, not committed) take a resident as a pet and put it back."
+    ]
+  }
+]

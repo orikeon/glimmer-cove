@@ -1,0 +1,17 @@
+[
+  {
+    "id": "T158",
+    "title": "Pets give double their normal bonus: pool pearls and archetype trait x Config.Pets.BonusMult",
+    "description": "User request 2026-11-18 (Glim click card + pets, part 4 of 7). A pet gives x2 its usual Glim bonus while it is in an unlocked pet slot. 'Usual bonus' = what the same Glim gives as a pool resident: (a) its pearls per minute GlimInfo.poolRate(key, count) into the clam, and (b) its archetype trait (Traits in Data/Glims: PoolFactor is already inside poolRate; ClamMinutes, XpAdd, LighthouseAdd, SpeedAdd).\n\nCurrent code: CoveService.rate sums GlimInfo.poolRate over residents, then * Derived.PoolMult * WorldMods Pearls * boost; CoveService.traitsSource adds trait values of residents to Derived. T157 added server/Pets.luau (petsOf) and Derived.PetSlots.\n\n1. CoveService.rate: also add, for every pet in slots 1..Derived.PetSlots, GlimInfo.poolRate(key, glims[key]) * Config.Pets.BonusMult (before the existing PoolMult / WorldMods / boost multipliers, so they apply to pets the same way). Offline accrual and the clam cap follow automatically because they use rate().\n2. CoveService.traitsSource: also add each pet's trait values * Config.Pets.BonusMult (ClamMinutes, XpAdd, LighthouseAdd, SpeedAdd). Locked slots (> PetSlots) give nothing.\n3. Config.Pets.BonusMult = 2 with a comment. Make sure pool state 'pool' (Rate) refreshes after pet changes (T157 already calls CoveService.refresh).",
+    "files": [
+      "src/server/Services/CoveService.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "A pet in an unlocked slot adds exactly BonusMult x its resident pool rate to CoveService.rate and BonusMult x its trait values to Derived; a resident is unaffected.",
+      "Pets in locked slots (pass not owned) give nothing; no double counting when a key moves between pool and pet slot.",
+      "Studio check (manual): pool rate in CovePanel rises by 2x the Glim's own rate after taking it as a pet (it left the pool, so net +1x)."
+    ]
+  }
+]

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "T156",
+    "title": "Legendary Glims in pools get a sparkle particle aura (shared GlimFx helper)",
+    "description": "User request 2026-11-18 (Glim click card + pets, part 2 of 7). Legendary residents (species Rarity == 'Legendary') get a special particle aura so they stand out in the pool. The effect lives in a small reusable helper so T159 (pets) uses the same one.\n\nCurrent code: CoveVisuals.addSlot builds a resident with GlimBuilder.build(speciesId, variantId, V.ResidentScale) and parents it to the CoveVisuals folder; removeSlot destroys the model. Quality: client/Lib/Quality.luau (level(), onChanged(fn)); CoveVisuals already uses watchQuality for other effects. Fx.luau has one-shot bursts only.\n\n1. New client/Lib/GlimFx.luau: `GlimFx.attach(model: Model, key: string, scale: number): (() -> ())?` returns nil for non-legendary keys; for legendary ones adds to model.PrimaryPart an Attachment with a ParticleEmitter (sparkles in the species Accent colour blended with the Legendary rarity colour, LightEmission, Size/Rate/Lifetime/Speed/SpreadAngle scaled by `scale`, Texture = Assets.get('fx_sparkle') or leave the default texture when nil) and a soft PointLight (Range/Brightness from Config). Returns a cleanup function. Emitter Rate is 0 below Config.GlimFx.MinQuality; `GlimFx.setQuality(level)` is not needed: the helper subscribes once to Quality.onChanged and updates every live emitter it created (weak-keyed table, entries removed on cleanup / model Destroying).\n2. CoveVisuals: after a resident model is built call GlimFx.attach(model, key, V.ResidentScale) and keep the cleanup in the Slot; call it in removeSlot before Destroy. Nothing else changes.\n3. Config.GlimFx { MinQuality, Rate, Lifetime, Size, Speed, Spread, LightRange, LightBrightness, Rarities = { Legendary = true } } (Rarities so Epic can be switched on later without code).",
+    "files": [
+      "src/client/Lib/GlimFx.luau",
+      "src/client/Controllers/CoveVisuals.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "Every Legendary resident in any built pool shows the sparkle aura and light; other rarities show nothing new.",
+      "Below Config.GlimFx.MinQuality the emitters stop (Rate 0) and resume when quality goes back up; nothing leaks when residents are rebuilt or the plot is culled.",
+      "GlimFx.attach is a standalone helper (no CoveVisuals dependency) usable by other controllers.",
+      "Studio check (manual): a pool with a Legendary resident at high and low graphics quality."
+    ]
+  }
+]

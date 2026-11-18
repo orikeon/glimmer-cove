@@ -1,0 +1,20 @@
+[
+  {
+    "id": "T160",
+    "title": "Glim card: 'Take as pet' / 'Unlock pet slot' / replace buttons for Glims in your own pool",
+    "max_turns": 45,
+    "description": "User request 2026-11-18 (Glim click card + pets, part 6 of 7). The T155 card (client/Controllers/GlimCard.luau, empty 'Actions' row) gets pet actions, only when the picked Glim is in the LOCAL player's own pool (Pick.ownerId == LocalPlayer.UserId).\n\nData: client State 'pets' = { Slots, Keys } (T157), 'passes' (owned pass keys), Config.Pets.PassKeys, Config.Store.Passes rows (Id 0 = disabled), remote 'SetPet'(slot, key). StorePanel already prompts pass purchases with MarketplaceService:PromptGamePassPurchase (StorePanel ~line 117): reuse that logic (export a small StorePanel.promptPass(key) if needed) instead of copying it.\n\n1. Preview line on the card (own pool): 'As a pet: +<x2 rate>/min, <trait line> x2' (format in Config.GlimCard).\n2. Actions: Slots == 0 -> 'Unlock pet slot' (prompts the first not-owned pet pass with Id ~= 0; when all are Id 0 show a Toasts message Config.GlimCard.PetSoonText instead). A free unlocked slot -> 'Take as pet' (fires SetPet(firstFreeSlot, key), closes the card, small toast). All unlocked slots full -> one button per slot 'Swap with <pet name>' (fires SetPet(slot, key)); if fewer than MaxSlots are unlocked, also an 'Unlock 2nd slot' button as above.\n3. Buttons use the existing Ui.button style and Config colours; the card resizes for 1-3 buttons. Other players' pools: no Actions row content.",
+    "files": [
+      "src/client/Controllers/GlimCard.luau",
+      "src/client/Controllers/StorePanel.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "Own pool card shows the x2 preview and exactly the right buttons for 0 slots / free slot / all full; other pools show none.",
+      "'Take as pet' fires only SetPet with a valid slot; the Glim leaves the pool and appears at the shoulder (server does the work).",
+      "Unlock prompts the real game pass via the existing StorePanel purchase path; disabled passes (Id 0) show a toast, never call MarketplaceService.",
+      "Studio check (manual): all three button states on desktop and phone."
+    ]
+  }
+]

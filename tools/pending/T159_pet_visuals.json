@@ -1,0 +1,20 @@
+[
+  {
+    "id": "T159",
+    "title": "Pets visuals: small Glims hovering at each player's shoulders, seen by everyone",
+    "max_turns": 45,
+    "description": "User request 2026-11-18 (Glim click card + pets, part 5 of 7). Every player's pets (player attribute Config.Pets.Attribute 'Pets', comma list, slot 1 = left shoulder, slot 2 = right; '' = empty, set by T157) are rendered on all clients as small Glims hovering near the shoulders.\n\nCurrent code to follow: CoveVisuals bucket followers (trackPlayer/untrackPlayer, onCharacter, PlayerEntry, bucketKeys reads the 'Bucket' attribute, GlimBuilder.build in task.spawn with the stale-result check, single Heartbeat step, bob()). Keep pets in a NEW controller, do not grow CoveVisuals further. T156 GlimFx.attach for the legendary aura.\n\n1. New client/Controllers/PetVisuals.luau (registered in client Main): tracks players and their 'Pets' attribute; per pet slot builds GlimBuilder.build(species, variant, Config.Pets.Scale) + GlimFx.attach(model, key, Config.Pets.Scale), parented to its own Workspace folder (no collisions, CanQuery false as built).\n2. One RenderStepped/Heartbeat step: target = HumanoidRootPart.CFrame * CFrame.new(Config.Pets.Offsets[slot]) (left = -X, right = +X, a bit up and back so it sits above the shoulder), plus a gentle bob and slow yaw sway; smooth with exp lerp (Config.Pets.FollowSpeed) and snap when farther than Config.Pets.SnapDistance (teleports, respawn). Face the player's look direction.\n3. Culling: other players' pets only within Config.Pets.RenderRadius of the camera; local player's pets hidden while in first person (camera within Config.Pets.FirstPersonDistance of the head). Rebuild only changed slots; destroy on CharacterRemoving / PlayerRemoving; disconnect everything.\n4. Small Fx.burst at the shoulder when a pet appears (Config.Pets.SpawnBurst).\n5. Config.Pets: Scale, Offsets = { Vector3 left, Vector3 right }, FollowSpeed, SnapDistance, BobHeight, BobRate, RenderRadius, FirstPersonDistance, SpawnBurst.",
+    "files": [
+      "src/client/Controllers/PetVisuals.luau",
+      "src/client/Main.client.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; no rbxassetid:// outside Assets.luau; every new number, size, colour and text constant lives in Config, not in logic.",
+      "Each player's pets hover at the left / right shoulder, scaled down, bobbing, following smoothly while walking, swimming and jumping; visible to other players.",
+      "Legendary pets show the GlimFx aura; pets vanish when the slot empties, the player respawns cleanly, and nothing leaks on leave.",
+      "Bucket followers, residents and CoveVisuals are unchanged.",
+      "Studio check (manual, 2-player test server): both players see each other's pets; first person hides your own."
+    ]
+  }
+]
