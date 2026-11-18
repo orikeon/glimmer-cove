@@ -3400,7 +3400,7 @@
         "PromptProbe is inert unless the Config.Dev.PromptProbeAttr attribute is true on the LocalPlayer in Studio, logs the listed events and a per-hold summary with the count of prompt switches, and disconnects on off.",
         "No server, remote or prompt property change besides the guarded HoldDuration write."
       ],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
