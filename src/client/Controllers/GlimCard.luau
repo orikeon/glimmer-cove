@@ -331,7 +331,8 @@ end
 
 -- Prompts the first not-owned pet pass in PassKeys order (the slot this button unlocks). If that pass is
 -- disabled (Id 0: StorePanel.promptPass returns false without touching MarketplaceService) or every pass is
--- owned, a toast instead. Never falls through to a later pass.
+-- owned, a toast instead. Never falls through to a later pass. Shared with the Cove panel Pets row (T161) as
+-- GlimCard.unlockPetSlot.
 local function unlockSlot()
 	local owned = Read.tbl(State.get("passes"))
 	for _, passKey in PETS.PassKeys do
@@ -344,6 +345,8 @@ local function unlockSlot()
 	end
 	Toasts.show(C.PetSoonText, C.PetSoonToastKind)
 end
+
+GlimCard.unlockPetSlot = unlockSlot
 
 local function setPet(slot: number, key: string)
 	Remotes.event("SetPet"):FireServer(slot, key)

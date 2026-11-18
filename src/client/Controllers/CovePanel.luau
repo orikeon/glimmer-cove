@@ -9,6 +9,8 @@
 -- ShowCoveUpgrade (purely visual plot upgrades, server-checked).
 -- Tide Market tab (T121): today's market items (UTC weekday, Config.Market) as cards with a Buy button (BuyMarket),
 -- then the full weekly schedule. No countdowns, timers, urgency text or badges.
+-- Pets row (T161): under the pool slots, a SlotGrid of Config.Pets.MaxSlots pet slots (Left / Right) with a pet
+-- Inventory per slot; actions fire SetPet / SetResident only, locked slots open the pass prompt (GlimCard helper).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -30,6 +32,7 @@ local Inventory = require(Lib:WaitForChild("Inventory"))
 local Read = require(Lib:WaitForChild("Read"))
 
 local State = require(script.Parent:WaitForChild("State"))
+local GlimCard = require(script.Parent:WaitForChild("GlimCard"))
 
 local num = Read.num
 local tbl = Read.tbl
@@ -45,6 +48,7 @@ local KIND_BAD = "bad"
 local KIND_DISABLED = "disabled"
 local KIND_ACCENT = "accent" -- Inventory paints unknown kinds in the accent colour (T118 dye reset)
 local GHOST_ICON = Config.Icons.EmptyPlus.Key -- IconKey of the ghost EmptyPlus icon (empty and locked slots); glim keys never equal it
+local LOCK_ICON = Config.Icons.Lock.Key -- IconKey of the ghost Lock icon (locked pet slots, T161)
 
 local CovePanel = {}
 
@@ -79,6 +83,10 @@ end
 
 local function drawGhost(holder: Frame)
 	ItemIcon.glyph(holder, Config.Icons.EmptyPlus, { Ghost = true })
+end
+
+local function drawLock(holder: Frame)
+	ItemIcon.glyph(holder, Config.Icons.Lock, { Ghost = true })
 end
 
 local function closeHandle(inv: Inventory.Handle?)
@@ -386,6 +394,13 @@ local poolInv: Inventory.Handle? = nil
 local invSlot: number? = nil
 local pendingPlace: PendingPlace? = nil
 
+-- Pets row (T161)
+local PETS = Config.Pets
+local petGrid: SlotGrid.Grid? = nil
+local petInv: Inventory.Handle? = nil
+local petInvSlot: number? = nil
+local pendingPet: PendingPlace? = nil
+
 local function poolSlotCount(): number
 	return math.max(0, math.floor(num(stateTable("stats")[POOL_STAT])))
 end
@@ -482,7 +497,8 @@ local function glimLines(entry: GlimEntry): { Inventory.Line }
 	return lines
 end
 
-local function inventoryItems(slot: number): { Inventory.Item }
+-- Resident key -> pool slot, over the unlocked pool slots.
+local function residentSlots(): { [string]: number }
 	local residents = stateTable("residents")
 	local placedAt: { [string]: number } = {}
 	for s = 1, math.min(poolSlotCount(), MAX_POOL_SLOTS) do
@@ -491,6 +507,44 @@ local function inventoryItems(slot: number): { Inventory.Item }
 			placedAt[key] = s
 		end
 	end
+	return placedAt
+end
+
+-- First unlocked pool slot without a resident, or nil.
+local function freePoolSlot(): number?
+	local residents = stateTable("residents")
+	for s = 1, math.min(poolSlotCount(), MAX_POOL_SLOTS) do
+		if slotId(residents, s) == EMPTY then
+			return s
+		end
+	end
+	return nil
+end
+
+local function petSlotCount(): number
+	return math.clamp(math.floor(num(stateTable("pets").Slots)), 0, PETS.MaxSlots)
+end
+
+local function petKeys(): { [any]: any }
+	return tbl(stateTable("pets").Keys)
+end
+
+-- Pet key -> pet slot, over the unlocked pet slots.
+local function petSlots(): { [string]: number }
+	local keys = petKeys()
+	local at: { [string]: number } = {}
+	for s = 1, petSlotCount() do
+		local key = slotId(keys, s)
+		if key ~= EMPTY then
+			at[key] = s
+		end
+	end
+	return at
+end
+
+local function inventoryItems(slot: number): { Inventory.Item }
+	local placedAt = residentSlots()
+	local pets = petSlots()
 
 	local items: { Inventory.Item } = {}
 	for _, entry in ownedGlims(SORT_RATE) do
@@ -510,7 +564,11 @@ local function inventoryItems(slot: number): { Inventory.Item }
 				end,
 			}
 		else
-			badge = if where ~= nil then string.format(P.PoolOtherSlotText, where) else rateText(key, entry.count)
+			-- A pet can still be placed here: the server clears its pet slot (T157).
+			badge = if where ~= nil
+				then string.format(P.PoolOtherSlotText, where)
+				elseif pets[key] ~= nil then P.PetBadgeText
+				else rateText(key, entry.count)
 			action = {
 				Text = if where ~= nil then P.PoolMoveText else string.format(P.PoolAssignText, slot),
 				Kind = KIND_GOOD,
@@ -535,6 +593,178 @@ local function inventoryItems(slot: number): { Inventory.Item }
 end
 
 local refreshPool: () -> ()
+local refreshPets: () -> ()
+
+local function setPet(slot: number, key: string)
+	if slotId(petKeys(), slot) ~= key then
+		pendingPet = { slot = slot, key = key }
+		Remotes.event("SetPet"):FireServer(slot, key)
+	end
+	closeHandle(petInv)
+end
+
+-- The current pet goes into the first free pool slot (the server clears its pet slot).
+local function sendToPool(key: string)
+	local free = freePoolSlot()
+	if free then
+		placeResident(free, key)
+	end
+	closeHandle(petInv)
+end
+
+-- glimLines plus the pet bonus: Config.Pets.BonusMult x pool rate and x the trait.
+local function petLines(entry: GlimEntry): { Inventory.Line }
+	local lines = glimLines(entry)
+	table.insert(lines, {
+		Text = string.format(P.PetInvRateText, rateNumber(entry.rate * PETS.BonusMult)),
+		Color = Ui.colors.Good,
+	})
+	local trait = GlimInfo.trait((GlimInfo.split(entry.key)))
+	if trait and trait.Line ~= EMPTY then
+		table.insert(lines, {
+			Text = string.format(P.PetInvTraitText, trait.Line, tostring(PETS.BonusMult)),
+			Color = Ui.colors.Good,
+		})
+	end
+	return lines
+end
+
+local function petItems(slot: number): { Inventory.Item }
+	local residents = residentSlots()
+	local pets = petSlots()
+	local free = freePoolSlot()
+
+	local items: { Inventory.Item } = {}
+	for _, entry in ownedGlims(SORT_RATE) do
+		local key = entry.key
+		local petAt = pets[key]
+		local badge: string
+		local badgeColor: Color3? = nil
+		local actions: { Inventory.Action } = {}
+		if petAt == slot then
+			badge = P.PoolHereText
+			badgeColor = Ui.colors.Good
+			if free ~= nil then
+				table.insert(actions, {
+					Text = P.PetSendToPoolText,
+					Kind = KIND_GOOD,
+					OnPress = function()
+						sendToPool(key)
+					end,
+				})
+			end
+			table.insert(actions, {
+				Text = P.PetRemoveText,
+				Kind = KIND_BAD,
+				OnPress = function()
+					setPet(slot, EMPTY)
+				end,
+			})
+		else
+			badge = if residents[key] ~= nil
+				then P.PetInPoolText
+				elseif petAt ~= nil then P.PetBadgeText
+				else string.format(P.PoolRateBadgeText, rateNumber(entry.rate * PETS.BonusMult))
+			-- A resident leaves the pool / the other slot's pet moves here: the server handles both (T157).
+			table.insert(actions, {
+				Text = P.PetMakeText,
+				Kind = KIND_GOOD,
+				OnPress = function()
+					setPet(slot, key)
+				end,
+			})
+		end
+		table.insert(items, {
+			Id = key,
+			Name = GlimInfo.displayName(key),
+			NameColor = rarityColor(key),
+			IconKey = key,
+			DrawIcon = drawGlim(key),
+			Badge = badge,
+			BadgeColor = badgeColor,
+			Lines = petLines(entry),
+			Actions = actions,
+		})
+	end
+	return items
+end
+
+local function openPetInventory(slot: number)
+	local pet = slotId(petKeys(), slot)
+	local handle = Inventory.open(CovePanel.panel, {
+		Title = P.PetInvTitle,
+		SortText = P.PoolInvSort,
+		EmptyText = P.PoolInvEmpty,
+		SelectedId = if pet ~= EMPTY then pet else nil,
+	})
+	petInv = handle
+	petInvSlot = slot
+	-- Back, panel close, tab change or our own close: forget the handle and drop the slot highlight.
+	handle.Frame.Destroying:Once(function()
+		if petInv == handle then
+			petInv = nil
+			petInvSlot = nil
+			refreshPets()
+		end
+	end)
+	handle.setItems(petItems(slot))
+	refreshPets()
+end
+
+-- Same in-place update as refreshPool for the Pets row. Locked slots are NOT SlotGrid 'Locked' cells.
+-- NOTE: SlotGrid ignores presses on Locked cells, but a locked pet slot must open the pass prompt; it is drawn
+-- as an unlocked cell with the ghost Lock glyph, PetLockedLabel and an 'Unlock' Action strip instead.
+refreshPets = function()
+	local grid = petGrid
+	if grid == nil then
+		return
+	end
+	local slots = petSlotCount()
+	local keys = petKeys()
+	for n = 1, PETS.MaxSlots do
+		local caption = P.PetSlotCaptions[n] or tostring(n)
+		if n > slots then
+			grid.set(n, {
+				Caption = caption,
+				Label = P.PetLockedLabel,
+				LabelColor = P.SubText,
+				IconKey = LOCK_ICON,
+				DrawIcon = drawLock,
+				Action = P.PetUnlockText,
+				OnPress = GlimCard.unlockPetSlot,
+			})
+			continue
+		end
+		local key = slotId(keys, n)
+		local open = function()
+			openPetInventory(n)
+		end
+		if key ~= EMPTY then
+			grid.set(n, {
+				Caption = caption,
+				Label = GlimInfo.displayName(key),
+				LabelColor = rarityColor(key),
+				IconKey = key,
+				DrawIcon = drawGlim(key),
+				Action = P.PetChangeText,
+				OnPress = open,
+				Highlight = petInvSlot == n,
+			})
+		else
+			grid.set(n, emptyCell(caption, P.PetEmptyLabel, open, petInvSlot == n))
+		end
+	end
+
+	local inv = petInv
+	local current = petInvSlot
+	if inv and current then
+		if current > slots then
+			inv.close()
+		else
+			inv.setItems(petItems(current))
+		end
+	end
+end
 
 local function openInventory(slot: number)
 	local resident = slotId(stateTable("residents"), slot)
@@ -604,9 +834,20 @@ refreshPool = function()
 			inv.setItems(inventoryItems(current))
 		end
 	end
+	-- Pets row (T161): its slots and pet inventory read residents / glims / pets / passes too.
+	refreshPets()
 end
 
 local queuePoolRefresh = coalesce(refreshPool)
+
+local function onPetsChanged(pets: any)
+	local pending = pendingPet
+	if pending and type(pets) == "table" and slotId(tbl(pets.Keys), pending.slot) == pending.key then
+		pendingPet = nil
+		Sound.play("ui_confirm")
+	end
+	queuePoolRefresh()
+end
 
 local function onResidentsChanged(residents: any)
 	local pending = pendingPlace
@@ -647,7 +888,19 @@ local function buildPoolTab(body: Frame)
 
 	-- Built once and updated in place, so the list keeps its scroll position across state changes.
 	local list = Panel.list(contentFrame(body, P.PoolHeaderHeight))
-	poolGrid = SlotGrid.new(list, { Count = MAX_POOL_SLOTS, LayoutOrder = 1 })
+	local poolOrder = 1
+	poolGrid = SlotGrid.new(list, { Count = MAX_POOL_SLOTS, LayoutOrder = poolOrder })
+	-- Pets row (T161): title line, then the pet slots (same kit as the pool slots).
+	local titleOrder = poolOrder + 1
+	Ui.label({
+		Name = "PetsTitle",
+		Text = P.PetsTitleText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, P.PetsTitleHeight),
+		LayoutOrder = titleOrder,
+		Parent = list,
+	})
+	petGrid = SlotGrid.new(list, { Count = PETS.MaxSlots, LayoutOrder = titleOrder + 1 })
 end
 
 -- Decor tab (GDD 5.7, T108) ---------------------------------------------------------------------
@@ -2018,6 +2271,7 @@ function CovePanel.init()
 	panel.onOpen(function()
 		panel.setTab(POOL_TAB)
 		closeHandle(poolInv)
+		closeHandle(petInv)
 		closeHandle(decorInv)
 		closeHandle(coveInv)
 	end)
@@ -2046,6 +2300,8 @@ function CovePanel.start()
 	State.onChanged("stats", queuePoolRefresh)
 	State.onChanged("glims", queuePoolRefresh)
 	State.onChanged("pool", updatePoolHeader)
+	State.onChanged("pets", onPetsChanged) -- T161: Pets row + 'Pet' badges in the pool inventory
+	State.onChanged("passes", queuePoolRefresh)
 
 	State.onChanged("decor", onDecorChanged)
 	State.onChanged("stats", queueDecorRefresh)

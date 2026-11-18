@@ -286,6 +286,18 @@ local Config = {
 		-- Pool rate badge and inventory side-panel lines (%s = formatted number).
 		PoolRateBadgeText = "%s/min", PoolCaughtText = "Caught x%s", PoolBondText = "Bond %s/%s",
 		PoolInvRateText = "%s pearls/min",
+		-- Pool tab 'Pets' row (T161): a title line (PetsTitleHeight px) over a SlotGrid of Config.Pets.MaxSlots pet
+		-- slots under the pool slots. PetSlotCaptions[slot] (tostring(slot) past the list). Locked slots show the
+		-- Lock glyph + PetLockedLabel and an Action strip (PetUnlockText) that opens the pet pass prompt. The pet
+		-- Inventory reuses PoolInvSort / PoolInvEmpty / PoolHereText; its lines add the Config.Pets.BonusMult bonus.
+		PetsTitleText = "Pets", PetsTitleHeight = 24,
+		PetSlotCaptions = { "Left", "Right" },
+		PetLockedLabel = "Locked", PetUnlockText = "Unlock", PetEmptyLabel = "Add pet", PetChangeText = "Change",
+		PetInvTitle = "Choose a pet",
+		PetInPoolText = "In pool", PetBadgeText = "Pet", -- badges: a pool resident / the other slot's pet
+		PetMakeText = "Make pet", PetSendToPoolText = "Send to pool", PetRemoveText = "Remove",
+		PetInvRateText = "As a pet: %s pearls/min", -- (pool rate x Config.Pets.BonusMult)
+		PetInvTraitText = "As a pet: %s x%s", -- (trait line, Config.Pets.BonusMult)
 		-- Journal panel, Glims tab (GDD 9): header line, zone section titles, grid cells (UI units), detail strip
 		-- (two lines) at the bottom. Cell: icon area on top (JournalIconFrac of the height), then name and count lines.
 		-- Viewport camera looks at the model from the front-right: yaw/pitch in degrees, distance in studs.
