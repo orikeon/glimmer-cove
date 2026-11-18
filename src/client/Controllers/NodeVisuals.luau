@@ -235,7 +235,8 @@ local function applyHold(e: Entry)
 		return
 	end
 	local hold = stats.HoldTimes[zone.Family]
-	if type(hold) == "number" and hold == hold and hold >= 0 then
+	-- T163: only write on a real change; rewriting the same value on each 'stats' sync may reset a running hold.
+	if type(hold) == "number" and hold == hold and hold >= 0 and math.abs(prompt.HoldDuration - hold) > Config.Dev.HoldEpsilon then
 		prompt.HoldDuration = hold
 	end
 end

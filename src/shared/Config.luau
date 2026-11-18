@@ -1738,6 +1738,10 @@ local Config = {
 	Dev = {
 		NodeAudit = false, NodeAuditAttribute = "NodeAudit",
 		NodeAuditDelay = 15, NodeAuditPoll = 5, NodeAuditTolerance = 0.2, NodeAuditMoveEpsilon = 0.01,
+		-- T163 PromptProbe (client/Dev/PromptProbe): Studio-only; logs ProximityPrompt shown/hidden/hold/trigger events
+		-- and a per-hold summary while this LocalPlayer attribute is true. HoldEpsilon: seconds; NodeVisuals writes a
+		-- prompt's HoldDuration only when the new value differs from the current one by more than this.
+		PromptProbeAttr = "DevPromptProbe", HoldEpsilon = 0.001,
 	},
 	-- Client node visuals and catch feedback (GDD 3.4, 9). Radii in studs, times in seconds, speeds per second.
 	-- NodeRadius: visuals exist only for nodes this close to the camera; CullInterval: seconds between range checks.
