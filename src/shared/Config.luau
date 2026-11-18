@@ -1781,7 +1781,7 @@ local Config = {
 		NameHeight = 28, -- name row height (pixels)
 		RowHeight = 22, -- rarity / rate / bond row height (pixels)
 		TraitHeight = 34, -- trait row height (pixels, wraps to two lines)
-		ActionsHeight = 0, -- empty Actions row height (pixels); T160 sizes it when it adds buttons
+		ActionsHeight = 0, -- Actions row height (pixels) with no buttons; T160 sizes it from the button count
 		StudsOffset = Vector3.new(0, 3, 0), -- card offset above the Glim's PrimaryPart (studs)
 		MaxDistance = 200, -- studs: the BillboardGui stops drawing beyond this (CloseDistance closes it first)
 		Background = Color3.fromHex("#10263A"), -- card background colour
@@ -1802,6 +1802,24 @@ local Config = {
 		OutlineDepthMode = Enum.HighlightDepthMode.AlwaysOnTop, -- outlines read through decor
 		HoverName = "GlimHoverOutline", -- Hover Highlight instance name (under Workspace.CurrentCamera)
 		SelectedName = "GlimSelectedOutline", -- Selected Highlight instance name (under Workspace.CurrentCamera)
+		-- T160 pet actions (own pool only). Preview: x Config.Pets.BonusMult pool rate (Config.Panel.PoolRateDecimals)
+		-- and the trait line; PetPreviewNoTraitText when the species has no trait. Buttons stack vertically in the
+		-- Actions row (ButtonHeight each, ButtonGap between); colours come from Config.Ui (via Ui.colors) and
+		-- Config.Panel.DarkText. UnlockNextText takes SlotOrdinals[slot] (tostring(slot) past the list).
+		PreviewHeight = 34, -- 'As a pet' preview row height (pixels, wraps to two lines)
+		PetPreviewText = "As a pet: +%s/min, %s x%s", -- (rate, trait line, Config.Pets.BonusMult)
+		PetPreviewNoTraitText = "As a pet: +%s/min", -- (rate)
+		ButtonHeight = 30, -- action button height (pixels)
+		ButtonGap = 4, -- vertical gap (pixels) between action buttons
+		TakeText = "Take as pet",
+		SwapText = "Swap with %s", -- (pet display name)
+		UnlockFirstText = "Unlock pet slot",
+		UnlockNextText = "Unlock %s slot", -- (ordinal of the next slot)
+		SlotOrdinals = { "1st", "2nd", "3rd" },
+		PetTakenText = "%s is now your pet", -- toast after Take / Swap (Glim display name)
+		PetSoonText = "Pet slots are coming soon",
+		PetToastKind = "good", -- Toasts kind of PetTakenText
+		PetSoonToastKind = "info", -- Toasts kind of PetSoonText
 	},
 	-- Juice pass (GDD 9 Feedback, client/Controllers/CatchFx + Badges). Pearl*: pooled UI icons flying from the bucket
 	-- bar to the pill (size in UI units, times in seconds). EdgeGlow*: full-screen rarity stroke on Rare+/NEW catches

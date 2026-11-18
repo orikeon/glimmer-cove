@@ -5,6 +5,9 @@
 -- (Glim parts stay CanQuery = false). One reused BillboardGui; the bottom 'Actions' row is left empty for T160.
 -- T159.5: a pick under drawn HUD (text / image / opaque frame) is rejected for mouse, touch and hover alike, and two
 -- reused Highlights under the camera outline the hovered Glim (desktop) and the Glim whose card is open.
+-- T160: on the local player's own pool the card adds an 'As a pet' preview and pet buttons in the Actions row
+-- (Unlock pet slot / Take as pet / Swap with <pet> + Unlock next slot). The client only fires SetPet or opens the
+-- pass prompt through StorePanel.promptPass; the server validates and does the move.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
@@ -23,9 +27,13 @@ local Quality = require(Lib:WaitForChild("Quality"))
 
 local State = require(script.Parent:WaitForChild("State"))
 local CoveVisuals = require(script.Parent:WaitForChild("CoveVisuals"))
+local Toasts = require(script.Parent:WaitForChild("Toasts"))
+local StorePanel = require(script.Parent:WaitForChild("StorePanel"))
 
 local C = Config.GlimCard
 local P = Config.Panel
+local PETS = Config.Pets
+local EMPTY = ""
 
 local localPlayer = Players.LocalPlayer
 
@@ -45,6 +53,7 @@ type Card = {
 	trait: TextLabel,
 	rate: TextLabel,
 	bond: TextLabel,
+	preview: TextLabel,
 	actions: Frame,
 }
 
@@ -65,6 +74,7 @@ local selectedModel: Model? = nil -- model whose card is open (nil = none)
 local selectedKey = "" -- glim key of selectedModel
 local outlinesAllowed = true -- last Quality.level() >= C.OutlineMinQuality result, re-read every hover interval
 local hoverElapsed = 0
+local openPick: Pick? = nil -- pick whose card is open (refilled when "pets" / "passes" change)
 
 local function row(parent: Instance, name: string, height: number, order: number, color: Color3): TextLabel
 	local label = Ui.label({
@@ -123,15 +133,26 @@ local function buildCard(): Card
 	Ui.hintText(trait)
 	local rate = row(frame, "Rate", C.RowHeight, nextOrder(), C.Text)
 	local bond = row(frame, "Bond", C.RowHeight, nextOrder(), C.Text)
+	local preview = row(frame, "PetPreview", C.PreviewHeight, nextOrder(), C.SubText)
+	Ui.hintText(preview)
 	local actions = Ui.frame({
 		Name = "Actions",
 		Size = UDim2.new(1, 0, 0, C.ActionsHeight),
 		BackgroundTransparency = 1,
 		LayoutOrder = nextOrder(),
+		Visible = false,
 		Parent = frame,
 	})
+	local actionList = Instance.new("UIListLayout")
+	actionList.FillDirection = Enum.FillDirection.Vertical
+	actionList.SortOrder = Enum.SortOrder.LayoutOrder
+	actionList.Padding = UDim.new(0, C.ButtonGap)
+	actionList.Parent = actions
 
-	local rows: { GuiObject } = { name, rarity, trait, rate, bond, actions }
+	-- The pet buttons live inside this BillboardGui, which must accept input for them to be clickable.
+	gui.Active = true
+
+	local rows: { GuiObject } = { name, rarity, trait, rate, bond, preview, actions }
 
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	return {
@@ -145,6 +166,7 @@ local function buildCard(): Card
 		trait = trait,
 		rate = rate,
 		bond = bond,
+		preview = preview,
 		actions = actions,
 	}
 end
@@ -242,6 +264,7 @@ local function close()
 	end
 	selectedModel = nil
 	selectedKey = ""
+	openPick = nil
 	hideLight(selectedLight)
 end
 
@@ -294,6 +317,107 @@ local function rarityText(key: string): string
 	return species.Rarity
 end
 
+-- Pet actions (T160) --------------------------------------------------------------------------------
+
+local function previewText(key: string, count: number): string
+	local rate = string.format(`%.{P.PoolRateDecimals}f`, GlimInfo.poolRate(key, count) * PETS.BonusMult)
+	local trait = GlimInfo.trait((GlimInfo.split(key)))
+	local line = if trait then trait.Line else ""
+	if line == "" then
+		return string.format(C.PetPreviewNoTraitText, rate)
+	end
+	return string.format(C.PetPreviewText, rate, line, tostring(PETS.BonusMult))
+end
+
+-- Prompts the first not-owned pet pass in PassKeys order (the slot this button unlocks). If that pass is
+-- disabled (Id 0: StorePanel.promptPass returns false without touching MarketplaceService) or every pass is
+-- owned, a toast instead. Never falls through to a later pass.
+local function unlockSlot()
+	local owned = Read.tbl(State.get("passes"))
+	for _, passKey in PETS.PassKeys do
+		if owned[passKey] ~= true then
+			if not StorePanel.promptPass(passKey) then
+				Toasts.show(C.PetSoonText, C.PetSoonToastKind)
+			end
+			return
+		end
+	end
+	Toasts.show(C.PetSoonText, C.PetSoonToastKind)
+end
+
+local function setPet(slot: number, key: string)
+	Remotes.event("SetPet"):FireServer(slot, key)
+	close()
+	Toasts.show(string.format(C.PetTakenText, GlimInfo.displayName(key)), C.PetToastKind)
+end
+
+local function addButton(c: Card, order: number, text: string, color: Color3, textColor: Color3, onClick: () -> ())
+	local button = Ui.button({
+		Name = `Action{order}`,
+		Text = text,
+		Size = UDim2.new(1, 0, 0, C.ButtonHeight),
+		BackgroundColor3 = color,
+		TextColor3 = textColor,
+		LayoutOrder = order,
+		Parent = c.actions,
+	})
+	Ui.corner(button)
+	button.Activated:Connect(onClick)
+end
+
+-- Rebuilds the Actions row: 0 unlocked slots -> Unlock; a free unlocked slot -> Take (first free); all unlocked
+-- slots full -> one Swap per slot, plus Unlock next slot while fewer than MaxSlots are unlocked. Returns the count.
+local function fillActions(c: Card, key: string, mine: boolean): number
+	for _, child in c.actions:GetChildren() do
+		if child:IsA("GuiButton") then
+			child:Destroy()
+		end
+	end
+	if not mine then
+		return 0
+	end
+	local pets = Read.tbl(State.get("pets"))
+	local keys = Read.tbl(pets.Keys)
+	local slots = math.clamp(math.floor(Read.num(pets.Slots)), 0, PETS.MaxSlots)
+	local count = 0
+	local function add(text: string, color: Color3, textColor: Color3, onClick: () -> ())
+		count += 1
+		addButton(c, count, text, color, textColor, onClick)
+	end
+
+	if slots == 0 then
+		add(C.UnlockFirstText, Ui.colors.Accent, Ui.colors.Text, unlockSlot)
+		return count
+	end
+	local freeSlot: number? = nil
+	for slot = 1, slots do
+		local petKey = keys[slot]
+		if type(petKey) ~= "string" or petKey == EMPTY then
+			freeSlot = slot
+			break
+		end
+	end
+	if freeSlot then
+		local slot = freeSlot
+		add(C.TakeText, Ui.colors.Good, P.DarkText, function()
+			setPet(slot, key)
+		end)
+		return count
+	end
+	for slot = 1, slots do
+		local petName = GlimInfo.displayName(keys[slot] :: string)
+		add(string.format(C.SwapText, petName), Ui.colors.Accent, Ui.colors.Text, function()
+			setPet(slot, key)
+		end)
+	end
+	if slots < PETS.MaxSlots then
+		local nextSlot = slots + 1
+		local ordinal = C.SlotOrdinals[nextSlot] or tostring(nextSlot)
+		add(string.format(C.UnlockNextText, ordinal), Ui.colors.Accent, Ui.colors.Text, unlockSlot)
+	end
+	return count
+end
+
 local function fill(c: Card, key: string, mine: boolean)
 	local speciesId = (GlimInfo.split(key))
 	local color = GlimInfo.rarityColor(speciesId, C.NameFallback)
@@ -312,6 +436,16 @@ local function fill(c: Card, key: string, mine: boolean)
 	if mine then
 		c.rate.Text = rateText(key, count)
 		c.bond.Text = bondText(count)
+		c.preview.Text = previewText(key, count)
+	end
+	c.preview.Visible = mine
+
+	local buttons = fillActions(c, key, mine)
+	c.actions.Visible = buttons > 0
+	if buttons > 0 then
+		c.actions.Size = UDim2.new(1, 0, 0, C.ButtonHeight * buttons + C.ButtonGap * (buttons - 1))
+	else
+		c.actions.Size = UDim2.new(1, 0, 0, C.ActionsHeight)
 	end
 
 	-- Height from the rows actually shown: padding + visible row heights + one list gap between each pair.
@@ -343,6 +477,20 @@ local function shouldClose(adornee: BasePart, openedAt: number): boolean
 	return false
 end
 
+local function isMine(pick: Pick): boolean
+	return pick.ownerId ~= 0 and pick.ownerId == localPlayer.UserId
+end
+
+-- "pets" / "passes" changed while an own-pool card is open: refill so the buttons match the new slots.
+local function refreshOpen()
+	local pick = openPick
+	local c = card
+	if pick == nil or c == nil or not c.gui.Enabled or not isMine(pick) then
+		return
+	end
+	fill(c, pick.key, true)
+end
+
 local function open(pick: Pick)
 	local adornee = pick.model.PrimaryPart
 	if adornee == nil then
@@ -352,7 +500,8 @@ local function open(pick: Pick)
 	close()
 	local gen = openGen
 	local c = getCard()
-	fill(c, pick.key, pick.ownerId ~= 0 and pick.ownerId == localPlayer.UserId)
+	fill(c, pick.key, isMine(pick))
+	openPick = pick
 	c.gui.Adornee = adornee
 	c.gui.Enabled = true
 	Ui.pop(c.frame)
@@ -561,6 +710,8 @@ function GlimCard.start()
 	UserInputService.InputChanged:Connect(onInputChanged)
 	UserInputService.InputEnded:Connect(onInputEnded)
 	RunService.Heartbeat:Connect(onHeartbeat)
+	State.onChanged("pets", refreshOpen)
+	State.onChanged("passes", refreshOpen)
 end
 
 return GlimCard

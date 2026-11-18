@@ -112,10 +112,25 @@ local function prompt(id: number, what: string, open: (number) -> ())
 	end
 end
 
-local function promptPass(id: number)
+local function promptPassId(id: number)
 	prompt(id, "pass", function(passId: number)
 		MarketplaceService:PromptGamePassPurchase(localPlayer, passId)
 	end)
+end
+
+-- T160: prompts the Config.Store.Passes row with this Key. False (MarketplaceService never called) when there is
+-- no such row or its Id is 0 (disabled).
+function StorePanel.promptPass(key: string): boolean
+	for _, row in PASSES do
+		if row.Key == key then
+			if not Read.positiveInt(row.Id) then
+				return false
+			end
+			promptPassId(row.Id)
+			return true
+		end
+	end
+	return false
 end
 
 local function promptProduct(id: number)
@@ -234,7 +249,7 @@ local function buildPasses()
 	end
 	local owned = tbl(State.get("passes"))
 	for i, row in PASSES do
-		card(list, i, row, {}, if owned[row.Key] == true then "Owned" else nil, promptPass)
+		card(list, i, row, {}, if owned[row.Key] == true then "Owned" else nil, promptPassId)
 	end
 end
 
