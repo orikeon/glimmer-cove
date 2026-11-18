@@ -17,6 +17,9 @@ Usage:
     --redo NAME... [--rewrite ["what was wrong"]]   regenerate; --rewrite lets Opus rewrite those prompts first
     python orchestrate.py meshes           # Studio's generate_mesh for every mesh with source "studio" in assets.json, IDs + Meshes.luau written
     --limit N --dry-run --redo NAME... --adopt   (meshes options; --adopt converts planned `generate` meshes to `studio`)
+    --pick NAME [NAME=N ...]               (materials/meshes) NAME writes a Studio preview of saved candidates, NAME=N records candidate N
+    python orchestrate.py sounds           # Studio's search_asset shortlists audio for every `sound` in assets.json -> SOUNDS.md, sounds_pick.txt
+    --limit N --dry-run --redo NAME...     (sounds options)
     python orchestrate.py status           # show task table
     python orchestrate.py liveops [--days 14] [--brief "focus"]   # fetch Roblox analytics, planner writes LIVEOPS.md + new tasks
     python orchestrate.py ask "is it intended that X?" [--image shot.png ...]   # read-only advisor: GDD + DECISIONS.md + code -> verdict
@@ -25,6 +28,8 @@ Options:
     --brief "text"     optional hint for Opus (default: Opus invents everything)
     --max-tasks N      stop after N tasks in this run
     --no-escalate      do not hand failing tasks back to Opus
+    --no-push          do not git push after each task
+    --allow-dirty      (build) skip the clean-working-tree check
 """
 import argparse
 import functools
@@ -38,6 +43,9 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).parent.resolve()
+sys.path.insert(0, str(ROOT / "tools"))
+from set_id import load_assets, read_json, set_one  # noqa: E402  (shared helpers, also used by tools/*.py)
+
 PROMPTS = ROOT / "prompts"
 TASKS_FILE = ROOT / "tasks.json"
 GDD_FILE = ROOT / "GDD.md"
@@ -110,7 +118,6 @@ def claude(role: str, prompt: str, max_turns: int = 40, model: str | None = None
 
 def hoplite_call(role: str, prompt: str, model: str) -> str:
     """Run a role in a Hoplite cloud thread: push -> thread -> PR -> merge -> pull. File-producing roles only."""
-    sys.path.insert(0, str(ROOT / "tools"))
     import hoplite_runner
     print(f"\n[{role}:hoplite/{model}] working...", flush=True)
     subprocess.run(["git", "add", "-A"], cwd=ROOT, check=False)
@@ -234,9 +241,8 @@ def stage_polish(brief: str = "", brief_only: bool = False) -> None:
     git("commit", "-q", "-m", "docs: polish tasks (opus)", check=False)
 
 
-def run_task_cloud(task: dict, model: str, escalate: bool) -> bool:
+def run_task_cloud(task: dict, model: str) -> bool:
     """Coder in a Hoplite sandbox (PR branch), reviewer locally on the PR diff, merge on LGTM."""
-    sys.path.insert(0, str(ROOT / "tools"))
     import hoplite_runner as H
     git("add", "-A")
     git("commit", "-q", "-m", "wip before cloud task", check=False)
@@ -291,7 +297,7 @@ def run_task_cloud(task: dict, model: str, escalate: bool) -> bool:
 
 def run_task(task: dict, escalate: bool) -> bool:
     if MODELS["coder"].startswith("hoplite:"):
-        return run_task_cloud(task, MODELS["coder"].split(":", 1)[1], escalate)
+        return run_task_cloud(task, MODELS["coder"].split(":", 1)[1])
     feedback = ""
     for rnd in range(1, MAX_ROUNDS + 1):
         print(f"\n=== {task['id']} {task['title']}  (round {rnd}/{MAX_ROUNDS})")
@@ -370,12 +376,9 @@ def stage_build(max_tasks: int | None, escalate: bool, auto_push: bool = True, a
     print(f"\ntotal cost this run: ${total_cost:.2f}")
 
 
-
-def load_assets() -> list[dict]:
-    if not ASSETS_JSON.exists():
-        return []
-    data = json.loads(ASSETS_JSON.read_text(encoding="utf-8"))
-    return data["assets"] if isinstance(data, dict) else data
+def assets_lua() -> str:
+    """Text of Assets.luau ("" before it exists), for `'["name"]' in lua` checks."""
+    return ASSETS_LUAU.read_text(encoding="utf-8") if ASSETS_LUAU.exists() else ""
 
 
 def render_assets_md(assets: list[dict]) -> None:
@@ -423,7 +426,7 @@ def stage_assets(max_meshes: int = 8) -> None:
         elif kind == "mesh":
             meshes_done += 1
 
-    lua = ASSETS_LUAU.read_text(encoding="utf-8") if ASSETS_LUAU.exists() else ""
+    lua = assets_lua()
     todo_up, todo_pick = [], []
     for a in assets:
         if f'["{a["name"]}"]' in lua:
@@ -445,6 +448,7 @@ def stage_assets(max_meshes: int = 8) -> None:
 
 MATERIALS_JSON = ROOT / "materials.json"
 MATERIALS_LUAU = ROOT / "src" / "shared" / "Materials.luau"
+CANDIDATES_JSON = ROOT / "materials_candidates.json"
 MAP_KEYS = {"ColorMap": "color", "NormalMap": "normal", "RoughnessMap": "roughness", "MetalnessMap": "metalness"}
 
 
@@ -466,9 +470,6 @@ def write_materials_luau(mats: dict) -> None:
 
 def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = None, rewrite: str | None = None) -> None:
     """Generate MaterialVariants with Studio's `generate_material` and record their map IDs in the project."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from set_id import set_one  # noqa: E402
-
     if rewrite is not None and redo and not dry_run:
         names = ", ".join(redo)
         why = f" The user's complaint: {rewrite}" if rewrite.strip() else ""
@@ -481,7 +482,7 @@ def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = N
             "Change nothing else in the file; keep it valid JSON.",
             max_turns=10,
         )
-    lua = ASSETS_LUAU.read_text(encoding="utf-8") if ASSETS_LUAU.exists() else ""
+    lua = assets_lua()
     redo_set = set(redo or [])
     todo = [a for a in load_assets()
             if a.get("kind") == "material" and (a["name"] in redo_set or f'["{a["name"]}_color"]' not in lua)]
@@ -502,7 +503,7 @@ def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = N
     if not data or not isinstance(data.get("materials"), dict):
         sys.exit("[materials] no usable JSON. Is Studio open with 'Enable Studio as MCP server' on "
                  f"and is the server named '{STUDIO_MCP}' in `claude mcp list`?")
-    mats = json.loads(MATERIALS_JSON.read_text(encoding="utf-8")) if MATERIALS_JSON.exists() else {}
+    mats = read_json(MATERIALS_JSON)
     known = {a["name"] for a in todo}
     done = 0
     for name, m in data["materials"].items():
@@ -522,7 +523,7 @@ def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = N
                  | {"Index": int(c.get("Index", i))}
                  for i, c in enumerate(m.get("Candidates") or []) if isinstance(c, dict) and re.sub(r"\D", "", str(c.get("ColorMap", "")))]
         if cands:
-            store = json.loads(CANDIDATES_JSON.read_text(encoding="utf-8")) if CANDIDATES_JSON.exists() else {}
+            store = read_json(CANDIDATES_JSON)
             store[name] = cands
             CANDIDATES_JSON.write_text(json.dumps(store, indent=2), encoding="utf-8")
             print(f"[materials] {name}: {len(cands)} candidate(s) saved. Compare: python orchestrate.py materials --pick {name}")
@@ -534,16 +535,10 @@ def stage_materials(limit: int | None, dry_run: bool, redo: list[str] | None = N
     print(f"[materials] {done}/{len(todo)} done. Materials.luau updated. Check one in Studio before running the rest.")
 
 
-CANDIDATES_JSON = ROOT / "materials_candidates.json"
-
-
 def stage_pick(items: list[str]) -> None:
     """`--pick NAME` writes a Studio snippet that lays the saved candidates side by side; `--pick NAME=N` records candidate N."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from set_id import set_one  # noqa: E402
-
-    store = json.loads(CANDIDATES_JSON.read_text(encoding="utf-8")) if CANDIDATES_JSON.exists() else {}
-    mats = json.loads(MATERIALS_JSON.read_text(encoding="utf-8")) if MATERIALS_JSON.exists() else {}
+    store = read_json(CANDIDATES_JSON)
+    mats = read_json(MATERIALS_JSON)
     for item in items:
         name, _, n = item.partition("=")
         cands = store.get(name)
@@ -605,6 +600,7 @@ print("MaterialPreview: " .. #cands .. " slab(s) for {name}")
 
 MESHES_JSON = ROOT / "meshes.json"
 MESHES_LUAU = ROOT / "src" / "shared" / "Meshes.luau"
+MESH_CANDIDATES_JSON = ROOT / "meshes_candidates.json"
 
 
 def _num(v: object) -> str:
@@ -635,9 +631,6 @@ def write_meshes_luau(meshes: dict) -> None:
     MESHES_LUAU.write_text("\n".join(out), encoding="utf-8")
 
 
-MESH_CANDIDATES_JSON = ROOT / "meshes_candidates.json"
-
-
 def _clean_parts(raw_parts: object) -> list[dict] | None:
     """Validate one candidate's parts from the agent's JSON; None when anything is incomplete."""
     parts = []
@@ -658,9 +651,6 @@ def _clean_parts(raw_parts: object) -> list[dict] | None:
 
 def _record_mesh(name: str, cand: dict, meshes_known: dict) -> None:
     """Write one candidate as THE mesh `name`: IDs into Assets.luau, geometry into meshes.json."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from set_id import set_one  # noqa: E402
-
     for pt in cand["parts"]:
         pt["key"] = f"{name}__{pt['name']}"
         set_one(f"{pt['key']}_mesh", pt["MeshId"])
@@ -672,8 +662,8 @@ def _record_mesh(name: str, cand: dict, meshes_known: dict) -> None:
 
 def stage_mesh_pick(items: list[str]) -> None:
     """`--pick NAME` writes a Studio snippet laying the saved candidates side by side; `--pick NAME=N` records candidate N."""
-    store = json.loads(MESH_CANDIDATES_JSON.read_text(encoding="utf-8")) if MESH_CANDIDATES_JSON.exists() else {}
-    meshes_known = json.loads(MESHES_JSON.read_text(encoding="utf-8")) if MESHES_JSON.exists() else {}
+    store = read_json(MESH_CANDIDATES_JSON)
+    meshes_known = read_json(MESHES_JSON)
     changed = False
     for item in items:
         name, _, n = item.partition("=")
@@ -743,9 +733,6 @@ print("MeshPreview: " .. #cands .. " candidate(s) of {name}")
 
 def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None, adopt: bool = False) -> None:
     """Generate meshes with Studio's `generate_mesh` and record part IDs/offsets in the project."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from set_id import set_one  # noqa: E402
-
     if adopt:  # switch planned meshes from our TRELLIS pipeline (`generate`) to Studio's generate_mesh (`studio`)
         raw = json.loads(ASSETS_JSON.read_text(encoding="utf-8"))
         items = raw["assets"] if isinstance(raw, dict) else raw
@@ -757,7 +744,7 @@ def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None
                     a["source"] = "studio"
             ASSETS_JSON.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
             render_assets_md(load_assets())
-    meshes_known = json.loads(MESHES_JSON.read_text(encoding="utf-8")) if MESHES_JSON.exists() else {}
+    meshes_known = read_json(MESHES_JSON)
     redo_set = set(redo or [])
     todo = [a for a in (load_assets() if not (adopt and dry_run) else
                         [{**a, "source": "studio"} if a.get("kind") == "mesh" and a.get("source") == "generate" else a
@@ -782,7 +769,7 @@ def stage_meshes(limit: int | None, dry_run: bool, redo: list[str] | None = None
         sys.exit("[meshes] no usable JSON. Is Studio open with 'Enable Studio as MCP server' on "
                  f"and is the server named '{STUDIO_MCP}' in `claude mcp list`?")
     known = {a["name"] for a in todo}
-    store = json.loads(MESH_CANDIDATES_JSON.read_text(encoding="utf-8")) if MESH_CANDIDATES_JSON.exists() else {}
+    store = read_json(MESH_CANDIDATES_JSON)
     picks: dict = store.get("_pick", {})
     done = 0
     for name, m in data["meshes"].items():
@@ -859,8 +846,8 @@ def write_sounds_files(known: dict, assets: list[dict], searched: set[str] | Non
 def stage_sounds(limit: int | None, dry_run: bool, redo: list[str] | None = None) -> None:
     """Search the Creator Store through Studio's `search_asset` and shortlist audio candidates for every planned sound."""
     assets = load_assets()
-    known = json.loads(SOUNDS_JSON.read_text(encoding="utf-8")) if SOUNDS_JSON.exists() else {}
-    lua = ASSETS_LUAU.read_text(encoding="utf-8") if ASSETS_LUAU.exists() else ""
+    known = read_json(SOUNDS_JSON)
+    lua = assets_lua()
     redo_set = set(redo or [])
     todo = [a for a in assets if a.get("kind") == "sound"
             and (a["name"] in redo_set or (a["name"] not in known and f'["{a["name"]}"]' not in lua))]
@@ -916,11 +903,9 @@ def _serve(directory: Path, port: int) -> http.server.ThreadingHTTPServer:
 
 def stage_import(limit: int | None, variant: str, dry_run: bool, base_url: str | None, port: int) -> None:
     """Upload generated textures with the Studio MCP `upload_image` tool and record the IDs in Assets.luau."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from set_id import set_one  # noqa: E402
     from set_ids import normalize  # noqa: E402
 
-    lua = ASSETS_LUAU.read_text(encoding="utf-8") if ASSETS_LUAU.exists() else ""
+    lua = assets_lua()
     todo: list[tuple[str, str]] = []  # (name, path relative to assets_local)
     for a in load_assets():
         if a.get("kind") != "texture" or a.get("source") != "generate" or f'["{a["name"]}"]' in lua:

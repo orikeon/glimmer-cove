@@ -11,13 +11,11 @@ tools/blender_clean_mesh.py (or the MeshPart.Size shown in Studio after the impo
 import argparse
 import importlib.util
 import json
-import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
-from set_id import FILE as ASSETS_FILE, set_one  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from set_id import ROOT, read_json, remove_ids, set_one  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("name")
@@ -28,7 +26,7 @@ ap.add_argument("--keep-texture", action="store_true", help="textured mesh clean
 a = ap.parse_args()
 
 meshes_path = ROOT / "meshes.json"
-known = json.loads(meshes_path.read_text(encoding="utf-8")) if meshes_path.exists() else {}
+known = read_json(meshes_path)
 if a.name not in known:
     sys.exit(f"{a.name!r} is not in meshes.json: generate it with `python orchestrate.py meshes` first")
 parts = known[a.name]["parts"]
@@ -40,9 +38,7 @@ key = part["key"]
 set_one(f"{key}_mesh", a.mesh_id)
 # drop the stale texture id: the cleaned mesh has no UVs; Assets.luau markers hold one line per key
 if not a.keep_texture:
-    text = ASSETS_FILE.read_text(encoding="utf-8")
-    text = re.sub(r'^\t\["' + re.escape(key + "_texture") + r'"\] = "[^"]*",\n', "", text, flags=re.M)
-    ASSETS_FILE.write_text(text, encoding="utf-8")
+    remove_ids([key + "_texture"])
 
 if a.size:
     part["Size"] = a.size

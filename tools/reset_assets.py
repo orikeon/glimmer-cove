@@ -10,23 +10,15 @@ Files are MOVED to assets_local/_trash_<timestamp>/ (nothing is hard-deleted), a
 (only names of that kind in assets.json, so sound IDs stay).
 """
 import argparse
-import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from set_id import FILE as LUAU, ROOT, load_assets, remove_ids  # noqa: E402
+
 LOCAL = ROOT / "assets_local"
-LUAU = ROOT / "src" / "shared" / "Assets.luau"
-
-
-def names_of(kind: str) -> list[str]:
-    p = ROOT / "assets.json"
-    if not p.exists():
-        return []
-    data = json.loads(p.read_text(encoding="utf-8"))
-    items = data["assets"] if isinstance(data, dict) else data
-    return [a["name"] for a in items if a.get("kind") == kind]
 
 
 def main() -> None:
@@ -51,23 +43,11 @@ def main() -> None:
                 shutil.move(str(f), str(trash / folder / f.name))
 
     if not a.keep_ids and LUAU.exists():
-        drop = {f'["{n}"]' for kind, _ in kinds for n in names_of(kind)}
-        lines = LUAU.read_text(encoding="utf-8").splitlines()
-        inside, keep, removed = False, [], []
-        for l in lines:
-            if "-- IDS-BEGIN" in l:
-                inside = True
-            elif "-- IDS-END" in l:
-                inside = False
-            elif inside and any(k in l for k in drop):
-                removed.append(l.strip())
-                continue
-            keep.append(l)
+        wanted = {kind for kind, _ in kinds}
+        removed = remove_ids({x["name"] for x in load_assets() if x.get("kind") in wanted}, write=a.yes)
         print(f"Assets.luau: {len(removed)} ID lines removed" + ("" if a.yes else " (dry run)"))
         for r in removed:
             print("   ", r)
-        if a.yes and removed:
-            LUAU.write_text("\n".join(keep) + "\n", encoding="utf-8")
     if not a.yes:
         print("\ndry run only, add --yes to apply")
 

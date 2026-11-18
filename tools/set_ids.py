@@ -14,15 +14,13 @@ Accepted line formats (blank lines and # comments are ignored):
 Typical flow: Studio -> View -> Asset Manager -> Bulk Import all files from assets_local/ at once,
 then copy each asset's ID next to its name.
 """
-import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from set_id import set_one  # noqa: E402
+from set_id import ROOT, load_assets, set_one  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
 LINE = re.compile(r"^\s*([^\s=:]+)\s*(?:=|:|\s)\s*(\S.*?)\s*$")
 
 
@@ -32,12 +30,7 @@ def normalize(name: str) -> str:
 
 
 def asset_names() -> list[str]:
-    p = ROOT / "assets.json"
-    if not p.exists():
-        return []
-    data = json.loads(p.read_text(encoding="utf-8"))
-    items = data["assets"] if isinstance(data, dict) else data
-    return [a["name"] for a in items if a.get("kind") != "sound"]
+    return [a["name"] for a in load_assets() if a.get("kind") != "sound"]
 
 
 def main() -> None:

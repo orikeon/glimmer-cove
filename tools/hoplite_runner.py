@@ -44,7 +44,7 @@ def api(method, path, body=None, idem=False, soft=False):
 
 def load_tasks():
     t = json.loads((ROOT / "tasks.json").read_text(encoding="utf-8"))
-    return t, (t if isinstance(t, list) else t["tasks"])
+    return t if isinstance(t, list) else t["tasks"]
 
 
 def build_prompt(task):
@@ -91,11 +91,8 @@ def start_thread(prompt, model, reasoning="high", title="agent task", speed=None
     return th["id"]
 
 
-def follow_up(thread_id, content, model=None):
-    body = {"content": content}
-    if model:
-        body["model"] = model
-    api("POST", f"/api/threads/{thread_id}/messages", body, idem=True)
+def follow_up(thread_id, content):
+    api("POST", f"/api/threads/{thread_id}/messages", {"content": content}, idem=True)
     return wait(thread_id)
 
 
@@ -115,23 +112,14 @@ def merge_pr(thread_id, pr, sha):
 
 def run_prompt(prompt, model, reasoning="high", title="agent task", merge=True, speed=None):
     """Create a thread, wait, open a PR, optionally squash-merge. Returns the agent's final message."""
-    pid = os.environ.get("HOPLITE_PROJECT_ID")
-    if not pid:
-        sys.exit("HOPLITE_PROJECT_ID is not set")
-    body = {"projectId": pid, "prompt": prompt, "title": title[:100], "model": model,
-            "reasoning": {"mode": reasoning}}
-    if speed:
-        body["speed"] = speed
-    th = api("POST", "/api/threads", body, idem=True)["thread"]
-    print("  hoplite thread", th["id"], flush=True)
-    r = wait(th["id"])
+    tid = start_thread(prompt, model, reasoning, title, speed)
+    r = wait(tid)
     if r["status"] != "completed":
         sys.exit(f"hoplite run {r['status']}")
     msg = (r.get("assistantMessage") or {}).get("content", "")
-    pr = api("POST", f"/api/threads/{th['id']}/pr", {"title": title[:100]}, idem=True)["pullRequest"]
-    print("  PR", pr["url"], flush=True)
+    pr = open_pr(tid, title)
     if merge:
-        res = merge_pr(th["id"], pr, pr.get("headSha"))
+        res = merge_pr(tid, pr, pr.get("headSha"))
         if not res.get("merged") and not res.get("queued"):
             sys.exit("merge failed: " + str(res))
     return msg
@@ -141,8 +129,7 @@ def cmd_run(a):
     pid = os.environ.get("HOPLITE_PROJECT_ID")
     if not pid:
         sys.exit("HOPLITE_PROJECT_ID is not set")
-    whole, tasks = load_tasks()
-    task = next((t for t in tasks if t["id"] == a.task), None)
+    task = next((t for t in load_tasks() if t["id"] == a.task), None)
     if not task:
         sys.exit("no such task " + a.task)
     body = {"projectId": pid, "prompt": build_prompt(task), "title": f"{task['id']}: {task['title']}"[:100],
