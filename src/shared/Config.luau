@@ -2139,10 +2139,38 @@ local Config = {
 	Pets = {
 		MaxSlots = 2,
 		Attribute = "Pets",
+		-- Separator of the comma list in the 'Pets' attribute (one Glim key per slot, '' = empty).
+		ListSeparator = ",",
 		PassKeys = { "pet_slot_1", "pet_slot_2" },
 		-- T158: a pet in an unlocked slot gives BonusMult x what the same Glim gives as a pool resident:
 		-- its pool rate (GlimInfo.poolRate, before PoolMult / WorldMods / boost) and its archetype trait values.
 		BonusMult = 2,
+		-- T159 client visuals (client/Controllers/PetVisuals): every player's pets as small Glims at the shoulders.
+		-- Scale: GlimBuilder / GlimFx scale. Offsets[slot]: HumanoidRootPart-space offset (left = -X, right = +X,
+		-- +Y up, +Z back). FollowSpeed: exp-lerp rate (1/s); SnapDistance: studs from the target before snapping
+		-- (teleport, respawn). BobHeight studs, BobRate radians/s; BobPhaseMax: random bob phase bound (radians).
+		-- SwayAngle: degrees of slow yaw sway either side of the look direction, SwayRate radians/s.
+		-- RenderRadius: studs from the camera inside which other players' pets render. FirstPersonDistance: camera
+		-- within this many studs of the own Head hides the own pets. SpawnBurst: Fx.burst particles when a pet appears.
+		-- RootWait: seconds to wait for HumanoidRootPart / Head. FolderName: client Workspace folder for the models.
+		-- ModelNamePrefix: pet model name = prefix .. UserId .. "_" .. slot. BuildFailWarn: string.format template
+		-- (pet key, error) warned when GlimBuilder.build errors.
+		Scale = 0.4,
+		Offsets = { Vector3.new(-1.8, 2.2, 0.5), Vector3.new(1.8, 2.2, 0.5) },
+		FollowSpeed = 12,
+		SnapDistance = 25,
+		BobHeight = 0.15,
+		BobRate = 3,
+		BobPhaseMax = 10,
+		SwayAngle = 12,
+		SwayRate = 0.8,
+		RenderRadius = 200,
+		FirstPersonDistance = 1.5,
+		SpawnBurst = 6,
+		RootWait = 10,
+		FolderName = "PetVisuals",
+		ModelNamePrefix = "Pet_",
+		BuildFailWarn = "[PetVisuals] pet build failed for %s: %s",
 	},
 	-- Creator Analytics (T51). Server only, never changes gameplay. Currency: the single reported currency
 	-- (the API allows 5 per experience). MinInterval: seconds between two custom events of one name per player.
