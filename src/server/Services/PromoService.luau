@@ -5,6 +5,9 @@
 -- check-in per UTC day (WorldClock.dayIndex); missed days never reset a strip, it is finished after Days claims.
 -- Profile fields: promos [CODE] = os.time() of redeem, promoCheckIns [CODE] = { count, lastDay } (promoPasses is
 -- owned by MonetizationService). State "promos": { Redeemed = { [CODE] = true }, CheckIns = { ... } }.
+-- T166 welcome card: profile.promoWelcomeSeen; State "promoWelcome" = the Welcome code (first enabled, unexpired row
+-- with Welcome = true, alphabetical) while it is not redeemed and the card was not answered, else false.
+-- PromoWelcomeSeen (no args) marks the card answered.
 -- Temporary (unsaved) profiles are refused: nothing is granted that cannot be saved.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,6 +46,8 @@ local TEXT = PR.Text
 local CODES = (PR.Codes :: any) :: { [string]: Code }
 local SOURCE = PR.Source
 local STATE_KEY = "promos"
+local WELCOME_STATE_KEY = "promoWelcome"
+local WELCOME_RATE_KEY = "PromoWelcomeSeen"
 local REDEEM_RATE_KEY = "RedeemPromo"
 local CLAIM_RATE_KEY = "ClaimPromoCheckIn"
 local CODE_PATTERN = "^[A-Z0-9]+$"
@@ -129,6 +134,9 @@ local function repair(profile: Profile)
 			passes[key] = nil
 		end
 	end
+	if type(profile.promoWelcomeSeen) ~= "boolean" then
+		profile.promoWelcomeSeen = false
+	end
 	local checkIns = checkInsOf(profile)
 	for code, entry in checkIns do
 		if type(code) ~= "string" or type(entry) ~= "table" then
@@ -167,7 +175,7 @@ end
 
 local function sync(player: Player)
 	syncedDay[player] = WorldClock.dayIndex()
-	StateService.sync(player, STATE_KEY)
+	StateService.sync(player, STATE_KEY, WELCOME_STATE_KEY)
 end
 
 -- Runs one grant step; an error is warned and never stops the remaining steps (the code is already marked).
@@ -316,6 +324,54 @@ local function provide(_player: Player, profile: Profile): any
 	return { Redeemed = redeemedOut, CheckIns = strips }
 end
 
+-- The Welcome code offered by the card: first enabled, unexpired row with Welcome = true (alphabetical), or nil.
+local function welcomeCode(): string?
+	local codes: { string } = {}
+	for code, row in CODES do
+		if type(code) == "string" and type(row) == "table" and row.Welcome == true then
+			table.insert(codes, code)
+		end
+	end
+	table.sort(codes)
+	local now = os.time()
+	for _, code in codes do
+		local row = codeRow(code)
+		if row and not (finite(row.Expires) and now > (row.Expires :: number)) then
+			return code
+		end
+	end
+	return nil
+end
+
+-- NOTE: "no card" is sent as false, not nil: StateService leaves nil values out of a patch, so a nil would never
+-- reach a client that already holds the code (e.g. redeemed from the Store before the card showed).
+local function provideWelcome(_player: Player, profile: Profile): any
+	if profile.promoWelcomeSeen == true then
+		return false
+	end
+	local code = welcomeCode()
+	if code == nil or redeemedOf(profile)[code] ~= nil then
+		return false
+	end
+	return code
+end
+
+-- PromoWelcomeSeen: the card was answered (Redeem or Later); it never shows again for this profile.
+local function onWelcomeSeen(player: Player, ...: any)
+	if select("#", ...) ~= 0 then
+		return
+	end
+	if not RateLimit.check(player, WELCOME_RATE_KEY, PR.WelcomeSeenInterval) then
+		return
+	end
+	local profile = DataService.get(player)
+	if not profile or profile.promoWelcomeSeen == true then
+		return
+	end
+	profile.promoWelcomeSeen = true
+	StateService.sync(player, WELCOME_STATE_KEY)
+end
+
 -- Lifecycle -----------------------------------------------------------------------------------------
 
 local function onLoaded(player: Player, profile: Profile)
@@ -382,11 +438,13 @@ end
 function PromoService.init()
 	indexCodes()
 	StateService.provide(STATE_KEY, provide)
+	StateService.provide(WELCOME_STATE_KEY, provideWelcome)
 end
 
 function PromoService.start()
 	Remotes.func("RedeemPromo").OnServerInvoke = onRedeem
 	Remotes.event("ClaimPromoCheckIn").OnServerEvent:Connect(onClaim)
+	Remotes.event("PromoWelcomeSeen").OnServerEvent:Connect(onWelcomeSeen)
 	DataService.onLoaded(onLoaded)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		syncedDay[player] = nil

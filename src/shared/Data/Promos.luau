@@ -17,7 +17,8 @@
 --     Rewards: { Reward }, --   granted on every check-in
 --     Title: string,       --   strip title
 --   }?
---   Welcome: boolean?      -- prompted to new players (task 2/2)
+--   Welcome: boolean?      -- offered once to every profile that has not redeemed it (PromoWelcome card, T166);
+--                          -- the first enabled, unexpired Welcome row in alphabetical code order is used
 --   Expires: number?       -- os.time() after which redeeming says the code expired (redeemed strips keep working)
 --   Enabled: boolean?      -- false = the code is treated as unknown
 -- }
@@ -49,7 +50,13 @@ export type Row = {
 }
 
 local Codes: { [string]: Row } = {
-	-- No active code yet (the first code ships with task 2/2).
+	-- Launch code (T166): 7 daily check-ins of 10 Star Shells, offered to new players by the welcome card.
+	-- No Expires for now; Reign can add one (os.time() in UTC, e.g. Expires = 1798761600 for 2027-01-01) to stop
+	-- new redeems and the welcome card. Strips already redeemed keep working after it.
+	RELEASE = {
+		CheckIn = { Days = 7, Title = "Launch week gift", Rewards = { { Kind = "StarShells", Amount = 10 } } },
+		Welcome = true,
+	},
 }
 
 return {

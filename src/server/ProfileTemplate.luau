@@ -64,6 +64,7 @@ function ProfileTemplate.new(): Profile
 		promos = {},
 		promoPasses = {},
 		promoCheckIns = {},
+		promoWelcomeSeen = false, -- T166: the welcome code card was answered (Redeem or Later); shown at most once
 		abilityCharges = {}, -- [family] = charges (float) at chargesAt; a missing family = full (T80)
 		chargesAt = 0, -- workspace:GetServerTimeNow() of the last settle; 0 = never
 		tutorial = false,

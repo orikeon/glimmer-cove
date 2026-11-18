@@ -51,6 +51,7 @@ Remotes.ClientEvents = table.freeze({
 	"PanelEvent",
 	"SetVolume",
 	"ClaimPromoCheckIn",
+	"PromoWelcomeSeen",
 }) :: { string }
 
 -- RemoteFunctions.

@@ -2256,10 +2256,38 @@ local Config = {
 			Redeem = "Redeem",
 			Redeeming = "...",
 			NoReply = "Couldn't reach the server. Try again.",
+			-- Goals -> Today check-in strips (T166). StripHeader: %s = title, %d = claimed, %d = days.
+			-- StripClaimedCell: second line of a claimed day cell; StripClaim: %d = next day.
+			StripHeader = "%s: check-in %d/%d",
+			StripClaimedCell = "Claimed",
+			StripClaim = "Claim day %d",
+			StripLater = "Come back tomorrow",
+			-- Welcome card (T166, PromoWelcome). "{code}" is replaced with the Welcome code.
+			WelcomeTitle = "Welcome to Glimmer Cove!",
+			WelcomeBody = "Thanks for joining us at launch! Here is a gift code: {code}. It unlocks a launch-week "
+				.. "check-in: 10 Star Shells every day for 7 days. Redeem it now?",
+			WelcomeRedeem = "Redeem",
+			WelcomeLater = "Later",
 		},
+		CodePlaceholder = "{code}", -- token in the Welcome* texts replaced with the code
+		-- PromoWelcomeSeen: seconds between accepted calls per player.
+		WelcomeSeenInterval = 2,
 		-- Store 'Codes' tab layout (UI units): input row height = Panel.ButtonMin.Y + 2 * Panel.RowInset; the result
 		-- line is ResultLines Panel.StoreLine lines high (wraps on phones). BoxBg / BoxPlaceholder: TextBox colours.
 		Ui = { ResultLines = 2, BoxBg = hex("#0B1622"), BoxPlaceholder = hex("#6E7B88") },
+		-- Welcome card (UI units): Width x Height, capped to the screen minus ScreenMargin on each side (phones).
+		-- TitleHeight / ButtonsHeight rows, Pad inner padding, ButtonGap between the two buttons; the body takes the
+		-- rest. Backdrop: dim colour/transparency behind the card. DisplayOrder: above panels (Config.SideMenu
+		-- PanelDisplayOrder) and below toasts. Retry: seconds between checks while waiting for the tutorial / a
+		-- closed panel; StartDelay: seconds after the conditions first hold before the card shows (lets the HUD
+		-- settle after a rejoin). ActionPriority: ContextActionService priority of the ButtonB binding (above
+		-- GamepadNav's default-priority close action).
+		Welcome = {
+			Width = 460, Height = 300, ScreenMargin = 12, TitleHeight = 40, ButtonsHeight = 56, Pad = 16,
+			ButtonGap = 12, ButtonWidth = 150,
+			Backdrop = hex("#000000"), BackdropTransparency = 0.45,
+			DisplayOrder = 8, Retry = 1, StartDelay = 2, ActionPriority = 3000,
+		},
 	},
 	-- Pets (T157): a Glim from the own collection carried on a shoulder (slot 1 = left, slot 2 = right).
 	-- Each owned pass in PassKeys unlocks one slot (counted, not tied to a pass), clamped to MaxSlots.

@@ -1,7 +1,8 @@
 --!strict
--- Goals panel (GDD 6.1-6.5, 9): Today tab (daily quests, Daily Trio, login streak), Week tab (weekly challenge,
+-- Goals panel (GDD 6.1-6.5, 9): Today tab (daily quests, Daily Trio, login streak, promo check-in strips (T166),
+-- which also show on the locked Today tab), Week tab (weekly challenge,
 -- weekday themes) and Season tab (Tide Stars, free and premium tracks). Display only: the server owns quest
--- progress, streaks and season claims; claims go through ClaimQuest / ClaimStreak / ClaimSeasonTier.
+-- progress, streaks and season claims; claims go through ClaimQuest / ClaimStreak / ClaimSeasonTier / ClaimPromoCheckIn.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -19,6 +20,7 @@ local Read = require(Lib:WaitForChild("Read"))
 local State = require(script.Parent:WaitForChild("State"))
 
 local P = Config.Panel
+local PT = Config.Promos.Text
 local TODAY_TAB = "Today"
 local WEEK_TAB = "Week"
 local SEASON_TAB = "Season"
@@ -27,6 +29,7 @@ local TRACK_PREMIUM = "premium"
 local SEASON_NOTE = "Seasons come back. Unclaimed rewards are delivered when the season ends."
 local WEEKDAY_SHORT: { string } = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 local CLAIM_SOUND = "quest_claim"
+local PROMO_KEY_PREFIX = "promo_" -- prevClaimable keys of promo check-in strips
 
 type TabView = { content: Frame, footer: TextLabel }
 
@@ -203,17 +206,11 @@ local function claimQuest(kind: string, index: number)
 	Remotes.event("ClaimQuest"):FireServer(kind, index)
 end
 
-local function buildStreak(list: ScrollingFrame, order: number)
-	local streak = tbl(State.get("streak"))
-	local days = tbl(streak.Days)
-	local nextDay = num(streak.NextDay)
-
-	order += 1
-	sectionLabel(list, order, `Daily streak: {Format.number(num(streak.Count))} days (week {Format.number(num(streak.Weeks) + 1)})`, P.GoalsSectionHeight)
-
-	order += 1
+-- One row of `count` day chips ("Day i" over a second line), the `highlight` chip outlined. Shared by the login
+-- streak and the promo check-in strips. line(i) returns the second line's text and colour.
+local function dayChips(list: ScrollingFrame, order: number, name: string, count: number, highlight: number, line: (i: number) -> (string, Color3))
 	local chips = Instance.new("Frame")
-	chips.Name = "Chips"
+	chips.Name = name
 	chips.BackgroundTransparency = 1
 	chips.BorderSizePixel = 0
 	chips.Size = UDim2.new(1, 0, 0, P.GoalsChipHeight)
@@ -232,7 +229,6 @@ local function buildStreak(list: ScrollingFrame, order: number)
 	pad.PaddingBottom = UDim.new(0, P.GoalsChipStroke)
 	pad.Parent = chips
 
-	local count = #days
 	for i = 1, count do
 		local chip = Ui.frame({
 			Name = `Day{i}`,
@@ -241,7 +237,7 @@ local function buildStreak(list: ScrollingFrame, order: number)
 			Parent = chips,
 		})
 		Ui.corner(chip)
-		if i == nextDay then
+		if i == highlight then
 			Ui.stroke(chip, Ui.colors.Accent, P.GoalsChipStroke)
 		end
 		Ui.label({
@@ -250,46 +246,122 @@ local function buildStreak(list: ScrollingFrame, order: number)
 			Size = UDim2.fromScale(1, P.GoalsChipLabelFrac),
 			Parent = chip,
 		})
+		local text, color = line(i)
 		local reward = Ui.label({
 			Name = "Reward",
-			Text = str(days[i]),
-			TextColor3 = P.SubText,
+			Text = text,
+			TextColor3 = color,
 			Position = UDim2.fromScale(0, P.GoalsChipLabelFrac),
 			Size = UDim2.fromScale(1, 1 - P.GoalsChipLabelFrac),
 			Parent = chip,
 		})
 		Ui.hintText(reward)
 	end
+end
 
-	order += 1
+-- Centred claim button (fires `onClaim`) or the "Come back tomorrow" line, one row high.
+local function dayAction(list: ScrollingFrame, order: number, name: string, canClaim: boolean, claimText: string, laterText: string, onClaim: () -> ())
 	local height = Panel.rowHeight()
-	if streak.CanClaim == true then
+	if canClaim then
 		local holder = Instance.new("Frame")
-		holder.Name = "StreakAction"
+		holder.Name = name
 		holder.BackgroundTransparency = 1
 		holder.BorderSizePixel = 0
 		holder.Size = UDim2.new(1, 0, 0, height)
 		holder.LayoutOrder = order
 		holder.Parent = list
-		local button = Panel.button(holder, `Claim day {Format.number(nextDay)}`, Vector2.new(P.GoalsActionWidth, height - P.RowInset * 2))
+		local button = Panel.button(holder, claimText, Vector2.new(P.GoalsActionWidth, height - P.RowInset * 2))
 		Panel.styleClaim(button)
 		button.AnchorPoint = Vector2.new(0.5, 0.5)
 		button.Position = UDim2.fromScale(0.5, 0.5)
-		button.Activated:Connect(function()
-			Remotes.event("ClaimStreak"):FireServer()
-		end)
+		button.Activated:Connect(onClaim)
 	else
-		local later = sectionLabel(list, order, "Come back tomorrow", height)
-		later.Name = "StreakAction"
+		local later = sectionLabel(list, order, laterText, height)
+		later.Name = name
 		later.TextXAlignment = Enum.TextXAlignment.Center
 		later.TextColor3 = P.SubText
 	end
+end
+
+local function buildStreak(list: ScrollingFrame, order: number): number
+	local streak = tbl(State.get("streak"))
+	local days = tbl(streak.Days)
+	local nextDay = num(streak.NextDay)
+
+	order += 1
+	sectionLabel(list, order, `Daily streak: {Format.number(num(streak.Count))} days (week {Format.number(num(streak.Weeks) + 1)})`, P.GoalsSectionHeight)
+
+	order += 1
+	dayChips(list, order, "Chips", #days, nextDay, function(i: number): (string, Color3)
+		return str(days[i]), P.SubText
+	end)
+
+	order += 1
+	dayAction(list, order, "StreakAction", streak.CanClaim == true, `Claim day {Format.number(nextDay)}`, "Come back tomorrow", function()
+		Remotes.event("ClaimStreak"):FireServer()
+	end)
 
 	order += 1
 	local note = sectionLabel(list, order, "Missing up to two days never breaks your streak.", P.GoalsNoteHeight)
 	note.Name = "Note"
 	note.TextColor3 = P.SubText
 	Ui.hintText(note)
+	return order
+end
+
+-- Promo check-in strips (T166) ----------------------------------------------------------------------
+
+local function promoStrips(): { { [any]: any } }
+	local out: { { [any]: any } } = {}
+	for _, raw in tbl(tbl(State.get("promos")).CheckIns) do
+		if type(raw) == "table" and type(raw.Code) == "string" and num(raw.Days) > 0 then
+			table.insert(out, raw)
+		end
+	end
+	return out
+end
+
+-- One section per active strip: header, Days cells (claimed / today / upcoming), Claim or "Come back tomorrow".
+local function buildPromos(list: ScrollingFrame, order: number): number
+	for _, strip in promoStrips() do
+		local code = str(strip.Code)
+		local days = num(strip.Days)
+		local count = num(strip.Count)
+		local canClaim = strip.CanClaim == true
+		local nextDay = count + 1
+		local rewards = str(strip.Rewards)
+
+		order += 1
+		local header = sectionLabel(list, order, string.format(PT.StripHeader, str(strip.Title), count, days), P.GoalsSectionHeight)
+		header.Name = `Promo{code}`
+
+		order += 1
+		dayChips(list, order, `Promo{code}Chips`, days, if canClaim then nextDay else 0, function(i: number): (string, Color3)
+			if i <= count then
+				return PT.StripClaimedCell, Ui.colors.Good
+			end
+			return rewards, P.SubText
+		end)
+
+		order += 1
+		dayAction(list, order, `Promo{code}Action`, canClaim, string.format(PT.StripClaim, nextDay), PT.StripLater, function()
+			Remotes.event("ClaimPromoCheckIn"):FireServer(code)
+		end)
+	end
+	return order
+end
+
+-- Locked Today tab with active strips: the strips, then the lock text (the strips are not level gated).
+local function showLockedWithPromos(view: TabView)
+	local canvas = clearContent(view)
+	view.footer.Visible = false
+	local list = Panel.list(view.content)
+	local order = buildPromos(list, 0)
+	order += 1
+	local locked = sectionLabel(list, order, `Reach level {Config.Unlocks.Goals} to unlock Goals`, P.GoalsSectionHeight)
+	locked.Name = "Locked"
+	locked.TextXAlignment = Enum.TextXAlignment.Center
+	list.CanvasPosition = canvas
 end
 
 local function buildToday()
@@ -298,7 +370,11 @@ local function buildToday()
 		return
 	end
 	if isLocked() then
-		showLocked(view)
+		if #promoStrips() > 0 then
+			showLockedWithPromos(view)
+		else
+			showLocked(view)
+		end
 		return
 	end
 	local canvas = clearContent(view)
@@ -337,7 +413,8 @@ local function buildToday()
 		claimQuest("trio", 0)
 	end)
 
-	buildStreak(list, order)
+	order = buildStreak(list, order)
+	buildPromos(list, order)
 	list.CanvasPosition = canvas
 end
 
@@ -714,6 +791,29 @@ local function trackStreak(value: any)
 	end
 end
 
+-- A strip check-in "becomes claimed" when it was claimable and now is not (or the strip finished and is gone).
+local function trackPromos(value: any)
+	local seen: { [string]: boolean } = {}
+	local any = false
+	for _, raw in tbl(tbl(value).CheckIns) do
+		if type(raw) == "table" and type(raw.Code) == "string" then
+			local key = PROMO_KEY_PREFIX .. raw.Code
+			local canClaim = raw.CanClaim == true
+			seen[key] = true
+			any = track(key, canClaim, not canClaim) or any
+		end
+	end
+	for key, was in prevClaimable do
+		if string.sub(key, 1, #PROMO_KEY_PREFIX) == PROMO_KEY_PREFIX and not seen[key] then
+			any = any or was
+			prevClaimable[key] = nil
+		end
+	end
+	if any then
+		Sound.play(CLAIM_SOUND)
+	end
+end
+
 -- A tier "becomes claimed" when it was claimable in the previous patch and is claimed now.
 local function trackSeason(value: any)
 	local season = tbl(value)
@@ -759,7 +859,12 @@ function GoalsPanel.start()
 	trackQuests(State.get("quests"))
 	trackStreak(State.get("streak"))
 	trackSeason(State.get("season"))
+	trackPromos(State.get("promos"))
 
+	State.onChanged("promos", function(value: any)
+		trackPromos(value)
+		queueRebuild()
+	end)
 	State.onChanged("season", function(value: any)
 		trackSeason(value)
 		queueRebuild()

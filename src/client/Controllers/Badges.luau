@@ -1,6 +1,6 @@
 --!strict
 -- Side-button "!" badges (GDD 9 HUD): Goals while any quest, trio, weekly, streak or season tier is claimable
--- (only once Goals are unlocked), Cove while the clam is full. Display only; values come from State.
+-- (only once Goals are unlocked) or a promo check-in strip is claimable (always, T166), Cove while the clam is full. Display only; values come from State.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -75,13 +75,23 @@ local function goalsClaimable(): boolean
 	return seasonClaimable(tbl(State.get("season")))
 end
 
+-- Promo check-in strips (T166) are shown on the Goals Today tab even while Goals are locked, so they count always.
+local function promoClaimable(): boolean
+	for _, raw in tbl(tbl(State.get("promos")).CheckIns) do
+		if type(raw) == "table" and raw.CanClaim == true then
+			return true
+		end
+	end
+	return false
+end
+
 local function refreshGoals()
 	local badge = goalsBadge
 	if badge == nil then
 		return
 	end
 	local unlocked = num(State.get("level")) >= Config.Unlocks.Goals
-	badge.Visible = unlocked and goalsClaimable()
+	badge.Visible = promoClaimable() or (unlocked and goalsClaimable())
 end
 
 local function refreshCove()
@@ -127,7 +137,7 @@ function Badges.start()
 			return
 		end
 		goalsBadge = Ui.badge(button)
-		for _, key in { "quests", "streak", "season", "level" } do
+		for _, key in { "quests", "streak", "season", "level", "promos" } do
 			State.onChanged(key, refreshGoals)
 		end
 		refreshGoals()
