@@ -3341,7 +3341,7 @@
         "Unlock prompts the real game pass via the existing StorePanel purchase path; disabled passes (Id 0) show a toast, never call MarketplaceService.",
         "Studio check (manual): all three button states on desktop and phone."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T161",
