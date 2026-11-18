@@ -97,6 +97,23 @@ local Passes: { Row } = {
 			cosmetic("title_supporter"),
 		},
 	},
+	-- T157 pet slots (Config.Pets.PassKeys): each owned row unlocks one pet slot, no Grants.
+	{
+		Key = "pet_slot_1",
+		Id = 0,
+		Price = 99,
+		Name = "Pet Perch (Left)",
+		Line = "Carry a Glim on your shoulder",
+		Contents = { "Unlocks a pet slot", "A pet gives double its usual bonus" },
+	},
+	{
+		Key = "pet_slot_2",
+		Id = 0,
+		Price = 149,
+		Name = "Pet Perch (Right)",
+		Line = "Carry a Glim on your shoulder",
+		Contents = { "Unlocks a pet slot", "A pet gives double its usual bonus" },
+	},
 }
 
 local Products: { Row } = {

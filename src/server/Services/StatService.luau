@@ -27,6 +27,7 @@ export type Derived = {
 	CharmSlots: number,
 	DecorSlots: number,
 	PresetSlots: number,
+	PetSlots: number, -- T157: unlocked pet slots (pet passes, "passes" source)
 	AutoCollect: boolean,
 	ToolHold: { [string]: number },
 	HoldTimes: { [string]: number },
@@ -82,6 +83,7 @@ local function base(level: number): Derived
 		CharmSlots = charmSlotsFor(level),
 		DecorSlots = b.DecorSlots,
 		PresetSlots = b.PresetSlots,
+		PetSlots = b.PetSlots,
 		AutoCollect = false,
 		ToolHold = {},
 		HoldTimes = {},

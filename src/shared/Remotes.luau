@@ -24,6 +24,7 @@ Remotes.ClientEvents = table.freeze({
 	"BuyUpgrade",
 	"BuyTideRank",
 	"SetResident",
+	"SetPet",
 	"GoHome",
 	"VisitCove",
 	"UseAbility",

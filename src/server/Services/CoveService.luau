@@ -11,6 +11,7 @@ local WorldMods = require(Shared:WaitForChild("WorldMods"))
 local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local ServerRoot = script.Parent.Parent
 local Bus = require(ServerRoot:WaitForChild("Bus"))
+local Pets = require(ServerRoot:WaitForChild("Pets"))
 local RateLimit = require(ServerRoot:WaitForChild("RateLimit"))
 local Util = require(ServerRoot:WaitForChild("Util"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
@@ -37,6 +38,8 @@ local CoveService = {}
 
 local offlineGains: { [Player]: number } = {}
 local lastAuto: { [Player]: number } = {}
+-- T157: set by PetService (CoveService never requires it); called after a placed resident left its pet slot.
+local petCleared: ((Player) -> ())? = nil
 
 local num = Util.num
 
@@ -279,7 +282,47 @@ local function onSetResident(player: Player, slot: any, key: any)
 	if residentAt(residents, slot) == key then
 		return
 	end
+	-- T157: a key is a resident or a pet, never both. Cleared before place, so its first accrue still runs
+	-- at the old stats and its recompute already sees the empty pet slot.
+	local wasPet = key ~= EMPTY and Pets.clear(profile, key)
 	place(player, profile, slot, key, from)
+	local callback = petCleared
+	if wasPet and callback then
+		callback(player)
+	end
+end
+
+-- T157: empties every pool slot holding key (an active slot through place, so pool accrual and the
+-- "residents" sync stay correct). Returns true when a slot changed.
+function CoveService.removeResident(player: Player, key: string): boolean
+	local profile = DataService.get(player)
+	if not profile or key == EMPTY then
+		return false
+	end
+	local residents = residentsOf(profile)
+	local slots = slotCount(player)
+	local active: number? = nil
+	local changed = false
+	for slot = 1, #residents do
+		if residentAt(residents, slot) == key then
+			if slot <= slots and active == nil then
+				active = slot
+			else
+				residents[slot] = EMPTY -- inactive slot (or a duplicate): no effect on rate or stats
+				changed = true
+			end
+		end
+	end
+	if active then
+		place(player, profile, active, EMPTY)
+		return true
+	end
+	return changed
+end
+
+-- T157: PetService registers its refresh here (avoids a CoveService -> PetService require cycle).
+function CoveService.onPetCleared(fn: (Player) -> ())
+	petCleared = fn
 end
 
 local function onDiscover(player: Player, ctx: { [string]: any }?)
@@ -290,6 +333,9 @@ local function onDiscover(player: Player, ctx: { [string]: any }?)
 	local profile = DataService.get(player)
 	if not profile then
 		return
+	end
+	if Pets.slotOf(profile, key) then
+		return -- T157: a pet never auto-joins the pool
 	end
 	local residents = residentsOf(profile)
 	local slots = slotCount(player)

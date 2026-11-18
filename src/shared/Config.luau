@@ -197,7 +197,7 @@ local Config = {
 	Game = { DataStore = "GlimmerCove_v1" },
 
 	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1,
-		WalkMin = 8, WalkMax = 40, HumanoidWait = 10, BucketCapMin = 1, DecorSlots = 0, PresetSlots = 0 },
+		WalkMin = 8, WalkMax = 40, HumanoidWait = 10, BucketCapMin = 1, DecorSlots = 0, PresetSlots = 0, PetSlots = 0 },
 
 	Remote = { DefaultInterval = 0.2, MaxStringLen = 40, GetStateInterval = 0.5, GetStateRetry = 0.6 },
 
@@ -2131,6 +2131,15 @@ local Config = {
 		-- "{name}" is replaced with the buyer's DisplayName.
 		BellBanner = { Title = "{name} rang the Glow Bell!", Text = "Glow Hour for everyone: double XP and pearls",
 			Color = hex("#FFD86B"), Duration = 6 },
+	},
+	-- Pets (T157): a Glim from the own collection carried on a shoulder (slot 1 = left, slot 2 = right).
+	-- Each owned pass in PassKeys unlocks one slot (counted, not tied to a pass), clamped to MaxSlots.
+	-- Attribute: player attribute with the comma list of pet keys in the unlocked slots.
+	-- NOTE: the pass prices live in Data/Store.luau rows (Store is required by Config, so it cannot read Config).
+	Pets = {
+		MaxSlots = 2,
+		Attribute = "Pets",
+		PassKeys = { "pet_slot_1", "pet_slot_2" },
 	},
 	-- Creator Analytics (T51). Server only, never changes gameplay. Currency: the single reported currency
 	-- (the API allows 5 per experience). MinInterval: seconds between two custom events of one name per player.

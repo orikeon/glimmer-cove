@@ -32,6 +32,7 @@ function ProfileTemplate.new(): Profile
 		tideRank = 0, -- T115: cosmetic rank bought after every upgrade is maxed; no stat effect
 		glims = {}, -- ["species:variant"] = times caught
 		residents = {}, -- array of keys, "" = empty
+		pets = { "", "" }, -- T157: pet slots (1 = left, 2 = right), array of keys, "" = empty
 		pendingPearls = 0,
 		lastAccrue = 0,
 		lastSeen = 0,

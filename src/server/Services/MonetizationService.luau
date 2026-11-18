@@ -20,6 +20,7 @@ local StateService = require(script.Parent:WaitForChild("StateService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local EconomyService = require(script.Parent:WaitForChild("EconomyService"))
 local CoveService = require(script.Parent:WaitForChild("CoveService"))
+local PetService = require(script.Parent:WaitForChild("PetService"))
 local LighthouseService = require(script.Parent:WaitForChild("LighthouseService"))
 local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
 
@@ -191,6 +192,7 @@ local function applyChange(player: Player)
 	end
 	StatService.recompute(player)
 	CoveService.refresh(player)
+	PetService.refresh(player) -- T157: pet slot count follows the pet passes
 	StateService.sync(player, "passes")
 end
 
@@ -532,6 +534,14 @@ function MonetizationService.init()
 		if isPremium(player) then
 			d.PoolMult *= M.PremiumPoolMult
 		end
+		-- T157: each owned pet pass adds one slot (counted: the first owned slot is slot 1, left).
+		local petPasses = 0
+		for _, key in Config.Pets.PassKeys do
+			if MonetizationService.hasPass(player, key) then
+				petPasses += 1
+			end
+		end
+		d.PetSlots = math.min(d.PetSlots + petPasses, Config.Pets.MaxSlots)
 	end)
 end
 
