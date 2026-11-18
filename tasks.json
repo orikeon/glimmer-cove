@@ -3401,6 +3401,29 @@
         "No server, remote or prompt property change besides the guarded HoldDuration write."
       ],
       "status": "done"
+    },
+    {
+      "id": "T164",
+      "title": "Environment module (Studio / Staging / Live by game.GameId): Store ids and dev flags per environment",
+      "max_turns": 30,
+      "description": "Reign: the same code must run in the staging and the live experience. Not a new feature, infrastructure only (feature freeze OK). The two experiences are separate universes: Staging GameId 10777551829, Live GameId 10775715652 (from the Creator Hub URL .../experiences/<id>/overview, so these are universe ids: compare with game.GameId, NEVER with game.PlaceId). Game passes and developer products belong to one universe, so the ids now in Data/Store.luau are the Live ones and must not be prompted in Staging.\n\n1. New pure module src/shared/Env.luau (no require of Config, so Config can require it). Universe ids live here as constants with a comment: Universes = { Live = 10775715652, Staging = 10777551829 }. It computes once at require time and returns: Universe = 'Live' | 'Staging' | 'Unknown' (by game.GameId; 0 or any other id = 'Unknown', e.g. an unpublished Studio place), IsStudio = RunService:IsStudio(), Name = 'Studio' if IsStudio else Universe ('Unknown' stays 'Unknown'), IsLive = (Universe == 'Live' and not IsStudio), and pick<T>(byEnv: { Live: T, Staging: T, Studio: T? }): T which returns Studio (if IsStudio and given), else Live for Universe Live, else Staging (Unknown behaves like Staging: the safe side, nothing live-only). Must work the same on server and client (ReplicatedStorage.Shared). Server start prints one line: '[Env] <Name> (GameId <id>, Universe <Universe>)'.\n\n2. Store ids per universe. Data/Store.luau stays pure data: every row keeps Id (= the Live id, unchanged values) and gets an optional StagingId (number, default missing = 0). Add StagingId = 0 explicitly to no row; just document the field in the header comment and in the Row type. Config.luau exports Config.Store with the same shape { Passes, Products } and the same row fields, but each row's Id resolved: Universe Live -> Id, otherwise -> StagingId or 0. Build new row tables, never mutate Data/Store. Studio follows the universe of the opened place (Studio test purchases are free), so Studio opened from the Live place shows the Live ids, from Staging the Staging ids, from an unpublished file all 0. StorePanel, MonetizationService and every other reader keep reading row.Id and need no change; Id 0 already means 'Coming soon' and MarketplaceService / AdService never called. Check Config.Pets.PassKeys and anything else keyed by Store rows still works.\n\n3. Dev flags per environment via Env.pick in Config.luau: Config.Loading.Probe = Env.pick({ Live = false, Staging = false, Studio = false }) (all false now, the point is that Reign can turn it on for Staging only by editing one value), with a comment. Same for Config.Responsive.Probe (Studio only anyway). Expose Config.Env = Env (the module) so other code can read Config.Env.Name / IsLive. Leave Config.Game.DataStore unchanged (each universe has its own DataStores already).\n\n4. Loading.client.luau (ReplicatedFirst) keeps its built-in defaults table as the fallback when Config is unavailable; its default Probe stays false (safe in Live). It already copies Config.Loading over the defaults, so it gets the resolved value; only update the comment that says where the value comes from. No other change there.\n\nIn the final message: list every file changed, the Env API, and how to give Staging test passes (fill StagingId on a row in Data/Store.luau).",
+      "files": [
+        "src/shared/Env.luau",
+        "src/shared/Data/Store.luau",
+        "src/shared/Config.luau",
+        "src/replicatedfirst/Loading.client.luau",
+        "src/server/Main.server.luau"
+      ],
+      "acceptance": [
+        "Every touched Luau file starts with --!strict; task.* only; no new magic numbers outside Env.luau / Config.",
+        "Environment is decided by game.GameId (10775715652 Live, 10777551829 Staging) plus RunService:IsStudio(); game.PlaceId is not used anywhere for it.",
+        "Env.luau does not require Config; Config requires Env; no require cycle.",
+        "In Live every Config.Store row Id equals the current Data/Store Id; in Staging and Unknown every Id is StagingId or 0; Data/Store tables are not mutated.",
+        "StorePanel, MonetizationService and other readers unchanged and still read row.Id; Id 0 rows show 'Coming soon' and never call MarketplaceService / AdService.",
+        "Config.Loading.Probe and Config.Responsive.Probe come from Env.pick and are false in every environment; Loading.client.luau fallback Probe stays false.",
+        "Server prints one '[Env] ...' line at start; no gameplay, remote, DataStore or UI change."
+      ],
+      "status": "pending"
     }
   ]
 }
