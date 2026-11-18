@@ -10,7 +10,6 @@ export type Signal = {
 	Connect: (self: Signal, fn: (...any) -> ()) -> Connection,
 	Once: (self: Signal, fn: (...any) -> ()) -> Connection,
 	Fire: (self: Signal, ...any) -> (),
-	DisconnectAll: (self: Signal) -> (),
 }
 
 type Listener = {
@@ -63,12 +62,6 @@ function Signal.new(): Signal
 			if listener.connection.Connected then
 				task.spawn(listener.fn, ...)
 			end
-		end
-	end
-
-	function self.DisconnectAll(_: Signal)
-		for _, listener in table.clone(listeners) do
-			listener.connection:Disconnect()
 		end
 	end
 

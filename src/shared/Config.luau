@@ -194,7 +194,7 @@ local function wonderSpots(): { number }
 end
 
 local Config = {
-	Game = { Name = "Glimmer Cove", DataStore = "GlimmerCove_v1" },
+	Game = { DataStore = "GlimmerCove_v1" },
 
 	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1,
 		WalkMin = 8, WalkMax = 40, HumanoidWait = 10, BucketCapMin = 1, DecorSlots = 0, PresetSlots = 0 },
@@ -236,7 +236,7 @@ local Config = {
 		XpBarHeight = 8, XpBarGap = 2, XpColor = hex("#7FD3FF"),
 		LevelChipSize = Vector2.new(72, 34), HomeChipSize = Vector2.new(84, 44), ChipGap = 8, ChipNarrowAbove = 48,
 		HomeTick = 0.2,
-		-- T57 phone tide card (replaces T56's single TideCardScalePhone): the TEXT rows (Tide, Spring,
+		-- Phone tide card: the TEXT rows (Tide, Spring,
 		-- Lighthouse) are TideTextScalePhone times taller, and the card height, vertical padding, bar height,
 		-- row gap and corner follow that factor; the card WIDTH is TideWidthScalePhone times the original
 		-- (Config.Responsive.GoalSizeTouch.X), capped so TideCardPillGap units stay free beside the centred pill.
@@ -245,13 +245,13 @@ local Config = {
 		TideTextScalePhone = 2.5, TideWidthScalePhone = 1, TideCardPillGap = 8,
 	},
 
-	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), BarHeight = 8, ReadyPulse = 0.8, FillTween = 0.25, Pad = 8 },
+	Goal = { Position = UDim2.fromOffset(16, 72), Size = Vector2.new(300, 72), Pad = 8 },
 
-	SideMenu = { X = 16, ButtonSize = Vector2.new(130, 48), Gap = 8, PanelSize = Vector2.new(500, 400), BadgeSize = 22, DisplayOrder = 6,
-		PanelDisplayOrder = 7, FxDisplayOrder = 11,
-		TweenTime = 0.2, ClosedScale = 0.8, ShakeOffset = 6, ShakeStep = 0.04,
+	SideMenu = { X = 16, ButtonSize = Vector2.new(130, 48), Gap = 8, BadgeSize = 22, DisplayOrder = 6,
+		PanelDisplayOrder = 7,
+		TweenTime = 0.2, ClosedScale = 0.8,
 		BadgeOffset = Vector2.new(-4, 4), BadgeZIndexBoost = 5,
-		Padding = 16, TitleHeight = 40, RowHeight = 36, RowGap = 6, RowsTop = 56, ActionHeight = 56, CloseButtonSize = 36,
+		TitleHeight = 40,
 		-- T57: the phone pull-out drawer lists the tabs in rows of DrawerColumns (UIGridLayout, SideOrder order
 		-- row by row) inside its vertical ScrollingFrame; the strip widens to fit the columns.
 		DrawerColumns = 2,
@@ -430,7 +430,7 @@ local Config = {
 			Good = "Equip", Plain = "Details", Disabled = "Locked", Close = "Close", BadgePrefix = "x" },
 	},
 
-	ToolButton = { Size = 120, Margin = 24 },
+	ToolButton = { Size = 120 },
 
 	-- Ability button (GDD 3.7). DesktopSize/DesktopMargin in UI units; Refresh: seconds between state checks.
 	-- CornerScale: UICorner scale (0.5 = round); ReadyColor/CooldownColor: background when usable / cooling down.
@@ -453,15 +453,11 @@ local Config = {
 		StackGapPx = 10, -- gap between the tool button and the HUD stack above the controls
 		ToolEdgePx = 24, -- tool button margin from the screen edge / bottom on touch
 		ToolThumbMaxPx = 76, -- comfortable thumb size cap for the tool button (px)
-		NarrowHintExtra = 12, -- units above the bar top (phones); hint extra pushes hints above the rider chip
-		HintMinTextSize = 14, HintTouchHeight = 48,
-		HintHeightTouch = 0.07,
-		HintSizeTouch = Vector2.new(380, 48), HintMaxTouch = Vector2.new(420, 50), -- HintMaxTouch: UISizeConstraint cap for the storm hint
-		-- Touch top stack (UI units): pill, goal card, side-button row, supercell chip
+		HintMinTextSize = 14,
+		HintSizeTouch = Vector2.new(380, 48),
+		-- Touch top stack (UI units): pill and goal card
 		PillSizeTouch = Vector2.new(170, 40), PillTopTouch = 4, BannerGapTouch = 6,
-		GoalSizeTouch = Vector2.new(240, 58), GoalXTouch = 12, GoalGapTouch = 6, -- GoalGapTouch: gap under the pill
-		SideRowSpacingTouch = 8,
-		SupercellGapTouch = 8,
+		GoalSizeTouch = Vector2.new(240, 58), GoalXTouch = 12,
 		AuditEnabled = true, AuditTag = "LayoutBlock", AuditDelay = 0.5,
 		OverlapTolerancePx = 2, -- px of intersection ignored per axis by the layout audit
 		SideButtonMaxUnits = Vector2.new(180, 90), -- UISizeConstraint cap for side-menu buttons (UI units)
@@ -511,7 +507,6 @@ local Config = {
 	},
 
 	Sound = {
-		StreakWindow = 0.4, StreakStep = 0.04, StreakMax = 1.8,
 		SfxVolume = 0.6, SfxFallbackLifetime = 5, SfxLifetimePad = 0.5,
 		PitchMin = 0.95, PitchMax = 1.05, RollOffMin = 12, RollOffMax = 140,
 		LoopFadeIn = 1.2, -- seconds a looping sound takes to fade from silence to its volume
@@ -596,11 +591,10 @@ local Config = {
 	-- (Workspace properties are not script-writable), so they are deliberately not duplicated here.
 	Perf = {
 		ShadowMaxExtent = 12, -- decor whose largest side is at or below this (studs) casts no shadow
-		-- Server warns when World + Nodes BaseParts exceed this (GDD 8 part budget). T82: +205 for the denser kelp
-		-- zones (Stalks 45 + 60 = 105 -> 140 + 170 = 310, one MeshPart each), 1400 -> 1605.
-		-- T120: + a declared cove upgrade allowance, now 576 (sized for 8 plots x (fence 24 + pool 16 + annex 30 +
-		-- pad 1 + clam 1 = 72); T124 raised clam 0 -> 1, 568 -> 576), 1605 -> 2181. The allowance is a fixed
-		-- number, not summed from CoveUpgrades.PartCaps: MapAudit.coveUpgrades flags it when the caps x plots outgrow it.
+		-- Server warns when World + Nodes BaseParts exceed MaxWorldParts (GDD 8 part budget): the base 1400, +205 for
+		-- the denser kelp zones, + a declared cove upgrade allowance of 584 (8 plots x 73, see WORLD_PARTS_* at the
+		-- top of this file). The allowance is a fixed number, not summed from CoveUpgrades.PartCaps:
+		-- MapAudit.coveUpgrades flags it when the caps x plots outgrow it.
 		BaseWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE,
 		CoveUpgradeParts = WORLD_PARTS_COVE_UPGRADES,
 		MaxWorldParts = WORLD_PARTS_GDD + WORLD_PARTS_KELP_RAISE + WORLD_PARTS_COVE_UPGRADES,
@@ -630,7 +624,7 @@ local Config = {
 		-- T130: HubDecorTag: CollectionService tag on every hub palm / lantern post / rock Model (ModelStreamingMode
 		-- Atomic); the screen waits until a tagged model's pivot is within PropMatchRadius studs (horizontal) of each
 		-- Config.World Palms/Lanterns/Rocks position inside NearRadius of the character.
-		-- T133: HubReadyWait 10 -> 14 and StreamMaxSeconds 12 -> 14 so the hub wait fits inside the stream cap.
+		-- HubReadyWait stays <= StreamMaxSeconds so the hub wait fits inside the stream cap.
 		StreamMaxSeconds = 14, StreamTimeout = 8, NearRadius = 160,
 		HubReadyAttr = "HubDecorReady", HubReadyWait = 14, WorldRootName = "World",
 		HubDecorTag = "HubDecor", PropMatchRadius = 6,
@@ -802,8 +796,8 @@ local Config = {
 			TierHeight = 10, Tiers = { 14, 12.5, 11, 9.5 },
 			LampSize = 6, LightRange = 60, LightBrightness = 1.5,
 		},
-		-- T119: the last two palms (were Z -40) and the last two rocks (were Z -44) moved to Z -32 so they stay
-		-- clear of the bigger front-row pads (edge Z -40, Cove.PadClearance); MapAudit.pads checks every prop.
+		-- The last two palms and the last two rocks sit at Z -32 to stay clear of the front-row pads (edge Z -40,
+		-- Cove.PadClearance); MapAudit.pads checks every prop.
 		Palms = {
 			Vector3.new(-56, 6, -16), Vector3.new(56, 6, -16), Vector3.new(-100, 6, 40),
 			Vector3.new(100, 6, 40), Vector3.new(-100, 6, -32), Vector3.new(100, 6, -32),
@@ -1039,7 +1033,7 @@ local Config = {
 				gold_sand = { Material = "Sand", Color = hex("#FFD27A"), PathMaterial = "Sandstone", PathColor = hex("#E8935A") },
 			},
 		},
-		-- Clam skins (T125, replaces T124's restyle): the default clam Visual (CoveBuilder) is never recoloured or
+		-- Clam skins (T125): the default clam Visual (CoveBuilder) is never recoloured or
 		-- retextured; while a skin shows its BaseParts are only hidden (Transparency 1, the original Transparency kept
 		-- in the HiddenAttr attribute on each part and put back from it). The skin is built into the clam track
 		-- Model: SkinMesh (pearl_clam without the pearl, Cove.Clam size, no texture) at the default Visual's pivot,
@@ -1126,7 +1120,7 @@ local Config = {
 		} :: { Vector3 },
 	},
 
-	Materials = { VariantTint = Color3.fromHex("#FFFFFF"), DefaultStudsPerTile = 10 },
+	Materials = { VariantTint = Color3.fromHex("#FFFFFF") },
 
 	-- Client Glim models (client/Lib/GlimBuilder, GDD 10). Sizes in studs at scale 1.
 	-- MeshSizes: target size per archetype for the glim_<archetype> mesh upgrade.
@@ -1330,19 +1324,18 @@ local Config = {
 		LifeInterval = 0.1, -- T93: seconds between boat / gull moves (one throttled Heartbeat accumulator)
 		ShipName = "Ship", -- T93: boat Model under Workspace.Horizon (Detail tier)
 		GullFolder = "Gulls", -- T93: gull folder under Workspace.Horizon (Gulls.MinQuality, day only)
-		-- T98/T99: material of every non-light horizon part (and of lights while off); Reflectance is forced to 0.
+		-- Material of every non-light horizon part (and of lights while off); Reflectance is forced to 0.
 		-- Plastic is rougher than SmoothPlastic (less highlight and sky reflection) and its surface detail is a very
-		-- fine, nearly uniform noise that does not distort mesh textures. The T98 choice was dropped because the
-		-- part material's colour variation / normal map is laid over a MeshPart's TextureID and its pattern
-		-- overlaid (smeared) the island textures (T99). If Plastic still shows a pattern in playtests, set this back
-		-- to SmoothPlastic (clean textures, slight gloss). Never use Sand, Concrete, Slate, Grass or any other
-		-- patterned material on textured horizon meshes.
+		-- fine, nearly uniform noise that does not distort mesh textures. A part material's colour variation /
+		-- normal map is laid over a MeshPart's TextureID, so a patterned material smears the island textures. If
+		-- Plastic still shows a pattern in playtests, set this to SmoothPlastic (clean textures, slight gloss).
+		-- Never use Sand, Concrete, Slate, Grass or any other patterned material on textured horizon meshes.
 		Material = Enum.Material.Plastic,
 		Colors = {
 			Sand = hex("#F4D9A0"), -- dry beach, fallback island block (GDD 10)
 			Grass = hex("#7ED36F"), -- fallback island ridge (GDD 10)
 			Rock = hex("#8D8478"), -- fallback rocky block, sea stacks (GDD 10)
-			-- T97: no Far colour; every island mesh keeps its texture, distance haze comes only from Lighting.Atmosphere.
+			-- No distance colour: every island mesh keeps its texture, distance haze comes only from Lighting.Atmosphere.
 		},
 		-- T95 primitive island when a mesh has no ids: a flat Block plus two WedgeParts back to back (a ridge) inside the
 		-- piece's target box, total height Size.Y. Stacks use the Wedge pair alone, filling the whole box.
@@ -1508,7 +1501,6 @@ local Config = {
 		NoPearlsText = "Not enough pearls",
 		RewardText = "Tide Rank reward: %s",
 		LeaderstatName = "Rank",
-		RewardSource = "tideRank",
 		IconId = "tide_rank",
 	},
 	Tools = Tools, -- tool sidegrades per family (GDD 5.2)
@@ -1639,18 +1631,16 @@ local Config = {
 	-- island) at least SeabedMargin studs from any piece and from the boundary walls, and outside the
 	-- SeaFloorOpen rects named in SeabedExclude (empty since T74: the pit behind the plots became the grass back
 	-- ramp); MinSpacing there holds across all areas.
-	-- Resting height (T71, replaces the T70 footprint maximum): a node's centre = the surface under its own centre
+	-- Resting height (T71): a node's centre = the surface under its own centre
 	-- (server: the surface ray below; client: ZoneUtil.groundY, which matches it) + its half height
 	-- (ZoneUtil.nodeHalfHeight) + LiftMargin (ZoneUtil.nodeRestY).
-	-- Footprint ring (T72, replaces MaxFootprintRise and the 4 diagonal decor corners): the surface ray is cast at
+	-- Footprint ring (T72): the surface ray is cast at
 	-- the centre plus FootRays points on a circle of the kind's foot radius (ZoneUtil.nodeFootRadius, derived from
 	-- the visual sizes) and FootRays points on an inner circle of InnerRingFraction times that radius. A spawn point is retried when any ring
 	-- ray lands on decor or when (max - min ring Y) / (2 * radius) > tan(MaxSlopeDeg, degrees); the node rests on
-	-- the HIGHEST ring hit, so its flat-bottomed visual never sinks into the uphill side. FootprintRadius was the
-	-- default square of the legacy ZoneUtil.footprintY / restY helpers (removed T150); it is only read by the
-	-- clearance note below now.
+	-- the HIGHEST ring hit, so its flat-bottomed visual never sinks into the uphill side.
 	-- GlimHalfHeight: lowest point of a Glim model below its pivot (studs, GlimBuilder bodies/meshes ~3.4 tall).
-	-- Surface ray (T71, replaces the T70 lift-only ray): one downward ray from RayStartHeight above ZoneUtil.groundY
+	-- Surface ray (T71): one downward ray from RayStartHeight above ZoneUtil.groundY
 	-- through the whole map down to RayEndDepth under the sea floor's underside, onto the World folder only (CanCollide
 	-- parts; nodes, players and the client water are never in it). The node rests on the hit (up AND down); a
 	-- correction over RayWarnLift warns once per area, a ray that hits nothing warns once per area.
@@ -1663,15 +1653,15 @@ local Config = {
 	Spawn = {
 		TickInterval = 1, StepInterval = 0.1, MinSpacing = 8, Attempts = 8, AnchorSize = 3,
 		SeabedMargin = 2, SeabedExclude = {} :: { string },
-		FootprintRadius = 2.5, LiftMargin = 0.15, GlimHalfHeight = 1.75, FootRays = 8, MaxSlopeDeg = 8,
+		LiftMargin = 0.15, GlimHalfHeight = 1.75, FootRays = 8, MaxSlopeDeg = 8,
 		InnerRingFraction = 0.5,
 		RayStartHeight = 40, RayEndDepth = 2, RayWarnLift = 0.5, DecorTolerance = 0.2,
 		WorldWaitTimeout = 30, RestAttribute = "RestY", SpawnTimeAttribute = "SpawnT",
 		-- PropClearance (T100, T101): min X/Z distance (studs) from a node point to the configured World.Lanterns /
 		-- World.Palms position (the mesh bounding-box centre, not the post). Thin colliders can slip between the
 		-- footprint rays, so this is explicit. Formula = collider offset from the position (|Offset| * k) + collider
-		-- radius (Diameter * k / 2) + FootprintRadius + margin; UPDATE when World.Props.*.Size / Collider or
-		-- FootprintRadius change:
+		-- radius (Diameter * k / 2) + a 2.5 stud node footprint allowance + margin; UPDATE when World.Props.*.Size /
+		-- Collider change:
 		--   Lantern = 1.6 + 0.85 + 2.5 + 0.25 (k 2.69);  Palm = 0.3 + 0.95 + 2.5 + 0.45 (k 1).
 		PropClearance = { Lantern = 5.2, Palm = 4.2 },
 	},
