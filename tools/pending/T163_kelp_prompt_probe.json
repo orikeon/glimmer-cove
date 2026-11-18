@@ -1,0 +1,19 @@
+[
+  {
+    "id": "T163",
+    "title": "Kelp catch prompt lag: client probe of prompt switches / hold resets + stop rewriting HoldDuration on unchanged values",
+    "max_turns": 30,
+    "description": "Reign: in Kelp Shallows the default catch prompt button 'lags' on phone. Cause not proven yet. Likely candidates from reading the code: (a) several charmed Glims step towards the ringer (T84 Approach, the anchor jumps up to MaxStep studs instantly, the visual lerps) so the single shown default prompt (Exclusivity OnePerButton) hops between anchors and the running hold restarts; (b) uncharmed Lure darts after FleeDelay 0.6 s, shorter than Base.HoldTime 0.9 s; (c) client NodeVisuals.applyHold rewrites HoldDuration on every tracked prompt on each 'stats' sync, which may reset a running hold. This task adds a probe to measure it and fixes (c), which is safe. Client only; no server change.\n\n1. NodeVisuals.applyHold: write prompt.HoldDuration only when the value differs from the current one (compare with a small epsilon, Config key if needed). No other NodeVisuals change.\n2. Studio-only probe client/Dev/PromptProbe.client.luau (a LocalScript like Dev/InventoryProbe.client.luau and Dev/LayoutProbe.client.luau; follow that pattern: inert in live servers, switched on by a LocalPlayer attribute Config.Dev.PromptProbeAttr; ). While on, connect ProximityPromptService.PromptShown / PromptHidden / PromptButtonHoldBegan / PromptButtonHoldEnded / PromptTriggered and HoldDuration changes of the shown prompt; print one compact line per event: os.clock() delta, event, anchor name + Kind + ZoneId, distance root->anchor, prompt.HoldDuration, anchor Charmed attribute. At the end of every hold print a summary: held seconds, whether it ended by Triggered or by HoldEnded, and how many PromptShown switches to another prompt happened during the hold. Disconnect everything when the attribute goes false.\n3. Config.Dev: PromptProbeAttr = 'DevPromptProbe' (+ comment), and the epsilon key if added.\n\nIn the final message write how to run the probe (attribute name, what to look for: 'shown switches during hold > 0' = cause (a), 'HoldEnded before HoldDuration with no switch' while the Glim darted = cause (b)).",
+    "files": [
+      "src/client/Controllers/NodeVisuals.luau",
+      "src/client/Dev/PromptProbe.client.luau",
+      "src/shared/Config.luau"
+    ],
+    "acceptance": [
+      "Every touched Luau file starts with --!strict; task.* only; constants in Config.",
+      "applyHold writes HoldDuration only on a real change; nothing else in NodeVisuals changes.",
+      "PromptProbe is inert unless the Config.Dev.PromptProbeAttr attribute is true on the LocalPlayer in Studio, logs the listed events and a per-hold summary with the count of prompt switches, and disconnects on off.",
+      "No server, remote or prompt property change besides the guarded HoldDuration write."
+    ]
+  }
+]

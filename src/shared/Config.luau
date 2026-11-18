@@ -651,7 +651,7 @@ local Config = {
 		-- MeshPart asset fetch status and property changes) around the loading screen. ProbeStopAfter: seconds after the
 		-- screen is hidden before the probe prints its summary and disconnects. ProbeMarkKey: key that prints a MARK
 		-- line. ProbeKinds: lowercase name fragments that classify a model for the summary. Set Probe false when done.
-		Probe = true, ProbeStopAfter = 20, ProbeMarkKey = Enum.KeyCode.Equals,
+		Probe = false, ProbeStopAfter = 20, ProbeMarkKey = Enum.KeyCode.Equals,
 		ProbeKinds = { "palm", "lantern", "rock" },
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},

@@ -27,7 +27,7 @@ end
 local Passes: { Row } = {
 	{
 		Key = "keeper",
-		Id = 0,
+		Id = 2094183096,
 		Price = 799,
 		Name = "Keeper's Lantern",
 		Line = "Your clam keeps itself while you play",
@@ -41,7 +41,7 @@ local Passes: { Row } = {
 	},
 	{
 		Key = "big_bucket",
-		Id = 0,
+		Id = 2093529053,
 		Price = 149,
 		Name = "Big Bucket",
 		Line = "Fewer walks home",
@@ -49,7 +49,7 @@ local Passes: { Row } = {
 	},
 	{
 		Key = "loadout_pro",
-		Id = 0,
+		Id = 2093553043,
 		Price = 99,
 		Name = "Loadout Pro",
 		Line = "More saved gear presets",
@@ -57,7 +57,7 @@ local Passes: { Row } = {
 	},
 	{
 		Key = "festival_decor",
-		Id = 0,
+		Id = 2094465036,
 		Price = 129,
 		Name = "Festival Decor Pack",
 		Line = "Six festive pieces for your cove",
@@ -80,7 +80,7 @@ local Passes: { Row } = {
 	},
 	{
 		Key = "sparkle_trails",
-		Id = 0,
+		Id = 2092923027,
 		Price = 79,
 		Name = "Sparkle Trails",
 		Line = "Three sparkly trails and a thank-you title",
@@ -100,7 +100,7 @@ local Passes: { Row } = {
 	-- T157 pet slots (Config.Pets.PassKeys): each owned row unlocks one pet slot, no Grants.
 	{
 		Key = "pet_slot_1",
-		Id = 0,
+		Id = 2092893079,
 		Price = 99,
 		Name = "Pet Perch (Left)",
 		Line = "Carry a Glim on your shoulder",
@@ -108,7 +108,7 @@ local Passes: { Row } = {
 	},
 	{
 		Key = "pet_slot_2",
-		Id = 0,
+		Id = 2094003091,
 		Price = 149,
 		Name = "Pet Perch (Right)",
 		Line = "Carry a Glim on your shoulder",
@@ -119,7 +119,7 @@ local Passes: { Row } = {
 local Products: { Row } = {
 	{
 		Key = "tide_snack",
-		Id = 0,
+		Id = 3733024036,
 		Price = 9,
 		Name = "Tide Snack",
 		Line = "A quick pool speed-up (time stacks)",
@@ -127,7 +127,7 @@ local Products: { Row } = {
 	},
 	{
 		Key = "glow_bell",
-		Id = 0,
+		Id = 3733024078,
 		Price = 49,
 		Name = "Glow Bell",
 		Line = "A gift to everyone in the server",
@@ -135,7 +135,7 @@ local Products: { Row } = {
 	},
 	{
 		Key = "star_pouch",
-		Id = 0,
+		Id = 3733024146,
 		Price = 59,
 		Name = "Star Shell Pouch",
 		Line = "Star Shells for cosmetics and decor",
@@ -143,7 +143,7 @@ local Products: { Row } = {
 	},
 	{
 		Key = "season_premium",
-		Id = 0,
+		Id = 3733024189,
 		Price = 249,
 		Name = "Season Premium Track",
 		Line = "The premium track of the current season",
