@@ -21,6 +21,7 @@ local ORDER: { string } = {
 	"Badges",
 	"EventBanner",
 	"AbilityController",
+	"PickupButton",
 	"GearPanel",
 	"FriendsPanel",
 	"StorePanel",

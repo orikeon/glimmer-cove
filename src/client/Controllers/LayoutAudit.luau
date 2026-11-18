@@ -150,9 +150,12 @@ function LayoutAudit.collect(forceVisible: { GuiObject }?): { string }
 			forced[obj] = true
 		end
 	end
+	-- Reserved slots (AuditForceAttr) only exist on the phone layout.
+	local phone = Responsive.phoneLayout()
 	for _, inst in CollectionService:GetTagged(R.AuditTag) do
 		if inst:IsA("GuiObject") then
-			local rect = rectOf(inst, forced[inst])
+			local force = forced[inst] or (phone and inst:GetAttribute(R.AuditForceAttr) == true)
+			local rect = rectOf(inst, force)
 			if rect then
 				table.insert(entries, { obj = inst, rect = rect })
 			end

@@ -455,6 +455,29 @@ local Config = {
 		PipY = 0.18, PipRowWidth = 0.5, PipSize = 0.12, PipGap = 0.04,
 		PipFullColor = hex("#FFFFFF"), PipEmptyColor = hex("#3A4450"), PipFillColor = hex("#8CCBFF") },
 
+	-- T162 touch "pick up nearest Glim" hold button, stacked directly above the Ability button slot (same size,
+	-- corner and DisplayOrder as Config.AbilityButton; gap Config.Responsive.StackGapPx).
+	PickupButton = {
+		GuiName = "Pickup", -- ScreenGui name
+		ButtonName = "PickupButton", -- button instance name (LayoutAudit / LayoutProbe lookups)
+		Text = "Grab", -- button label
+		Color = hex("#7FE0C8"), -- button background
+		RingColor = hex("#FFFFFF"), -- hold progress ring colour (white)
+		RingThickness = 6, -- hold progress ring thickness (UI units, inside the button edge)
+		RingZIndexBoost = 1, -- ring container draws this many ZIndex levels above the button
+		RingSeam = 0.001, -- width of the hard edge in the ring gradient (gradient fraction)
+		ScanInterval = 0.1, -- seconds between nearest-prompt scans
+		CancelSlack = 2, -- studs past the prompt MaxActivationDistance before a locked hold cancels
+		Kinds = { Glim = true, Shell = true } :: { [string]: boolean }, -- node Kind attributes the button can hold
+		Tag = "GlimNode", -- CollectionService tag of catch node anchors (server SpawnService)
+		KindAttr = "Kind", -- anchor attribute holding the node kind
+		RootName = "HumanoidRootPart", -- character part used as the distance origin for scan / cancel range
+		RingName = "HoldRing", -- hold progress ring container instance name
+		RingRightName = "Right", -- right ring half clip (0..0.5 of the turn) instance name
+		RingLeftName = "Left", -- left ring half clip (0.5..1 of the turn) instance name
+		RingCircleName = "Circle", -- stroked circle inside each ring half instance name
+	},
+
 	-- Responsive layout: all phone/tablet layout numbers live here (consumed by client/Lib/Responsive).
 	-- Pixel values (Px) are real screen pixels; everything else is in UI units (before UIScale).
 	Responsive = {
@@ -471,6 +494,9 @@ local Config = {
 		PillSizeTouch = Vector2.new(170, 40), PillTopTouch = 4, BannerGapTouch = 6,
 		GoalSizeTouch = Vector2.new(240, 58), GoalXTouch = 12,
 		AuditEnabled = true, AuditTag = "LayoutBlock", AuditDelay = 0.5,
+		-- T162: tagged objects with this attribute = true are audited on the phone layout even while hidden
+		-- (a reserved slot, e.g. the pickup button above the Ability button).
+		AuditForceAttr = "AuditWhenHidden",
 		OverlapTolerancePx = 2, -- px of intersection ignored per axis by the layout audit
 		SideButtonMaxUnits = Vector2.new(180, 90), -- UISizeConstraint cap for side-menu buttons (UI units)
 		SideButtonMinUnits = Vector2.new(80, 32), -- UISizeConstraint floor for side-menu buttons (UI units)
