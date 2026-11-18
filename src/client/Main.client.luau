@@ -13,6 +13,7 @@ local ORDER: { string } = {
 	"KelpDetail",
 	"CatchFx",
 	"CoveVisuals",
+	"GlimCard",
 	"CovePanel",
 	"JournalPanel",
 	"GoalsPanel",

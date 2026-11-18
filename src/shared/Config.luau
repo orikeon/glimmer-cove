@@ -1738,6 +1738,35 @@ local Config = {
 			RayUp = 6, RayDepth = 40, RayInterval = 0.1,
 		},
 	},
+	-- Glim info card (T155, client/Controllers/GlimCard): click / tap a resident Glim at any cove pool to see a small
+	-- BillboardGui above it. Pool rate and bond lines reuse Config.Panel.PoolRateBadgeText / PoolRateDecimals /
+	-- PoolBondText (the Cove panel formats).
+	GlimCard = {
+		PickDistance = 160, -- studs: max ray length from the camera to a picked Glim
+		PickRadius = 2, -- studs: radius of the pick sphere around each resident model pivot
+		TapTime = 0.3, -- seconds: a touch that ends later than this is a drag/hold, not a tap
+		TapSlop = 12, -- pixels: a touch that moves farther than this from its start is a camera drag
+		AutoHide = 8, -- seconds the card stays open without a new pick
+		CloseDistance = 120, -- studs: the card closes when the camera is farther than this from the Glim
+		CheckInterval = 0.25, -- seconds between close checks (model unbuilt, distance, timeout)
+		Width = 230, -- card width (pixels)
+		Pad = 8, -- inner padding (pixels) on every side of the card
+		Gap = 2, -- vertical gap (pixels) between rows
+		NameHeight = 28, -- name row height (pixels)
+		RowHeight = 22, -- rarity / rate / bond row height (pixels)
+		TraitHeight = 34, -- trait row height (pixels, wraps to two lines)
+		ActionsHeight = 0, -- empty Actions row height (pixels); T160 sizes it when it adds buttons
+		StudsOffset = Vector3.new(0, 3, 0), -- card offset above the Glim's PrimaryPart (studs)
+		MaxDistance = 200, -- studs: the BillboardGui stops drawing beyond this (CloseDistance closes it first)
+		Background = Color3.fromHex("#10263A"), -- card background colour
+		BackgroundTransparency = 0.15, -- card background transparency
+		Text = Color3.fromHex("#FFFFFF"), -- rarity / rate / bond text colour
+		SubText = Color3.fromHex("#B8CCE0"), -- trait line colour
+		NameFallback = Color3.fromHex("#FFFFFF"), -- name / stroke colour when the species has no rarity row
+		RarityVariantText = "%s · %s", -- rarity line with a non-normal variant (rarity, variant name)
+		RateText = "Pool %s", -- own pool rate line (%s = Config.Panel.PoolRateBadgeText result)
+		Name = "GlimCard", -- BillboardGui name in PlayerGui
+	},
 	-- Juice pass (GDD 9 Feedback, client/Controllers/CatchFx + Badges). Pearl*: pooled UI icons flying from the bucket
 	-- bar to the pill (size in UI units, times in seconds). EdgeGlow*: full-screen rarity stroke on Rare+/NEW catches
 	-- (Thickness in pixels, faded from EdgeGlowTransparency to 1). PoolBurst*: particles at the home pool on delivery

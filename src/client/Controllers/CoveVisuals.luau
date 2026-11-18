@@ -1317,6 +1317,50 @@ local function step(dt: number)
 	stepShimmer(now)
 end
 
+-- Read-only resident picking (T155): Glim parts stay CanQuery = false, so world raycasts never hit them. Instead the
+-- ray is tested against a sphere of `radius` studs around each built resident model's pivot; returns the nearest
+-- hit closer than maxDistance as { key, model, plot, slot, ownerId } (the Pick type lives in GlimCard).
+function CoveVisuals.pickResident(
+	ray: Ray,
+	maxDistance: number,
+	radius: number
+): { key: string, model: Model, plot: Model, slot: number, ownerId: number }?
+	local dir = ray.Direction
+	if dir.Magnitude <= 0 then
+		return nil
+	end
+	dir = dir.Unit
+	local origin = ray.Origin
+	local rSq = radius * radius
+	local best: { key: string, model: Model, plot: Model, slot: number, ownerId: number }? = nil
+	local bestT = maxDistance
+	for plot, e in plots do
+		if not e.built or not e.alive then
+			continue
+		end
+		for i, slot in e.slots do
+			local m = slot.model
+			if m == nil or m.Parent == nil then
+				continue
+			end
+			-- Ray vs sphere: distance along the unit ray to the first entry point (exit point when inside).
+			local toCenter = m:GetPivot().Position - origin
+			local along = toCenter:Dot(dir)
+			local missSq = toCenter:Dot(toCenter) - along * along
+			if missSq > rSq then
+				continue
+			end
+			local half = math.sqrt(rSq - missSq)
+			local t = if along - half >= 0 then along - half else along + half
+			if t >= 0 and t < bestT then
+				bestT = t
+				best = { key = slot.key, model = m, plot = plot, slot = i, ownerId = ownerId(e) }
+			end
+		end
+	end
+	return best
+end
+
 function CoveVisuals.start()
 	if started then
 		return
