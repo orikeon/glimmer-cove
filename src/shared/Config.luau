@@ -2140,6 +2140,9 @@ local Config = {
 		MaxSlots = 2,
 		Attribute = "Pets",
 		PassKeys = { "pet_slot_1", "pet_slot_2" },
+		-- T158: a pet in an unlocked slot gives BonusMult x what the same Glim gives as a pool resident:
+		-- its pool rate (GlimInfo.poolRate, before PoolMult / WorldMods / boost) and its archetype trait values.
+		BonusMult = 2,
 	},
 	-- Creator Analytics (T51). Server only, never changes gameplay. Currency: the single reported currency
 	-- (the API allows 5 per experience). MinInterval: seconds between two custom events of one name per player.

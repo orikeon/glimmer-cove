@@ -24,6 +24,7 @@ local CatchService = require(script.Parent:WaitForChild("CatchService"))
 type Profile = { [string]: any }
 
 local C = Config.Cove
+local P = Config.Pets
 local PROMPT_NAME = "CollectPrompt"
 local PROMPT_ACTION = "Collect"
 local PROMPT_OBJECT = "Pearl Clam"
@@ -60,6 +61,11 @@ local function residentAt(residents: { string }, slot: number): string
 end
 
 -- Slots 1..PoolSlots, "" for empty (state key "residents").
+-- T158: unlocked pet slots 1..n (Derived.PetSlots, clamped to the stored slots).
+local function petSlotCount(d: StatService.Derived): number
+	return math.clamp(math.floor(d.PetSlots), 0, P.MaxSlots)
+end
+
 local function slotView(player: Player, profile: Profile): { string }
 	local residents = residentsOf(profile)
 	local view: { string } = {}
@@ -115,7 +121,17 @@ function CoveService.rate(player: Player): number
 			sum += GlimInfo.poolRate(key, num(glims[key], 0))
 		end
 	end
-	local rate = sum * StatService.get(player).PoolMult * WorldMods.get().Pearls
+	-- T158: pets in unlocked slots give BonusMult x their resident rate. A key is never both a resident and a
+	-- pet (T157), so nothing is counted twice; locked slots (> PetSlots) give nothing.
+	local derived = StatService.get(player)
+	local pets = Pets.petsOf(profile)
+	for slot = 1, petSlotCount(derived) do
+		local key = pets[slot]
+		if key ~= EMPTY then
+			sum += GlimInfo.poolRate(key, num(glims[key], 0)) * P.BonusMult
+		end
+	end
+	local rate = sum * derived.PoolMult * WorldMods.get().Pearls
 	local boosts = profile.boosts
 	if type(boosts) == "table" and num(boosts.pearlUntil, 0) > os.time() then
 		rate *= C.PearlBoostMult
@@ -352,27 +368,47 @@ local function onDiscover(player: Player, ctx: { [string]: any }?)
 	end
 end
 
+-- Adds the archetype trait of key's species to d, every value x mult.
+local function addTrait(d: StatService.Derived, key: string, mult: number)
+	local speciesId = GlimInfo.split(key)
+	local trait = GlimInfo.trait(speciesId)
+	if not trait then
+		return
+	end
+	if trait.ClamMinutes then
+		d.ClamCapMinutes += trait.ClamMinutes * mult
+	end
+	if trait.XpAdd then
+		d.XpMult += trait.XpAdd * mult
+	end
+	if trait.LighthouseAdd then
+		d.LighthouseMult += trait.LighthouseAdd * mult
+	end
+	if trait.SpeedAdd then
+		d.WalkSpeed += trait.SpeedAdd * mult
+	end
+end
+
 local function traitsSource(_player: Player, profile: Profile, d: StatService.Derived)
 	local residents = if type(profile.residents) == "table" then profile.residents else {}
 	for slot = 1, math.floor(d.PoolSlots) do
 		local key = residentAt(residents, slot)
 		if key ~= EMPTY then
-			local speciesId = GlimInfo.split(key)
-			local trait = GlimInfo.trait(speciesId)
-			if trait then
-				if trait.ClamMinutes then
-					d.ClamCapMinutes += trait.ClamMinutes
-				end
-				if trait.XpAdd then
-					d.XpMult += trait.XpAdd
-				end
-				if trait.LighthouseAdd then
-					d.LighthouseMult += trait.LighthouseAdd
-				end
-				if trait.SpeedAdd then
-					d.WalkSpeed += trait.SpeedAdd
-				end
-			end
+			addTrait(d, key, 1)
+		end
+	end
+end
+
+-- T158: pets in unlocked slots add BonusMult x their trait values; locked slots (> PetSlots) give nothing.
+-- NOTE: registered in start() (a separate "petTraits" source), because d.PetSlots is set by the "passes"
+-- source, which MonetizationService registers in init after CoveService. Sources that run between "traits"
+-- and "petTraits" (e.g. the Keeper pass ClamCapMinutes multiplier) therefore do not scale the pet trait values.
+local function petTraitsSource(_player: Player, profile: Profile, d: StatService.Derived)
+	local pets = Pets.petsOf(profile)
+	for slot = 1, petSlotCount(d) do
+		local key = pets[slot]
+		if key ~= EMPTY then
+			addTrait(d, key, P.BonusMult)
 		end
 	end
 end
@@ -495,6 +531,8 @@ function CoveService.init()
 end
 
 function CoveService.start()
+	-- After every init, so "passes" (Derived.PetSlots) has already been registered and runs first.
+	StatService.addSource("petTraits", petTraitsSource)
 	setupClamPrompts()
 
 	Remotes.event("SetResident").OnServerEvent:Connect(onSetResident)
