@@ -3322,7 +3322,7 @@
         "CoveVisuals, NodeVisuals and the T155 card contents / tap-vs-drag rules are unchanged.",
         "Studio check (manual): click HUD labels over a Glim on desktop and phone emulator (no card); hover several Glims of different rarities (outline colour matches the card name colour); open a card and check the outline on desktop and phone."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T160",
