@@ -59,6 +59,11 @@ function ProfileTemplate.new(): Profile
 		boosts = { pearlUntil = 0 },
 		stats = { catches = 0, delivered = 0, lit = 0, donations = 0 }, -- donations: lighthouse points bought with pearls (T117)
 		purchases = {}, -- [purchaseId] = unix time, every processed receipt (never pruned)
+		-- T165 promo codes (PromoService validates the shapes on load): promos [CODE] = os.time() of redeem;
+		-- promoPasses [passKey] = true (owned through a code, MonetizationService); promoCheckIns [CODE] = { count, lastDay }.
+		promos = {},
+		promoPasses = {},
+		promoCheckIns = {},
 		abilityCharges = {}, -- [family] = charges (float) at chargesAt; a missing family = full (T80)
 		chargesAt = 0, -- workspace:GetServerTimeNow() of the last settle; 0 = never
 		tutorial = false,

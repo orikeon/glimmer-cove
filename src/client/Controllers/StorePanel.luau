@@ -1,7 +1,8 @@
 --!strict
 -- Store panel (GDD 13, 15 rules 4, 6, 9): one card per Config.Store row stating the Robux price and every
 -- Contents line before its button. Passes tab: game passes; Boosts tab: developer products, a boost status
--- line and the optional, player-initiated rewarded video row. The client grants nothing: buttons only open
+-- line and the optional, player-initiated rewarded video row. Codes tab (T165): promo code input (RedeemPromo,
+-- redeemed and granted by PromoService). The client grants nothing: buttons only open
 -- Roblox purchase prompts (or fire WatchAd); every effect is applied by the server. Id 0 = "Coming soon" and
 -- MarketplaceService is never called. No badges, no timers on offers, no limited-time wording.
 local AdService = game:GetService("AdService")
@@ -29,8 +30,12 @@ local M = Config.Monetization
 local PASSES = (Config.Store.Passes :: any) :: { Row }
 local PRODUCTS = (Config.Store.Products :: any) :: { Row }
 
+local PR = Config.Promos
+local PT = PR.Text
 local TAB_PASSES = "Passes"
 local TAB_BOOSTS = "Boosts"
+local TAB_CODES = PT.Tab
+local CODE_STRIP = "[^A-Z0-9]" -- characters removed while typing (the server trims and validates again)
 local KEY_SEASON = "season_premium"
 local FOOTER_TEXT = "Everything here is optional. Purchases never change which Glims appear."
 local PREMIUM_HEADER = "This season's premium rewards:"
@@ -50,6 +55,8 @@ local adCheck = 0 -- generation of the latest availability check; stale results 
 local tickToken = 0
 local rebuildQueued = false
 local started = false
+local codeBox: TextBox? = nil
+local redeemBusy = false
 
 local tbl = Read.tbl
 
@@ -340,6 +347,146 @@ local function buildTab(body: Frame): Frame
 	return area
 end
 
+-- Codes tab (T165) -----------------------------------------------------------------------------------
+-- Built once (never rebuilt, so typed text survives state changes). The client only sends the text; the server
+-- validates, redeems and grants.
+
+-- Uppercase, A-Z0-9 only, at most Config.Promos.MaxLength characters.
+local function cleanCode(text: string): string
+	local cleaned = string.upper(text):gsub(CODE_STRIP, "")
+	return string.sub(cleaned, 1, PR.MaxLength)
+end
+
+local function buildCodes(body: Frame)
+	local list = Panel.list(body)
+	local buttonWidth = math.max(P.StoreButtonWidth, P.ButtonMin.X)
+	local rowHeight = P.ButtonMin.Y + P.RowInset * 2
+
+	local intro = Ui.label({
+		Name = "Intro",
+		Text = PT.Intro,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, P.StoreLine),
+		LayoutOrder = 1,
+		Parent = list,
+	})
+	Ui.hintText(intro)
+
+	local row = Panel.row(list, rowHeight)
+	row.Name = "Input"
+	row.LayoutOrder = 2
+
+	local box = Instance.new("TextBox")
+	box.Name = "Code"
+	box.Text = ""
+	box.PlaceholderText = PT.Placeholder
+	box.PlaceholderColor3 = PR.Ui.BoxPlaceholder
+	box.ClearTextOnFocus = false
+	box.Font = Config.Ui.Font
+	box.TextColor3 = Ui.colors.Text
+	box.TextScaled = true
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.BackgroundColor3 = PR.Ui.BoxBg
+	box.BorderSizePixel = 0
+	box.Position = UDim2.fromOffset(P.RowInset, P.RowInset)
+	-- Inset on both sides of the box plus the gap before the button.
+	box.Size = UDim2.new(1, -(buttonWidth + P.RowInset + P.RowInset * 2), 1, -P.RowInset * 2)
+	local sizeLimit = Instance.new("UITextSizeConstraint")
+	sizeLimit.MaxTextSize = Config.Ui.MaxTextSize
+	sizeLimit.MinTextSize = Config.Ui.MinTextSize
+	sizeLimit.Parent = box
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, P.RowTextPad)
+	pad.PaddingRight = UDim.new(0, P.RowTextPad)
+	pad.Parent = box
+	Ui.corner(box)
+	box.Parent = row
+	codeBox = box
+
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		local cleaned = cleanCode(box.Text)
+		if cleaned ~= box.Text then
+			box.Text = cleaned
+			box.CursorPosition = #cleaned + 1
+		end
+	end)
+
+	local button = Panel.button(row, PT.Redeem, Vector2.new(buttonWidth, P.ButtonMin.Y))
+	button.Name = "Redeem"
+	button.AnchorPoint = Vector2.new(1, 0.5)
+	button.Position = UDim2.new(1, -P.RowInset, 0.5, 0)
+	local readyColor = button.BackgroundColor3
+	local readyTextColor = button.TextColor3
+
+	local result = Ui.label({
+		Name = "Result",
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, P.StoreLine * PR.Ui.ResultLines),
+		LayoutOrder = row.LayoutOrder + 1,
+		Parent = list,
+	})
+	Ui.hintText(result)
+
+	local function setBusy(busy: boolean)
+		redeemBusy = busy
+		button.Text = if busy then PT.Redeeming else PT.Redeem
+		if busy then
+			styleDisabled(button)
+		else
+			button.Active = true
+			button.AutoButtonColor = true
+			button.BackgroundColor3 = readyColor
+			button.TextColor3 = readyTextColor
+		end
+	end
+
+	local function redeem()
+		if redeemBusy then
+			return
+		end
+		local code = box.Text
+		if code == "" then
+			return
+		end
+		setBusy(true)
+		task.spawn(function()
+			local ok, response = pcall(function(): any
+				return Remotes.func("RedeemPromo"):InvokeServer(code)
+			end)
+			local reply = if ok then tbl(response) else {}
+			local text = Read.str(reply.Text, PT.NoReply)
+			result.Text = text
+			result.TextColor3 = if reply.Ok == true then Ui.colors.Good else Ui.colors.Bad
+			if not ok then
+				warn(`[StorePanel] RedeemPromo failed: {tostring(response)}`)
+			end
+			setBusy(false)
+		end)
+	end
+
+	button.Activated:Connect(redeem)
+	box.FocusLost:Connect(function(enterPressed: boolean)
+		if enterPressed then
+			redeem()
+		end
+	end)
+end
+
+-- Opens the Store on the Codes tab; prefill (optional) is put in the code box (cleaned like typed text).
+function StorePanel.openCodes(prefill: string?)
+	local panel = StorePanel.panel
+	if panel == nil then
+		return
+	end
+	panel.open()
+	panel.setTab(TAB_CODES)
+	local box = codeBox
+	if box and type(prefill) == "string" then
+		box.Text = cleanCode(prefill)
+	end
+end
+
 -- Open: ad check and status tick ---------------------------------------------------------------------
 
 local function checkAd()
@@ -388,12 +535,13 @@ end
 -- Lifecycle ------------------------------------------------------------------------------------------
 
 function StorePanel.init()
-	local panel = Panel.create({ Name = "Store", Title = "Cove Store", Tabs = { TAB_PASSES, TAB_BOOSTS } })
+	local panel = Panel.create({ Name = "Store", Title = "Cove Store", Tabs = { TAB_PASSES, TAB_BOOSTS, TAB_CODES } })
 	StorePanel.panel = panel
 	-- Never add a badge to this button (GDD 13).
 	Panel.sideButton("Store", "Store", P.SideOrder.Store, panel)
 	areas[TAB_PASSES] = buildTab(panel.Tabs[TAB_PASSES])
 	areas[TAB_BOOSTS] = buildTab(panel.Tabs[TAB_BOOSTS])
+	buildCodes(panel.Tabs[TAB_CODES])
 	panel.onOpen(onOpen)
 	rebuild()
 end

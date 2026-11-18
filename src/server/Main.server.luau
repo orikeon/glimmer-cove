@@ -37,6 +37,7 @@ local ORDER: { string } = {
 	"DecorService",
 	"SocialService",
 	"MonetizationService",
+	"PromoService",
 	"TelemetryService",
 	"SettingsService",
 	"SafetyService",

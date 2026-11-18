@@ -291,6 +291,27 @@ function MonetizationService.hasPass(player: Player, key: string): boolean
 	return t ~= nil and t[key] == true
 end
 
+-- T165 promo codes: owns the Store pass with this Key through the profile (any Id, including 0: MarketplaceService
+-- is never asked about it). Records profile.promoPasses[key] so onLoaded restores it after a rejoin. No-op when the
+-- pass is already owned. Returns false for an unknown key or a missing profile.
+function MonetizationService.grantPromoPass(player: Player, key: string): boolean
+	local row = rowByKey(PASSES, key)
+	local profile = DataService.get(player)
+	if not row or not profile then
+		return false
+	end
+	if ownedOf(player)[key] then
+		return true
+	end
+	if type(profile.promoPasses) ~= "table" then
+		profile.promoPasses = {}
+	end
+	profile.promoPasses[key] = true
+	grantPass(player, row)
+	applyChange(player)
+	return true
+end
+
 -- Premium -------------------------------------------------------------------------------------------
 
 local function grantPremiumPerk(player: Player)
@@ -310,11 +331,21 @@ end
 -- Load / leave --------------------------------------------------------------------------------------
 
 -- DataService runs onLoaded callbacks in their own thread, so the yielding ownership checks stay off the main thread.
-local function onLoaded(player: Player, _profile: Profile)
+local function onLoaded(player: Player, profile: Profile)
 	if player.Parent ~= Players then
 		return
 	end
 	loadedPlayers[player] = true
+	-- T165: passes owned through a promo code count as owned before the Roblox checks (which then skip them);
+	-- their Grants are applied by the preOwned loop below like any pass owned before the load.
+	local promoPasses = profile.promoPasses
+	if type(promoPasses) == "table" then
+		for key, value in promoPasses do
+			if value == true and type(key) == "string" and rowByKey(PASSES, key) then
+				ownedOf(player)[key] = true
+			end
+		end
+	end
 	-- Passes bought before the profile finished loading: apply their grants now.
 	local preOwned = false
 	for _, row in PASSES do
@@ -383,6 +414,17 @@ local function grantProduct(player: Player, profile: Profile, row: Row): boolean
 		return true
 	end
 	return false
+end
+
+-- T165 promo codes: applies the effect of the Store product with this Key once, through grantProduct. Not a
+-- purchase: no receipt record, no telemetry. Returns false for an unknown key or a missing profile.
+function MonetizationService.applyProductEffect(player: Player, key: string): boolean
+	local row = rowByKey(PRODUCTS, key)
+	local profile = DataService.get(player)
+	if not row or not profile then
+		return false
+	end
+	return grantProduct(player, profile, row)
 end
 
 -- Idempotent through profile.purchases: a PurchaseId is granted once and its record is never pruned, because

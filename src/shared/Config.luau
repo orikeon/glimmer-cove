@@ -21,6 +21,7 @@ local Env = require(script.Parent:WaitForChild("Env"))
 local Icons = require(Data:WaitForChild("Icons"))
 local CoveUpgradeTracks = require(Data:WaitForChild("CoveUpgrades"))
 local MarketDays = require(Data:WaitForChild("Market"))
+local Promos = require(Data:WaitForChild("Promos"))
 
 -- Tide Market (T121): Kind -> Id -> sorted weekday indexes (1 = Monday) the item is on sale.
 local function marketLookup(): { [string]: { [string]: { number } } }
@@ -2226,6 +2227,39 @@ local Config = {
 		-- "{name}" is replaced with the buyer's DisplayName.
 		BellBanner = { Title = "{name} rang the Glow Bell!", Text = "Glow Hour for everyone: double XP and pearls",
 			Color = hex("#FFD86B"), Duration = 6 },
+	},
+	-- Promo codes (T165, PromoService + StorePanel 'Codes' tab). Codes: Data/Promos rows keyed by UPPERCASE code.
+	-- MaxLength: max code length after trimming; MaxInputLength: raw string length cap before trimming (cheap reject).
+	-- RedeemInterval: seconds between accepted RedeemPromo / ClaimPromoCheckIn calls per player. Source: EconomyService
+	-- grant source. Text: every player-facing string (%s = granted list / name, %d = counts).
+	Promos = {
+		Codes = Promos.Codes,
+		MaxLength = 20,
+		MaxInputLength = 64,
+		RedeemInterval = 2,
+		Source = "promo",
+		Text = {
+			Unknown = "Unknown code",
+			Expired = "This code has expired",
+			AlreadyUsed = "You already used this code",
+			NotSaved = "Your progress can't be saved right now, so codes are paused. Try rejoining!",
+			TooFast = "One moment, then try again",
+			Success = "Code redeemed! You got: %s",
+			SuccessPlain = "Code redeemed!",
+			ListSeparator = ", ",
+			CheckInItem = "%s (%d daily check-ins)",
+			CheckInClaimed = "Check-in %d/%d claimed!",
+			-- Store 'Codes' tab.
+			Tab = "Codes",
+			Intro = "Have a code? Enter it here.",
+			Placeholder = "Enter code",
+			Redeem = "Redeem",
+			Redeeming = "...",
+			NoReply = "Couldn't reach the server. Try again.",
+		},
+		-- Store 'Codes' tab layout (UI units): input row height = Panel.ButtonMin.Y + 2 * Panel.RowInset; the result
+		-- line is ResultLines Panel.StoreLine lines high (wraps on phones). BoxBg / BoxPlaceholder: TextBox colours.
+		Ui = { ResultLines = 2, BoxBg = hex("#0B1622"), BoxPlaceholder = hex("#6E7B88") },
 	},
 	-- Pets (T157): a Glim from the own collection carried on a shoulder (slot 1 = left, slot 2 = right).
 	-- Each owned pass in PassKeys unlocks one slot (counted, not tied to a pass), clamped to MaxSlots.

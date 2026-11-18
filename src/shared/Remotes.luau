@@ -50,11 +50,13 @@ Remotes.ClientEvents = table.freeze({
 	"TutorialDone",
 	"PanelEvent",
 	"SetVolume",
+	"ClaimPromoCheckIn",
 }) :: { string }
 
 -- RemoteFunctions.
 Remotes.Functions = table.freeze({
 	"GetState",
+	"RedeemPromo",
 }) :: { string }
 
 local eventNames: { [string]: boolean } = {}
