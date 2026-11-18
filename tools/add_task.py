@@ -5,6 +5,8 @@
     python tools/add_task.py < new_task.json       # or stdin
 
 Required keys: title, description. Optional: files (list), acceptance (list), id (ignored if "T-NEXT"/missing -> next free T<number>).
+A sub-step id like "T159.5" is kept as is and inserted right before the first task with a higher number
+(orchestrate builds pending tasks in list order), so it runs between T159 and T160. It never moves the T-NEXT counter.
 The original file is kept as tasks.json.bak.
 """
 import json
@@ -37,13 +39,24 @@ def main() -> None:
         for key in ("title", "description"):
             if not t.get(key):
                 sys.exit(f"task is missing '{key}'")
-        if not re.fullmatch(r"T\d+", str(t.get("id", ""))):
+        tid = str(t.get("id", ""))
+        sub = re.fullmatch(r"T(\d+\.\d+)", tid)
+        if sub and any(str(o.get("id", "")) == tid for o in tasks):
+            sys.exit(f"task id {tid} already exists in tasks.json")
+        if not sub and not re.fullmatch(r"T\d+", tid):
             t["id"] = f"T{nxt:0{width}d}"
             nxt += 1
         t.setdefault("files", [])
         t.setdefault("acceptance", [])
         t["status"] = "pending"
-        tasks.append(t)
+        if sub:
+            # Insert before the first task whose number is higher (T159.5 -> just before T160).
+            val = float(sub.group(1))
+            at = next((i for i, o in enumerate(tasks)
+                       if (m := re.fullmatch(r"T(\d+(?:\.\d+)?)", str(o.get("id", "")))) and float(m.group(1)) > val), len(tasks))
+            tasks.insert(at, t)
+        else:
+            tasks.append(t)
         print(f"added {t['id']}: {t['title']}")
 
     shutil.copy(TASKS, TASKS.with_suffix(".json.bak"))
