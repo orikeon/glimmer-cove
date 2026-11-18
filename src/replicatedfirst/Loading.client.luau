@@ -12,6 +12,8 @@ local Workspace = game:GetService("Workspace")
 
 -- NOTE: Defaults mirror Config.Loading key for key (same values) so the screen can be built on the very first frame,
 -- before Config has replicated. Every key is overridden from Config.Loading once it is available.
+-- T164: Config.Loading.Probe is resolved per environment (Env.pick in Config.luau); the default here stays false
+-- (safe in Live) and only applies when Config is unavailable.
 local DEFAULTS: { [string]: any } = {
 	MaxSeconds = 20,
 	MinVisibleSeconds = 1.5,

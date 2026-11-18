@@ -17,6 +17,7 @@ local Sets = require(Data:WaitForChild("Sets"))
 local Cosmetics = require(Data:WaitForChild("Cosmetics"))
 local Decor = require(Data:WaitForChild("Decor"))
 local Store = require(Data:WaitForChild("Store"))
+local Env = require(script.Parent:WaitForChild("Env"))
 local Icons = require(Data:WaitForChild("Icons"))
 local CoveUpgradeTracks = require(Data:WaitForChild("CoveUpgrades"))
 local MarketDays = require(Data:WaitForChild("Market"))
@@ -193,7 +194,27 @@ local function wonderSpots(): { number }
 	return spots
 end
 
+-- T164: Store rows with Id resolved for the current universe (Live -> Id, otherwise StagingId or 0). Studio follows
+-- the universe of the opened place. New row tables; Data/Store is never mutated (Contents / Grants are shared,
+-- read-only references).
+local function resolveStoreRows(rows: { Store.Row }): { Store.Row }
+	local out: { Store.Row } = {}
+	for _, row in rows do
+		local copy = table.clone(row)
+		copy.Id = if Env.Universe == "Live" then row.Id else (row.StagingId or 0)
+		table.insert(out, copy)
+	end
+	return out
+end
+
+local STORE = {
+	Passes = resolveStoreRows(Store.Passes),
+	Products = resolveStoreRows(Store.Products),
+}
+
 local Config = {
+	-- T164: the Env module (Name 'Studio'/'Live'/'Staging'/'Unknown', Universe, IsStudio, IsLive, pick).
+	Env = Env,
 	Game = { DataStore = "GlimmerCove_v1" },
 
 	Base = { BucketCap = 5, HoldTime = 0.9, WalkSpeed = 16, PoolSlots = 3, ClamCapMinutes = 60, BuddyXpMult = 1.1,
@@ -526,7 +547,8 @@ local Config = {
 		-- Studio-only Dev/LayoutProbe: cycles fake viewports (UI points) and prints LayoutAudit results.
 		-- Insets: device safe area in px; TopbarPx: Roblox top-left button area width and top bar height on
 		-- touch. Settle: seconds to wait after each change before auditing.
-		Probe = false,
+		-- T164: per environment via Env.pick (the probe itself only runs in Studio anyway).
+		Probe = Env.pick({ Live = false, Staging = false, Studio = false }),
 		ProbeStartDelay = 5, ProbeSettle = 1,
 		ProbeTopbarPx = Vector2.new(140, 58),
 		ProbeSizes = {
@@ -677,7 +699,9 @@ local Config = {
 		-- MeshPart asset fetch status and property changes) around the loading screen. ProbeStopAfter: seconds after the
 		-- screen is hidden before the probe prints its summary and disconnects. ProbeMarkKey: key that prints a MARK
 		-- line. ProbeKinds: lowercase name fragments that classify a model for the summary. Set Probe false when done.
-		Probe = false, ProbeStopAfter = 20, ProbeMarkKey = Enum.KeyCode.Equals,
+		-- T164: per environment via Env.pick; e.g. set Staging = true to run the probe in the staging experience only.
+		Probe = Env.pick({ Live = false, Staging = false, Studio = false }),
+		ProbeStopAfter = 20, ProbeMarkKey = Enum.KeyCode.Equals,
 		ProbeKinds = { "palm", "lantern", "rock" },
 		Background = hex("#17304A"), Accent = hex("#FFD86B"), Text = hex("#FFFFFF"), BarBack = hex("#0E2033"),
 	},
@@ -2177,7 +2201,8 @@ local Config = {
 		},
 	},
 	-- Store rows (GDD 13): { Passes, Products }, each row { Key, Id, Price, Name, Line, Contents, Grants? }. Id 0 = disabled.
-	Store = Store,
+	-- T164: Id is resolved per universe (Live -> Data/Store Id, Staging / Unknown -> StagingId or 0).
+	Store = STORE,
 	-- Monetization tuning (GDD 13). OwnershipBackoff: base seconds, multiplied by OwnershipBackoffFactor per retry.
 	-- SnackSeconds / BellSeconds: product durations. PremiumPoolMult: Roblox Premium perk.
 	-- Receipts in profile.purchases are kept forever (no record cap): Roblox redelivers unconfirmed receipts

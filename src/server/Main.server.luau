@@ -2,7 +2,11 @@
 -- Server entry point: creates remotes, then loads services in ORDER (GDD 12.2).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Env = require(Shared:WaitForChild("Env"))
+
+print(`[Env] {Env.Name} (GameId {Env.GameId}, Universe {Env.Universe})`)
 
 Remotes.setup()
 

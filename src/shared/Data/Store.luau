@@ -3,12 +3,17 @@
 -- MarketplaceService / AdService are never called with it. Contents are the exact strings shown to the
 -- player before any prompt. Grants are fixed rewards (EconomyService kinds); nothing here is random or
 -- touches spawn or variant odds (GDD 15 rule 3). Pure data.
+-- T164: game passes / developer products belong to one universe. Id = the LIVE universe id. StagingId (optional,
+-- missing = 0) = the id of the same pass/product created in the Staging universe. Do not read these rows directly:
+-- Config.Store resolves each row's Id for the current environment (Env.Universe Live -> Id, else StagingId or 0).
+-- To give Staging test passes: create them in the Staging experience and fill StagingId on the matching row.
 
 export type Reward = { Kind: string, Id: string?, Amount: number? }
 
 export type Row = {
 	Key: string,
-	Id: number,
+	Id: number, -- Live universe id (0 = disabled)
+	StagingId: number?, -- Staging universe id (missing = 0 = disabled in Staging / unpublished Studio)
 	Price: number,
 	Name: string,
 	Line: string,
