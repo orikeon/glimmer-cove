@@ -3,9 +3,12 @@
 -- small BillboardGui above it: name (rarity colour), rarity (+ variant), trait line; on the local player's own pool
 -- also the resident's pearls/min and bond. Client only, read-only: picking goes through CoveVisuals.pickResident
 -- (Glim parts stay CanQuery = false). One reused BillboardGui; the bottom 'Actions' row is left empty for T160.
+-- T159.5: a pick under drawn HUD (text / image / opaque frame) is rejected for mouse, touch and hover alike, and two
+-- reused Highlights under the camera outline the hovered Glim (desktop) and the Glim whose card is open.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -16,6 +19,7 @@ local GlimInfo = require(Shared:WaitForChild("GlimInfo"))
 local Lib = script.Parent.Parent:WaitForChild("Lib")
 local Ui = require(Lib:WaitForChild("Ui"))
 local Read = require(Lib:WaitForChild("Read"))
+local Quality = require(Lib:WaitForChild("Quality"))
 
 local State = require(script.Parent:WaitForChild("State"))
 local CoveVisuals = require(script.Parent:WaitForChild("CoveVisuals"))
@@ -52,6 +56,15 @@ local openGen = 0 -- bumped on every open / close; the check loop of an older op
 local openConns: { RBXScriptConnection } = {}
 local mouseDown = false
 local touches: { [InputObject]: Touch } = {}
+
+local hoverLight: Highlight? = nil
+local selectedLight: Highlight? = nil
+local hoverModel: Model? = nil -- model the Hover outline is on (nil = hidden)
+local hoverKey = "" -- glim key of hoverModel (to re-show its outline when graphics quality recovers)
+local selectedModel: Model? = nil -- model whose card is open (nil = none)
+local selectedKey = "" -- glim key of selectedModel
+local outlinesAllowed = true -- last Quality.level() >= C.OutlineMinQuality result, re-read every hover interval
+local hoverElapsed = 0
 
 local function row(parent: Instance, name: string, height: number, order: number, color: Color3): TextLabel
 	local label = Ui.label({
@@ -149,6 +162,69 @@ local function getCard(): Card
 	return built
 end
 
+-- One reused Highlight per role, under the camera (client-local; a Glim model is destroyed on unbuild). Recreated
+-- when its Parent became nil (camera replaced / destroyed). nil when there is no camera yet.
+local function getLight(existing: Highlight?, name: string, outlineTransparency: number): Highlight?
+	if existing and existing.Parent ~= nil then
+		return existing
+	end
+	if existing then
+		existing:Destroy()
+	end
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return nil
+	end
+	local light = Instance.new("Highlight")
+	light.Name = name
+	light.Enabled = false
+	light.Adornee = nil
+	light.FillTransparency = C.OutlineFillTransparency
+	light.OutlineTransparency = outlineTransparency
+	light.DepthMode = C.OutlineDepthMode
+	light.Parent = camera
+	return light
+end
+
+local function hideLight(light: Highlight?)
+	if light then
+		light.Enabled = false
+		light.Adornee = nil
+	end
+end
+
+-- Shows the outline on model in the Glim's rarity colour; hidden instead on low graphics (read lazily here).
+local function showLight(light: Highlight?, model: Model, key: string)
+	if light == nil then
+		return
+	end
+	outlinesAllowed = Quality.level() >= C.OutlineMinQuality
+	if not outlinesAllowed then
+		hideLight(light)
+		return
+	end
+	local color = GlimInfo.rarityColor((GlimInfo.split(key)), C.NameFallback)
+	light.OutlineColor = color
+	light.FillColor = color
+	light.Adornee = model
+	light.Enabled = true
+end
+
+local function setHover(pick: Pick?)
+	local model = if pick then pick.model else nil
+	if model == hoverModel then
+		return
+	end
+	hoverModel = model
+	hoverKey = if pick then pick.key else ""
+	if pick then
+		hoverLight = getLight(hoverLight, C.HoverName, C.HoverOutlineTransparency)
+		showLight(hoverLight, pick.model, pick.key)
+	else
+		hideLight(hoverLight)
+	end
+end
+
 local function disconnectAll()
 	for _, conn in openConns do
 		conn:Disconnect()
@@ -163,6 +239,34 @@ local function close()
 	if c then
 		c.gui.Enabled = false
 		c.gui.Adornee = nil
+	end
+	selectedModel = nil
+	selectedKey = ""
+	hideLight(selectedLight)
+end
+
+-- Graphics level changed while an outline may be up: below OutlineMinQuality both lights are hidden, on recovery the
+-- current Hover / Selected models get their outline back. Writes Highlight properties only on an actual change.
+local function refreshQuality()
+	local allowed = Quality.level() >= C.OutlineMinQuality
+	if allowed == outlinesAllowed then
+		return
+	end
+	outlinesAllowed = allowed
+	if not allowed then
+		hideLight(hoverLight)
+		hideLight(selectedLight)
+		return
+	end
+	local sel = selectedModel
+	if sel and sel.Parent ~= nil then
+		selectedLight = getLight(selectedLight, C.SelectedName, C.OutlineTransparency)
+		showLight(selectedLight, sel, selectedKey)
+	end
+	local hov = hoverModel
+	if hov and hov.Parent ~= nil then
+		hoverLight = getLight(hoverLight, C.HoverName, C.HoverOutlineTransparency)
+		showLight(hoverLight, hov, hoverKey)
 	end
 end
 
@@ -253,6 +357,15 @@ local function open(pick: Pick)
 	c.gui.Enabled = true
 	Ui.pop(c.frame)
 
+	-- Selected wins over Hover on the same model.
+	selectedModel = pick.model
+	selectedKey = pick.key
+	if hoverModel == pick.model then
+		setHover(nil)
+	end
+	selectedLight = getLight(selectedLight, C.SelectedName, C.OutlineTransparency)
+	showLight(selectedLight, pick.model, pick.key)
+
 	table.insert(openConns, pick.model.Destroying:Connect(function()
 		if openGen == gen then
 			close()
@@ -274,19 +387,77 @@ local function open(pick: Pick)
 	end)
 end
 
--- InputObject.Position is in GUI space (below the top-bar inset); ViewportPointToRay wants viewport pixels.
-local function pickAt(screen: Vector2)
+-- True only when obj is really drawn over the world: outside the card, in an enabled, non-pass-through
+-- LayerCollector, visible up its whole GuiObject chain, and drawing a background, text or image. Transparent layout
+-- containers never block, or no Glim could ever be clicked.
+local function blocksPick(obj: GuiObject): boolean
+	local c = card
+	if c and obj:IsDescendantOf(c.gui) then
+		return false
+	end
+	local layer = obj:FindFirstAncestorWhichIsA("LayerCollector")
+	if layer == nil then
+		return false
+	end
+	local collector = layer :: LayerCollector
+	if not collector.Enabled or table.find(C.PassThroughGuis, collector.Name) ~= nil then
+		return false
+	end
+	local node: Instance? = obj
+	while node and node ~= collector do
+		if node:IsA("GuiObject") and not (node :: GuiObject).Visible then
+			return false
+		end
+		node = node.Parent
+	end
+	if obj.BackgroundTransparency < 1 then
+		return true
+	end
+	if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+		local text = obj :: any
+		return text.Text ~= "" and text.TextTransparency < 1
+	end
+	if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+		local image = obj :: any
+		return image.Image ~= "" and image.ImageTransparency < 1
+	end
+	return false
+end
+
+-- guiPos is GUI space (InputObject.Position space, below the top-bar inset); ViewportPointToRay wants viewport
+-- pixels. The ray goes first; only a hit pays for the UI query (GetGuiObjectsAtPosition takes GUI space).
+local function pickUnder(guiPos: Vector2): Pick?
 	if Ui.openPanelName() ~= "" then
-		return
+		return nil
 	end
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
-		return
+		return nil
 	end
 	local inset = GuiService:GetGuiInset()
-	local viewport = screen + inset
+	local viewport = guiPos + inset
 	local ray = camera:ViewportPointToRay(viewport.X, viewport.Y)
-	local pick = CoveVisuals.pickResident(ray, C.PickDistance, C.PickRadius)
+	local pick: Pick? = CoveVisuals.pickResident(ray, C.PickDistance, C.PickRadius)
+	if pick == nil then
+		return nil
+	end
+	local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		for _, obj in playerGui:GetGuiObjectsAtPosition(guiPos.X, guiPos.Y) do
+			if blocksPick(obj) then
+				return nil
+			end
+		end
+	end
+	return pick
+end
+
+local function pickAt(screen: Vector2)
+	-- Unchanged from T155: a click while a panel is open neither opens nor closes the card.
+	if Ui.openPanelName() ~= "" then
+		return
+	end
+	local pick = pickUnder(screen)
 	if pick then
 		open(pick)
 	else
@@ -350,6 +521,35 @@ local function onInputEnded(input: InputObject, gameProcessed: boolean)
 	end
 end
 
+-- Desktop hover outline: throttled to one check every C.HoverInterval seconds; Highlight properties are written only
+-- when the hovered model changes (setHover returns early otherwise).
+local function hoverCheck()
+	if not UserInputService.MouseEnabled or touchActive() then
+		setHover(nil)
+		return
+	end
+	-- NOTE: GetMouseLocation is viewport space (it does NOT account for the GUI inset, unlike InputObject.Position /
+	-- Mouse.X,Y, which sit below the top bar), so the inset is subtracted here to hand pickUnder the same GUI space
+	-- the click path passes; pickUnder adds it back for ViewportPointToRay. Hover and click therefore agree.
+	local inset = GuiService:GetGuiInset()
+	local pick = pickUnder(UserInputService:GetMouseLocation() - inset)
+	-- Selected wins over Hover; an unbuilt model (Parent nil) is never hovered. Any miss hides the Hover outline.
+	if pick and (pick.model == selectedModel or pick.model.Parent == nil) then
+		pick = nil
+	end
+	setHover(pick)
+end
+
+local function onHeartbeat(dt: number)
+	hoverElapsed += dt
+	if hoverElapsed < C.HoverInterval then
+		return
+	end
+	hoverElapsed = 0
+	refreshQuality()
+	hoverCheck()
+end
+
 function GlimCard.init() end
 
 function GlimCard.start()
@@ -360,6 +560,7 @@ function GlimCard.start()
 	UserInputService.InputBegan:Connect(onInputBegan)
 	UserInputService.InputChanged:Connect(onInputChanged)
 	UserInputService.InputEnded:Connect(onInputEnded)
+	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
 return GlimCard

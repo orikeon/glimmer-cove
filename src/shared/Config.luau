@@ -1792,6 +1792,16 @@ local Config = {
 		RarityVariantText = "%s · %s", -- rarity line with a non-normal variant (rarity, variant name)
 		RateText = "Pool %s", -- own pool rate line (%s = Config.Panel.PoolRateBadgeText result)
 		Name = "GlimCard", -- BillboardGui name in PlayerGui
+		-- T159.5: picks under drawn HUD are rejected; rarity outlines on the hovered Glim and the open card's Glim.
+		PassThroughGuis = {} :: { string }, -- ScreenGui names drawn over the world that never block a Glim pick
+		HoverInterval = 0.1, -- seconds between desktop hover checks (throttled, not per frame)
+		OutlineMinQuality = 1, -- outlines hidden when Quality.level() is below this (1 = always shown)
+		OutlineFillTransparency = 0.9, -- outline Highlight fill transparency (near 1 = outline-only look)
+		OutlineTransparency = 0, -- Selected outline transparency (Glim whose card is open)
+		HoverOutlineTransparency = 0.35, -- Hover outline transparency (a bit fainter than Selected)
+		OutlineDepthMode = Enum.HighlightDepthMode.AlwaysOnTop, -- outlines read through decor
+		HoverName = "GlimHoverOutline", -- Hover Highlight instance name (under Workspace.CurrentCamera)
+		SelectedName = "GlimSelectedOutline", -- Selected Highlight instance name (under Workspace.CurrentCamera)
 	},
 	-- Juice pass (GDD 9 Feedback, client/Controllers/CatchFx + Badges). Pearl*: pooled UI icons flying from the bucket
 	-- bar to the pill (size in UI units, times in seconds). EdgeGlow*: full-screen rarity stroke on Rare+/NEW catches
