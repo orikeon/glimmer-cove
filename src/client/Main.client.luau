@@ -25,6 +25,7 @@ local ORDER: { string } = {
 	"GearPanel",
 	"FriendsPanel",
 	"StorePanel",
+	"PromoWelcome",
 	"Tutorial",
 	"Ambience",
 	"SettingsPanel",
