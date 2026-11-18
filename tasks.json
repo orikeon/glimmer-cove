@@ -3238,7 +3238,7 @@
         "GlimFx.attach is a standalone helper (no CoveVisuals dependency) usable by other controllers.",
         "Studio check (manual): a pool with a Legendary resident at high and low graphics quality."
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "T157",
